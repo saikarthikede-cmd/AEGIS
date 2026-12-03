@@ -1,0 +1,44 @@
+# --- Secrets / local state (never commit) ---
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.dpapi
+dev_token.txt
+data/
+.aegis/
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+dist/
+build/
+
+# --- Node / frontend ---
+node_modules/
+frontend/dist/
+frontend/.vite/
+*.tsbuildinfo
+
+# --- Rust / Tauri ---
+frontend/src-tauri/target/
+frontend/src-tauri/gen/
+
+# --- OS / editor ---
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+
+# --- Evidence artefacts produced by tests ---
+artifacts/

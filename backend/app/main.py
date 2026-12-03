@@ -1,0 +1,155 @@
+"""FastAPI application factory.
+
+Security-relevant middleware is installed here, not in the frontend:
+host validation (DNS-rebinding mitigation), request-size limits, strict CORS,
+security headers, and request IDs for correlation.
+"""
+
+from __future__ import annotations
+
+import logging
+import time
+import uuid
+
+from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
+from starlette.responses import Response
+
+from app.api.routes import health, workspaces
+from app.config import Settings, get_settings
+from app.core.exceptions import register_exception_handlers
+from app.core.lifecycle import lifespan
+from app.core.logging import configure_logging
+
+logger = logging.getLogger(__name__)
+
+_LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1", "[::1]"}
+_SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+    "Cache-Control": "no-store",
+    "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
+}
+
+
+class HostValidationMiddleware(BaseHTTPMiddleware):
+    """Reject requests whose Host header is not a loopback name.
+
+    This blocks DNS-rebinding attempts where a remote page resolves to
+    127.0.0.1 and tries to talk to the local API.
+    """
+
+    def __init__(self, app, allowed_hosts: set[str]) -> None:  # type: ignore[no-untyped-def]
+        super().__init__(app)
+        self._allowed = allowed_hosts
+
+    async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
+        host = (request.headers.get("host") or "").rsplit(":", 1)[0].lower()
+        # IPv6 hosts are bracketed in the Host header.
+        if host.startswith("[") and not host.endswith("]"):
+            host += "]"
+        if host not in self._allowed:
+            return JSONResponse(
+                status_code=400,
+                content={"error": {"code": "bad_host", "message": "Invalid Host header"}},
+            )
+        return await call_next(request)
+
+
+class RequestSizeLimitMiddleware(BaseHTTPMiddleware):
+    """Reject declared-oversize bodies before they reach route handlers."""
+
+    def __init__(self, app, max_bytes: int) -> None:  # type: ignore[no-untyped-def]
+        super().__init__(app)
+        self._max_bytes = max_bytes
+
+    async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
+        content_length = request.headers.get("content-length")
+        if content_length is not None:
+            try:
+                declared = int(content_length)
+            except ValueError:
+                return JSONResponse(
+                    status_code=400,
+                    content={"error": {"code": "bad_request", "message": "Invalid Content-Length"}},
+                )
+            if declared > self._max_bytes:
+                return JSONResponse(
+                    status_code=413,
+                    content={
+                        "error": {
+                            "code": "payload_too_large",
+                            "message": f"Request exceeds {self._max_bytes} bytes",
+                        }
+                    },
+                )
+        return await call_next(request)
+
+
+class SecurityHeadersMiddleware(BaseHTTPMiddleware):
+    async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
+        request_id = request.headers.get("x-request-id") or uuid.uuid4().hex
+        started = time.perf_counter()
+        response = await call_next(request)
+        for name, value in _SECURITY_HEADERS.items():
+            response.headers.setdefault(name, value)
+        response.headers["X-Request-ID"] = request_id
+        duration_ms = (time.perf_counter() - started) * 1000
+        logger.info(
+            "request method=%s path=%s status=%s duration_ms=%.1f request_id=%s",
+            request.method,
+            request.url.path,
+            response.status_code,
+            duration_ms,
+            request_id,
+        )
+        return response
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    settings = settings or get_settings()
+    configure_logging(settings.log_level)
+
+    app = FastAPI(
+        title="AEGIS Local API",
+        version=settings.version,
+        lifespan=lifespan,
+        docs_url="/api/docs" if settings.environment != "production" else None,
+        redoc_url=None,
+        openapi_url="/api/openapi.json" if settings.environment != "production" else None,
+    )
+    app.state.settings = settings
+
+    allowed_hosts = set(_LOOPBACK_HOSTS)
+    if settings.environment == "test":
+        allowed_hosts.add("testserver")
+
+    app.add_middleware(
+        SecurityHeadersMiddleware,
+    )
+    app.add_middleware(
+        RequestSizeLimitMiddleware,
+        max_bytes=settings.max_upload_mb * 1024 * 1024,
+    )
+    app.add_middleware(HostValidationMiddleware, allowed_hosts=allowed_hosts)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.allowed_origins,
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=["Content-Type", "X-AEGIS-Token", "Authorization", "X-Request-ID"],
+        expose_headers=["X-Request-ID"],
+        max_age=600,
+    )
+
+    register_exception_handlers(app)
+
+    app.include_router(health.router, prefix="/api/v1")
+    app.include_router(workspaces.router, prefix="/api/v1")
+    return app
+
+
+app = create_app()
