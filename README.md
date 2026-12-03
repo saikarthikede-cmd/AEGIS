@@ -11,7 +11,7 @@
 | Capability | State |
 |---|---|
 | Tauri 2 + React 19 + TypeScript desktop shell | Implemented, builds and launches |
-| FastAPI local backend bound to `127.0.0.1` | Implemented, 56 automated tests passing |
+| FastAPI local backend bound to `127.0.0.1` | Implemented, 58 automated tests passing |
 | Workspace create / list / rename / delete | Implemented and tested |
 | Encrypted blob storage (AES-256-GCM, per-workspace keys) | Implemented and tested |
 | Master key custody via Windows DPAPI | Implemented and tested |
@@ -88,7 +88,7 @@ Override with `AEGIS_DATA_DIR`.
 
 ## Security summary
 
-- Backend binds to loopback and rejects non-loopback `Host` headers (DNS-rebinding mitigation).
+- Backend refuses a non-loopback bind address at startup and rejects non-loopback `Host` headers (DNS-rebinding mitigation).
 - Strict CORS allowlist for the Tauri and Vite origins.
 - Request-size limits enforced before parsing.
 - All `/api/v1` routes except `/health` require the local token.

@@ -38,7 +38,7 @@ This file reflects **tested** reality, not intent.
 | 15 | React app shell, navigation, dashboard, workspaces, settings | `npm run build` succeeds |
 | 16 | Honest placeholders for unbuilt modules | Screens labelled "Not implemented" |
 | 17 | Tauri 2 shell configuration and icons | `cargo check` exit 0; `npm run tauri dev` launched a responding window |
-| 18 | Automated test suite | 56 passing |
+| 18 | Automated test suite | 58 passing |
 
 ## Explicit non-claims
 

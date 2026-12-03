@@ -16,6 +16,7 @@ This document describes controls that **exist today**, then the controls the des
 
 - Bind address defaults to `127.0.0.1`.
 - `Host` header must be `127.0.0.1`, `localhost`, `::1` (plus `testserver` in tests). Others receive `400 bad_host` — DNS-rebinding mitigation.
+- Startup refuses a non-loopback bind address unless `AEGIS_ALLOW_NON_LOOPBACK_BIND=1` is explicitly set (testing only, unsupported).
 - CORS allowlist: Tauri origins (`tauri://localhost`, `http(s)://tauri.localhost`) plus explicit dev origins. `allow_credentials=False`.
 - Request bodies whose declared `Content-Length` exceeds `AEGIS_MAX_UPLOAD_MB` are rejected with `413` before parsing.
 - Security headers: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Cache-Control: no-store`, restrictive CSP on API responses.

@@ -13,10 +13,14 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 OperatingMode = Literal["strict_local", "controlled_external"]
+
+# The backend is a local component. Binding elsewhere is a deliberate opt-out,
+# not a supported deployment.
+_LOOPBACK_BIND_HOSTS = {"127.0.0.1", "localhost", "::1"}
 
 # Origins used by Tauri 2 on Windows (custom protocol) and by the Vite dev
 # server. Anything else must be added explicitly through AEGIS_EXTRA_ORIGINS.
@@ -62,6 +66,18 @@ class Settings(BaseSettings):
 
     max_upload_mb: int = Field(default=50, ge=1, le=1024)
     extra_origins: str = ""
+    # Escape hatch for controlled testing only. Never enable for real data:
+    # a non-loopback bind exposes the API to the network.
+    allow_non_loopback_bind: bool = False
+
+    @model_validator(mode="after")
+    def _enforce_loopback_bind(self) -> Settings:
+        if not self.allow_non_loopback_bind and self.host not in _LOOPBACK_BIND_HOSTS:
+            raise ValueError(
+                "AEGIS_HOST must be a loopback address. "
+                "Set AEGIS_ALLOW_NON_LOOPBACK_BIND=1 only for controlled testing."
+            )
+        return self
 
     @field_validator("data_dir", mode="after")
     @classmethod

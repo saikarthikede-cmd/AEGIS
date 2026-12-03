@@ -15,7 +15,7 @@ All notable changes to AEGIS. Format loosely follows Keep a Changelog.
 - Tamper-evident audit event hash chain with redacted metadata payloads.
 - Logging filter that redacts credentials, connection strings, emails and private IPs.
 - React application shell: dashboard, workspace management, settings, honest placeholders for future modules.
-- Security and integration test suite: 56 tests.
+- Security and integration test suite: 58 tests.
 
 ### Security notes
 

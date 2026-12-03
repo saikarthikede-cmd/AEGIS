@@ -32,3 +32,16 @@ def test_paths_are_derived_from_data_dir(tmp_path) -> None:
     assert settings.database_path == tmp_path / "aegis.db"
     assert settings.secrets_dir == tmp_path / "secrets"
     assert settings.blobs_dir == tmp_path / "blobs"
+
+
+def test_non_loopback_bind_is_rejected() -> None:
+    import pytest
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, host="0.0.0.0")
+
+
+def test_non_loopback_bind_requires_explicit_opt_in() -> None:
+    settings = Settings(_env_file=None, host="0.0.0.0", allow_non_loopback_bind=True)
+    assert settings.host == "0.0.0.0"

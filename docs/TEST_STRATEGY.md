@@ -10,7 +10,7 @@
 
 Run: `scripts\test.ps1` or `.\.venv\Scripts\python.exe -m pytest`
 
-**56 tests passing** (as of the foundation build). Successful `npm run tauri dev` launch with
+**58 tests passing** (as of the foundation build). Successful `npm run tauri dev` launch with
 authenticated webview traffic to the backend is recorded in `IMPLEMENTATION_STATUS.md`.
 
 | Layer | File | Covers |
@@ -19,7 +19,7 @@ authenticated webview traffic to the backend is recorded in `IMPLEMENTATION_STAT
 | Unit | `unit/test_keyring.py` | DPAPI key creation/persistence, no plaintext key on disk, token stability/randomness, corrupt key fails closed |
 | Unit | `unit/test_blob_store.py` | put/get/delete, ciphertext not plaintext, tamper detection, cross-workspace copy rejection, path traversal resistance, destroy |
 | Unit | `unit/test_logging.py` | API keys, passwords, private keys, connection strings, emails, exception-arg redaction, idempotent logging setup, uvicorn access handled |
-| Unit | `unit/test_config.py` | Strict Local default, origin allowlists, dev origins, path derivation |
+| Unit | `unit/test_config.py` | Strict Local default, origin allowlists, dev origins, path derivation, non-loopback bind rejection |
 | Integration | `integration/test_workspaces_api.py` | Health, CRUD, duplicate names, soft-delete reuse, validation, 404 |
 | Integration | `integration/test_workspace_service.py` | Service lifecycle, case-insensitive conflicts, update/audit, delete destroys blobs, audit redaction |
 | Integration | `integration/test_audit_chain.py` | Chain verification, tamper detection at the modified sequence |

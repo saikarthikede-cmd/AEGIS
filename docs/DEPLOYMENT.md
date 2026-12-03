@@ -89,12 +89,13 @@ Environment variables use the `AEGIS_` prefix (see `.env.example`):
 | Variable | Default | Purpose |
 |---|---|---|
 | `AEGIS_OPERATING_MODE` | `strict_local` | Default workspace mode |
-| `AEGIS_HOST` / `AEGIS_PORT` | `127.0.0.1` / `8765` | Bind address |
+| `AEGIS_HOST` / `AEGIS_PORT` | `127.0.0.1` / `8765` | Bind address; non-loopback hosts abort startup unless explicitly overridden |
 | `AEGIS_DATA_DIR` | `%LOCALAPPDATA%\AEGIS` | Data root |
 | `AEGIS_DEV_MODE` | `false` | Enables plaintext dev token + reload |
 | `AEGIS_MAX_UPLOAD_MB` | `50` | Pre-parse size limit |
 | `AEGIS_LOG_LEVEL` | `INFO` | Logging threshold |
 | `AEGIS_EXTRA_ORIGINS` | empty | Additional CORS origins |
+| `AEGIS_ALLOW_NON_LOOPBACK_BIND` | `false` | Testing escape hatch; required only when hosting on a non-loopback address |
 
 Never commit `.env`. Provider credentials will be stored via OS protection in Phase 6, not in `.env`.
 
