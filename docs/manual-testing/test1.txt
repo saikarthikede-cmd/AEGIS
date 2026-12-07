@@ -1,0 +1,37 @@
+AEGIS MANUAL TEST FIXTURE — TEST1
+Synthetic data only. No real people, credentials, systems, or company details.
+
+Scenario: Northstar Lantern is a fictional document-processing service used for a local AEGIS test.
+
+SYSTEM OVERVIEW
+The fictional service accepts support requests, stores them in a local queue, and assigns each request to one of three worker groups. A dashboard displays queue depth, processing status, and daily completion counts. The test environment contains no customer data.
+
+SYNTHETIC CONTACT DATA
+Test contact: Ada Example
+Test email: ada.example@example.invalid
+Test phone: +1 202 555 0147
+Fictional internal address: 10.20.30.40
+These values are fabricated test markers and must not be used to contact anyone or connect to a system.
+
+SYNTHETIC CREDENTIAL-LIKE MARKERS
+AWS-format detector fixture (not a credential): AKIAIOSFODNN7EXAMPLE
+Password-assignment detector fixture (not a credential): password=FakeOnly-NotASecret-12345
+Private-key detector fixture (not a key):
+-----BEGIN PRIVATE KEY-----
+THIS IS FICTIONAL TEST TEXT — NOT KEY MATERIAL
+-----END PRIVATE KEY-----
+
+TEST QUESTIONS
+1. What fictional components process a support request?
+2. Which synthetic values should the local privacy scan detect?
+3. What is the queue/dashboard supposed to display?
+
+EXPECTED LOCAL CHECKS
+- Upload/parse should accept this UTF-8 TXT file.
+- Privacy scan should report an email, phone, private IPv4, AWS-format marker, password assignment, and private-key marker (exact detector results can vary by pattern).
+- Sanitization should not return the raw fake email or credential-like markers; it should tokenize reversible contact data and redact secret-like markers.
+- A preview should contain only sanitized selected context and opaque source labels.
+- Egress remains disabled by default. Do not enable it for this manual fixture test.
+
+IMPORTANT
+This document is artificial test content. Do not substitute production documents or actual credentials during initial manual testing.

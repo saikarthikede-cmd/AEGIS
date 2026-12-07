@@ -1,6 +1,6 @@
 # System Architecture
 
-Status: Phase 1 (foundation). Sections marked **Planned** are not implemented.
+Status: Phase 0–5 (in progress). Sections marked **Planned** are not implemented. (Phase numbers follow the Master Engineering Directive; Phase 0 = foundation.)
 
 ## 1. Architectural style
 
@@ -21,7 +21,9 @@ A **modular monolith**: one FastAPI process, a thin desktop shell, and clear int
 │    ├── DPAPI keyring (master key, API token)                             │
 │    └── Encrypted blob store (AES-256-GCM)                                │
 │                                                                         │
-│  Future: provider gateway ──HTTPS──▶ allowlisted external provider      │
+│  Packaged: Tauri launches bundled PyInstaller backend sidecar                │
+│                                                                         │
+│  Gateway (dormant, egress OFF) ──HTTPS──▶ allowlisted external provider  │
 └─────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -34,15 +36,15 @@ A **modular monolith**: one FastAPI process, a thin desktop shell, and clear int
 | Workspace manager | Workspace lifecycle, isolation, deletion semantics | Implemented |
 | Encrypted storage | DPAPI key custody, HKDF subkeys, AES-GCM blob store | Implemented |
 | Audit engine | Append-only hash-chained metadata events | Implemented |
-| Document engine | Validate, parse, extract, provenance | Planned (Phase 2) |
-| Local intelligence | Chunk, embed, index, retrieve | Planned (Phase 3) |
-| Privacy engine | Detect, redact, tokenize, report | Planned (Phase 4) |
-| Context engine | Task packages, agent scoping, disclosure aggregation | Planned (Phase 5) |
-| Policy engine | Deterministic disclosure authority | Planned (Phase 5) |
-| Orchestrator | Task decomposition, agent coordination | Planned (Phase 7) |
-| Provider gateway | Sole egress path, approval binding, payload hashing | Planned (Phase 6) |
-| Result broker | Response association and isolation | Planned (Phase 7) |
-| Response validation | Untrusted-output inspection, evidence checks | Planned (Phase 7) |
+| Document engine | Validate, parse, extract, chunk, provenance | Implemented (Phase 1) |
+| Local intelligence | Chunk, embed, index, retrieve | Implemented (Phase 2) |
+| Privacy engine | Detect, redact, tokenize, report | Implemented (Phase 3): detection, reports, redaction and tokenization |
+| Policy engine | Deterministic disclosure authority | Implemented (Phase 3) |
+| Context engine | Retrieval, sanitization, per-agent packages | Implemented; task decomposition and a cumulative disclosure ledger pending |
+| Provider gateway | Sole egress path, approval binding, payload hashing | Implemented (Phase 4); disabled by default |
+| Result broker | Response association and isolation | Implemented (Phase 4) |
+| Response validation | Untrusted-output inspection, evidence checks | Implemented (Phase 4) |
+| Orchestrator | Task decomposition, agent coordination | Partial (Phase 4): manual agent execution |
 
 ## 4. Module dependency map (target)
 
@@ -82,10 +84,10 @@ Rules:
 | Backend | Python 3.13, FastAPI 0.165, Pydantic 2.14 | Typed validation, async-ready |
 | DB | SQLite + SQLAlchemy 2.1 + Alembic 1.20 | Local, transactional, migratable |
 | Crypto | `cryptography` 51 AES-256-GCM + HKDF; DPAPI for key custody | Established primitives, OS-bound keys |
-| Embeddings | fastembed (ONNX) — **Phase 3** | Avoids ~2 GB PyTorch; CPU-friendly (ADR-002) |
-| Vector index | FAISS — **Phase 3** | Baseline per spec; behind an abstraction |
-| Privacy | Presidio + custom recognizers — **Phase 4** | Maintained detectors; no egress |
-| Provider | OpenAI-compatible adapter — **Phase 6** | Covers Groq/OpenRouter free tiers and xAI Grok (ADR-004) |
+| Embeddings | fastembed (ONNX) — implemented (Phase 2) | Avoids ~2 GB PyTorch; CPU-friendly (ADR-002) |
+| Vector index | FAISS — implemented (Phase 2) | Baseline per spec; behind a `VectorIndex` protocol |
+| Privacy | Presidio + custom recognizers — **Phase 3** | Maintained detectors; no egress |
+| Provider | OpenAI-compatible adapter — **Phase 4** | Covers Groq/OpenRouter free tiers and xAI Grok (ADR-004) |
 
 ## 7. Repository layout (actual)
 
@@ -96,8 +98,15 @@ backend/app/
   config.py, main.py
   encrypted_storage/{crypto,dpapi,keyring,blob_store}.py
   workspace/{models,schemas,service}.py
+  document_engine/{models,schemas,service,validation,chunker}.py
+  document_engine/parsers/{base,registry,docx,pdf}.py
+  local_intelligence/{contracts,embeddings,vector_index,service,context,model_provisioning}.py
+  privacy_engine/{contracts,detectors,service,schemas,tokenmap}.py
+  policy_engine/{contracts,engine,schemas}.py
+  provider_gateway/{contracts,credentials,openai_compatible,registry,gateway,approval_models,approval_service,approval_signatures,preview_service,execution,result_broker,response_validation,schemas}.py
+  orchestrator/{agents,orchestrator}.py
   audit_engine/{models,service}.py
-backend/migrations/versions/0001_initial.py
+backend/migrations/versions/{0001_initial,0002_documents,0003_document_chunks}.py
 backend/tests/{unit,integration,security}
 frontend/src/{app,components,hooks,layouts,lib,pages,services,styles,types}
 frontend/src-tauri/{src,capabilities,icons}
@@ -115,19 +124,20 @@ Browser/Tauri → CORS → Host validation → size limit → security headers
 → JSON response (+ X-Request-ID)
 ```
 
-## 9. Planned external request path (Phase 6)
+## 9. External request path (Phase 4 — implemented, dormant)
 
 ```
 Orchestrator → Context Engine → Privacy Engine → Policy Engine
-→ payload hash + approval record → (human approves exact hash)
+→ payload hash + approval record → (human approves exact hash in Tauri)
 → Gateway re-derives hash, re-runs policy, verifies approval
-→ HTTPS provider call → Result Broker → Validation
+→ HTTPS provider call (only when egress is explicitly enabled) → Result Broker → Validation
 ```
 
-Any mismatch at the gateway aborts the request; nothing is sent.
+Any mismatch at the gateway aborts the request; nothing is sent. In the committed
+configuration egress is OFF and `POST /approvals/{id}/execute` fails closed.
 
 ## 10. Scaling and extension points
 
-- `EmbeddingProvider`, `VectorIndex`, `DocumentParser`, `ProviderAdapter`, `Agent` are planned protocols.
+- `EmbeddingProvider`, `VectorIndex`, `DocumentParser`, `ProviderAdapter`, `Agent` are explicit protocols.
 - Replacing FAISS or the embedding model must not change retrieval contracts or provenance shape.
 - Adding a provider must not change policy or approval semantics.

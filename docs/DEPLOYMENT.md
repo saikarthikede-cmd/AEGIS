@@ -1,6 +1,6 @@
 # Deployment and Development
 
-Target: Windows 11 x64. The current build is a **development prototype**; the packaged installer is not yet a self-contained product (see §5).
+Target: Windows 11 x64. The current build is a **development prototype**: the Python backend is packaged as a sidecar and the NSIS installer has passed an isolated install/launch/auth/uninstall smoke test. It is still not code-signed or G5 release-approved (see §5).
 
 ## 1. Prerequisites
 
@@ -72,32 +72,62 @@ npm run build
 cargo check --manifest-path src-tauri/Cargo.toml
 ```
 
-## 5. Packaging status (important)
+Dependency vulnerability checks:
 
-`npm run tauri build` produces an NSIS installer, but the current build **does not bundle the Python backend**:
+```powershell
+.\.venv\Scripts\python.exe -m pip install pip-audit
+.\.venv\Scripts\python.exe -m pip_audit
+cd frontend; npm audit
+```
 
-- No PyInstaller sidecar is configured.
-- The Tauri shell's `get_api_token` fails closed in release builds by design.
-- The installer therefore is not a usable end-to-end product yet.
+## 4b. Local embedding model provisioning (Phase 2+)
 
-Bundling the backend as a signed sidecar, provisioning the token in release mode, and smoke-testing the installed artifact are Phase 8 work. This is documented rather than hidden.
+Semantic search needs a local embedding model. AEGIS **never downloads model
+weights implicitly** — you provision them once, explicitly:
+
+```powershell
+.\.venv\Scripts\aegis-provision-embedding-model.exe --download
+```
+
+This fetches the pinned public revision (`Qdrant/bge-small-en-v1.5-onnx-Q`,
+MIT, ~66 MB) into `<data_dir>\models\fastembed`, verifies it against a generated
+SHA-256 manifest, and writes the manifest. Runtime loads offline
+(`specific_model_path` + `local_files_only=True`). Without provisioning,
+`GET /intelligence/model` reports `available: false` and search returns `503`.
+
+## 5. Packaging status
+
+The PyInstaller onedir sidecar is built and its isolated API smoke test passes. The Tauri release code bundles and launches it with an ephemeral per-launch API token; the NSIS installer has also been installed and smoke-tested in an isolated per-user directory. This is **not release-approved**: signing, broader install/uninstall coverage, and G5 remain outstanding.
+
+Build the packaged installer with:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\\package.ps1
+```
+
+This builds `packaging\\dist\\aegis-backend\\` first and then invokes `npm run tauri build`. The embedding model weights are intentionally excluded and must be explicitly provisioned. Egress is forced off for packaged launches.
+
+- `scripts/package.ps1` builds the PyInstaller onedir sidecar and then the NSIS installer. `scripts/smoke_installer.ps1` installs it into an isolated per-user directory, verifies health/auth, and uninstalls it.
 
 ## 6. Configuration
-
-Environment variables use the `AEGIS_` prefix (see `.env.example`):
 
 | Variable | Default | Purpose |
 |---|---|---|
 | `AEGIS_OPERATING_MODE` | `strict_local` | Default workspace mode |
 | `AEGIS_HOST` / `AEGIS_PORT` | `127.0.0.1` / `8765` | Bind address; non-loopback hosts abort startup unless explicitly overridden |
 | `AEGIS_DATA_DIR` | `%LOCALAPPDATA%\AEGIS` | Data root |
-| `AEGIS_DEV_MODE` | `false` | Enables plaintext dev token + reload |
+| `AEGIS_DEV_MODE` | `false` | Enables plaintext dev token + reload (development only) |
+| `AEGIS_API_TOKEN` | unset | Packaged Tauri launcher only: ephemeral per-launch token passed to child backend |
 | `AEGIS_MAX_UPLOAD_MB` | `50` | Pre-parse size limit |
 | `AEGIS_LOG_LEVEL` | `INFO` | Logging threshold |
 | `AEGIS_EXTRA_ORIGINS` | empty | Additional CORS origins |
 | `AEGIS_ALLOW_NON_LOOPBACK_BIND` | `false` | Testing escape hatch; required only when hosting on a non-loopback address |
+| `AEGIS_ALLOW_FILE_KEY` | `false` | Non-Windows development only: permit a plaintext file-backed keyring |
+| `AEGIS_EXTERNAL_EGRESS_ENABLED` | `false` | Enable the provider gateway (G4). Keep false unless reviewed |
+| `AEGIS_GROQ_MODEL` | `openai/gpt-oss-20b` | Default Groq model id |
+| `AEGIS_GROQ_REASONING_EFFORT` | `low` | Bounded reasoning effort for reasoning models (empty omits the field) |
 
-Never commit `.env`. Provider credentials will be stored via OS protection in Phase 6, not in `.env`.
+The `AEGIS_API_TOKEN` environment variable is reserved for the Tauri packaged launcher, which generates a per-process token in memory and passes it to the backend sidecar. Do not set it manually in normal development.
 
 ## 7. Uninstall / data removal
 
@@ -113,6 +143,6 @@ Deleting the master key makes existing ciphertext unrecoverable. That is the int
 |---|---|---|
 | `cargo` not found | PATH not refreshed | Open a new terminal or add `%USERPROFILE%\.cargo\bin` |
 | `link.exe` not found | MSVC workload missing | Install VS Build Tools C++ workload |
-| Backend unreachable in UI | Backend not started | Run `scripts\dev.ps1` |
+| Backend unreachable in UI | Sidecar failed to start or port is occupied | Check `%LOCALAPPDATA%\\AEGIS` and confirm port 8765 is free; packaged sidecar logs go to standard handles when available |
 | `401 unauthenticated` | Token mismatch | Restart via `scripts\dev.ps1`; delete `secrets\api_token.dpapi` only if acceptable to re-auth |
 | Port 5173 in use | Another dev server | Stop it; Vite is pinned to 5173 |

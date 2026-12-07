@@ -2,6 +2,263 @@
 
 All notable changes to AEGIS. Format loosely follows Keep a Changelog.
 
+## [Unreleased]
+
+### Release hygiene (2026-12-07)
+
+- Committed the previously uncommitted Phase 1–6 tree in four logical commits and tagged
+  **`v0.1.0`**. Working tree is clean at the tag. `scripts/test.ps1` passes: 264 backend
+  tests, 19 frontend tests, 88.06% backend coverage (85% gate), Ruff clean, frontend
+  typecheck/build clean, `cargo check` clean, 0 known dependency vulnerabilities.
+- Synced status docs to tested reality (264/19 counts, Phase 6 screens implemented, manual
+  UI verification pending) and labelled `audit/`, `docs/SYSTEM_MAP.md` and `docs/DECISIONS.md`
+  as point-in-time snapshots.
+- Not yet done: UI E2E + accessibility (axe) in CI, ESLint config, resolving the unused
+  `orchestrator.execute_agent_task`, pagination on remaining list endpoints, bounded
+  tokenmap locks, G5 approval, and code signing.
+
+### Added (Phase 6 — user-facing workflows, 2026-12-07)
+
+- **Desktop workflows:** Documents, Intelligence, Privacy Center, Audit Center, Agent
+  Manager, Task Monitor and Results screens now call local APIs. Dashboard/Settings copy
+  was updated to reflect the current UI. Manual UI verification is still pending.
+- **Agent registry:** authenticated read-only `GET /api/v1/agents` exposes only curated
+  names/descriptions, not agent prompts.
+- **Task history:** added metadata-only `task_runs` table and workspace-scoped list/detail
+  endpoints. Approved execution attempts are recorded as `running`, then `blocked`,
+  `failed` or `completed`; blocked egress creates no provider I/O. No payload/result body
+  is stored in SQLite.
+- **Result index:** workspace-scoped summaries use task metadata. The full result remains
+  in the encrypted workspace blob store and is decrypted only when opened.
+- **Evidence:** backend 264 tests passing; coverage 87.90% (85% gate), Ruff clean;
+  frontend 19 tests passing; TypeScript/build clean.
+
+### Fixed (principal-engineer review, 2026-12-04)
+
+- **Path traversal (CWE-22) in the encrypted blob store.** `WorkspaceBlobStore`
+  built its directory as `root / workspace_id` without validating the id. On
+  Windows an encoded backslash (`..%5c..%5cescape`) passed through the URL path
+  parameter and wrote a blob *outside* the store root. The blob store now rejects
+  any id that is not a simple `[A-Za-z0-9_-]{1,64}` token, and the intelligence
+  routes resolve the workspace (404) before any workspace-scoped path is built.
+  Evidence: `backend/tests/unit/test_blob_store.py::test_workspace_id_cannot_escape_store_root`,
+  `backend/tests/integration/test_local_intelligence.py::test_index_route_rejects_encoded_backslash_traversal`.
+- **Audit hash chain forked under concurrent writes.** `record_event` read the
+  chain tail inside the caller's deferred transaction; two writers could read the
+  same `prev_hash` and produce an invalid chain (`verify_chain` → `False`).
+  App-managed SQLite transactions now use `BEGIN IMMEDIATE`, so writers serialize
+  at the database level. Evidence:
+  `backend/tests/integration/test_audit_chain.py::test_concurrent_appends_preserve_a_single_hash_chain`.
+- **Quadratic detector patterns (DoS).** The private-key regex (`BEGIN.*?END`) and
+  the email/phone patterns were super-linear on adversarial input (108 KB → 1.66 s;
+  128 KB digit/hyphen text → 7.6 s). The private-key scan is now a linear marker
+  pass and email components are bounded. Both are now linear (108 KB → 31 ms;
+  128 KB → 71 ms). Evidence:
+  `backend/tests/unit/test_privacy_detectors.py::test_detection_is_linear_on_adversarial_input`.
+- **Embedding model rebuilt and re-hashed on every request.** `verify_model_snapshot`
+  re-hashed ~130 MB and constructed a new ONNX session per search/preview call.
+  A process-wide cache keyed by `(cache_dir, model_name)` now builds it once
+  (~149 ms cold → ~0.2 ms warm). Evidence:
+  `backend/tests/unit/test_embeddings_context.py::test_get_cached_embedder_builds_once_and_reuses`.
+
+### Changed (principal-engineer review)
+
+- CI and `scripts/test.ps1` now enforce backend coverage (`--cov-fail-under=85`)
+  and run `pip-audit --skip-editable` and `npm audit --omit=dev --audit-level=high`
+  as real gates (previously advisory/continue-on-error).
+- Added `backend/tests/security/test_adversarial_suite.py` (8 automated adversarial
+  scenarios) and `docs/SYSTEM_MAP.md`, `docs/DECISIONS.md`.
+- Test count: 236 → 255 backend tests; coverage 87% → 88%.
+
+### Added (Phase 5 — integration, validation & release; in progress)
+
+- Named-workflow backend E2E test (`backend/tests/integration/test_e2e_workflow.py`):
+  health → workspace → upload → parse → chunk → index → search → scan → sanitize →
+  context → policy dry-run → exact preview → Tauri-signature approval → execute
+  fails closed (egress dormant), plus tamper and stale-index negative cases. The
+  provider is never contacted; a deterministic test embedder is injected.
+- Security regression suites:
+  - `backend/tests/security/test_egress_leakage.py` — outbound payloads carry no raw
+    secrets/PII, no filenames/chunk ids, and local artifacts (original, extracted,
+    chunk index, vector index, token map, sanitized text) are ciphertext on disk.
+  - `backend/tests/security/test_prompt_injection.py` — injected instructions in
+    documents cannot self-approve or send; result validation flags injection/leak.
+  - `backend/tests/security/test_packaged_token.py` — packaged launch uses an
+    ephemeral shell-provided token and writes no plaintext dev token.
+- Packaging:
+  - `packaging/aegis_backend.spec` + `scripts/build_backend.ps1`: PyInstaller onedir
+    Windows x64 backend sidecar (embedding weights excluded).
+  - `packaging/rthook_std_streams.py`: safe std streams for the windowed sidecar.
+  - `frontend/src-tauri/src/lib.rs`: release builds spawn the bundled sidecar with a
+    per-launch token, wait for an authenticated readiness probe, and pass the token
+    to the webview over IPC (never to disk).
+  - `frontend/src-tauri/tauri.conf.json`: sidecar bundled as a resource.
+  - `scripts/package.ps1` (sidecar + NSIS) and `scripts/smoke_sidecar.ps1`
+    (isolated health/auth smoke test).
+- `scripts/benchmark.py`: honest host-local pipeline measurement (stub embedder;
+  reports model provisioning state separately).
+- `docs/DEMO.md`: local-only demo guide with commands and measured numbers; Playwright and live provider interaction are explicitly excluded.
+- NSIS x64 installer built (63.49 MiB) and installed-app smoke-tested in an isolated per-user temp directory: health `ok`, unauthenticated workspace request `401`, uninstaller returned `0`, and test data was removed.
+- 236 backend tests total (17 new Phase 5 tests) and 12 frontend unit tests.
+
+### Changed (Phase 5)
+
+- `app/__main__.py` is frozen-aware (no reloader under PyInstaller; imports the app
+  object directly).
+- `app/core/paths.py` resolves `alembic.ini` and `migrations` under both source and
+  frozen (`sys._MEIPASS`) runs.
+- `frontend/src-tauri/build.rs` creates the resource directory so a clean checkout
+  can run `cargo check` before the sidecar is built. CI gained a Rust
+  `cargo check --locked` job, and `scripts/test.ps1` runs the same check locally.
+- `app/core/lifecycle.py` accepts a shell-provided `AEGIS_API_TOKEN` for packaged
+  launches and validates a minimum length, failing closed on a short token.
+
+### Fixed (Phase 5 — live provider validation)
+
+- First live Groq request revealed `openai/gpt-oss-20b` spent the entire completion
+  budget on hidden reasoning and returned empty content (`finish_reason=length`).
+  Added a bounded `reasoning_effort` (default `low`, `AEGIS_GROQ_REASONING_EFFORT`)
+  and an explicit completion-token budget distinct from the context budget
+  (`completion_tokens` on the preview request). A repeated live request then returned
+  a full answer (2,201 chars) with `status=suggested` and no leak/injection signals.
+- `scripts/smoke_live_provider.py`: owner-approved (G4) live smoke through the full
+  gateway on synthetic content; reconciles a hand-added credential name to the
+  canonical `aegis:provider:groq:api-key` transiently and removes the copy after.
+
+### Security notes (Phase 5)
+
+- The NSIS installer and installed desktop launch were smoke-tested in an isolated per-user directory (health `ok`, unauthenticated route `401`, uninstalled afterward). G5 release approval and Windows code signing remain outstanding.
+- External egress remains disabled by default; one synthetic, owner-approved live Groq request (G4) succeeded and the gateway's controls were verified.
+
+### Added (Phase 4 — provider gateway, approval binding, agents) — dormant
+
+- `provider_gateway/` and `orchestrator/` modules: Groq OpenAI-compatible adapter,
+  single controlled egress gateway, exact-bytes hashing, Tauri-mediated Ed25519
+  approval, result broker, response validation, and two agents.
+- Endpoints: `POST /approvals/preview|desktop-key|{id}/approve|{id}/reject|{id}/execute`,
+  `GET /providers/groq`, `PUT/DELETE /providers/groq/credential`.
+- Migrations `0005`–`0008`: approvals table, proof hash, workspace mode/class
+  binding, and source-document ids.
+- **Dormant by default**: `AEGIS_EXTERNAL_EGRESS_ENABLED=false`. The execute endpoint
+  fails closed (`503`) before any credential read or network I/O. No live Groq call is
+  made in this build.
+- Approvals are single-use, expiring, exact-payload-bound, and revoked (with their
+  encrypted previews destroyed) on document/workspace deletion.
+- Outbound payloads use opaque `[Source N]` labels; filenames/page numbers stay local.
+- 13 new tests (gateway dormant + transmit-once, mock-transport adapter, signature
+  verification/rejection, approval lifecycle/revocation) — 219 backend tests total.
+- Frontend: real Approval Center page with exact-payload preview, provider credential
+  management, and approve/reject via Tauri IPC.
+- ADR-008 records the gateway/approval/egress decisions.
+
+### Added (Phase 3 — privacy engine, slice 3: deterministic policy engine)
+
+- `policy_engine/` module: pure, deterministic, **default-deny** disclosure policy
+  as rules R0–R10 over an explicit `DisclosureRequest` (policy version, Strict Local
+  Mode, mode, residual secrets, sanitization, classification, provider/agent
+  allowlist, task, approval-hash binding).
+- **Strict Local Mode enforcement**: R1 blocks any disclosure regardless of other
+  inputs.
+- Workspace **classification** (`protected` default / `internal` / `public`) —
+  migration `0004_workspace_classification`.
+- Endpoints: `GET /policies`, `POST /policies/evaluate` (dry run; no transmission).
+- 22 new tests (rule matrix, determinism, default-deny, API, classification).
+
+### Added (Phase 3 — privacy engine, slice 2: redaction & tokenization)
+
+- Redaction/tokenization pipeline (`privacy_engine/sanitizer.py`). Secrets are
+  **irreversibly redacted**; reversible PII (email/phone/private IP) is replaced
+  with opaque `[[AEGIS:TOKEN:<hash>]]` tokens that carry **no category label**.
+- `privacy_engine/tokenmap.py`: HMAC-SHA256 tokens (128-bit suffix), keyed per
+  workspace from the master key; reverse mapping stored **encrypted** in a
+  workspace-scoped blob and never returned. In-process per-workspace lock makes
+  concurrent map updates safe; malformed/tampered maps fail closed.
+- Encrypted sanitized derivative stored separately from original/extracted text;
+  document deletion destroys it; workspace deletion destroys the workspace token map.
+- Endpoints: `POST .../privacy/sanitize`, `GET .../privacy/sanitized`.
+- 24 new tests (redaction irreversibility, token stability/reversibility, workspace
+  isolation, encrypted map, tamper/malformed fail-closed, 128-bit tokens, concurrent
+  serialization, API no-leak, cleanup).
+
+### Added (Phase 3 — privacy engine, slice 1: local detection)
+
+- `privacy_engine/` module: deterministic, offline detectors (regex + validators +
+  Shannon entropy). No network, no LLM (ADR-007).
+- Detection categories: private keys, API keys, AWS/GitHub/Slack tokens, JWTs,
+  bearer tokens, connection strings, password assignments, emails, phones, private
+  IPv4, credit cards (Luhn), IBANs (mod-97), SSNs, high-entropy secrets.
+- Overlap suppression: low-confidence detectors (phone, entropy) skip spans already
+  claimed by stronger detectors.
+- Encrypted, **metadata-only** reports (spans/categories/detectors only; raw matched
+  values are never stored or returned).
+- Endpoints: `POST .../privacy/scan`, `GET .../privacy/report`.
+- Labelled-corpus evaluation: **precision 1.000, recall 1.000, 0 clean-text false
+  positives** on the built-in corpus (small; documented as such).
+- ADR-007 records classification tiers, Tauri-mediated approval, payload-digest
+  binding and fail-closed behaviour.
+- 22 new backend tests (detectors, reports, API integration, encryption-at-rest).
+
+### Security
+
+- Bumped `python-multipart` 0.0.20 → **0.0.34** (fixes 12 advisories incl.
+  PYSEC-2026-3036…3040; the package parses untrusted uploads).
+- Bumped frontend `vitest` 3.2.4 → **4.1.12** (fixes 3 advisories in
+  `tinypool`/`@vitest/mocker`; dev-only).
+- `pip-audit` and `npm audit` now report **zero known vulnerabilities**. Added a JWT
+  redaction pattern to the log filter.
+
+### Added (Phase 2 — local intelligence)
+
+- `local_intelligence/` module with `EmbeddingProvider` and `VectorIndex` protocols.
+- FastEmbed ONNX provider (`BAAI/bge-small-en-v1.5`, 384-dim, CPU) — ADR-002/006.
+- **Explicit, hash-pinned model provisioning**: `aegis-provision-embedding-model
+  --download`. Runtime loads offline via `specific_model_path` + `local_files_only`
+  and never fetches models implicitly.
+- FAISS `IndexIDMap2` inner-product index (cosine on normalized vectors).
+- Encrypted, atomic per-workspace index artifact (single framed, authenticated blob).
+- Semantic search with provenance (page range, heading path, filename) and
+  **stale-index detection** (added/deleted/edited documents raise, never silently
+  return outdated results).
+- Context assembly with real model-tokenizer budget, exact-duplicate removal and
+  source references.
+- Endpoints: `GET /intelligence/model`, `POST /intelligence/index`,
+  `POST /intelligence/search`, `POST /intelligence/context`.
+- Dependencies pinned: `fastembed==0.9.1`, `faiss-cpu==1.16.0`.
+- 19 new backend tests (vector index, context/embeddings, service integration,
+  HTTP API) plus a real-model end-to-end smoke validation.
+
+### Added (Phase 1 — document ingestion)
+
+- `documents` metadata table (migration `0002_documents`) with workspace-scoped
+  FK, status lifecycle, SHA-256 hash and soft delete.
+- `POST/GET/DELETE /api/v1/workspaces/{id}/documents` endpoints.
+- Upload validation boundary (`document_engine/validation.py`): content-type
+  detection from bytes (PDF magic, OOXML, UTF-8 text), filename sanitisation,
+  size cap, and declared-type mismatch rejection.
+- Encrypted original storage via the existing per-workspace blob store.
+- Local parsers behind a `DocumentParser` protocol:
+  - TXT (line + character provenance, Markdown ATX headings),
+  - DOCX (paragraph/table order provenance, heading styles; bounded OOXML archive
+    validation for entry count, per-entry size and compression ratio),
+  - PDF (page + character provenance; malformed and encrypted PDFs rejected).
+- `POST .../parse`, `GET .../content` and `GET .../chunks` endpoints; extracted
+  text, provenance and the chunk index are stored encrypted and never in SQLite.
+- **Structure-aware hierarchical chunking** (`document_engine/chunker.py`):
+  heading-aware sections, character budget with whole-block overlap, sentence then
+  hard splitting of oversized blocks, stable `chunk:{doc}:{ordinal}` IDs, and a
+  guaranteed `chunk.text == extracted.text[char_start:char_end]` invariant.
+- **Duplicate-document handling**: identical content (SHA-256) is rejected with
+  `409 conflict` by default; `allow_duplicate=true` overrides.
+- `documents.chunk_count` column (migration `0003_document_chunks`).
+- Parser dependencies `pypdf` and `python-docx` pinned; ADR-005/ADR-006 record the choices.
+- 18 new backend tests (chunker + DOCX/PDF block provenance + chunking/dedupe API).
+
+### Security notes
+
+- Parsers run in-process and are bounded by upload size and format/expansion
+  limits; an isolated worker with a timeout is a documented follow-up.
+- No OCR: image-only PDFs extract no text and are reported as empty.
+
 ## [0.1.0] — 2026-12-03
 
 ### Added
@@ -16,6 +273,16 @@ All notable changes to AEGIS. Format loosely follows Keep a Changelog.
 - Logging filter that redacts credentials, connection strings, emails and private IPs.
 - React application shell: dashboard, workspace management, settings, honest placeholders for future modules.
 - Security and integration test suite: 58 tests.
+
+### Hardened
+
+- Added `AEGIS_ALLOW_FILE_KEY` config setting and wired it into the keyring; fixed the error
+  message that referenced a non-existent variable.
+- Removed the machine-specific editable install path from `requirements.lock`.
+- Added a React error boundary around the app shell.
+- Added a Vitest + Testing Library frontend test suite (9 tests).
+- Added `.github/workflows/ci.yml` running backend and frontend checks on every change.
+- Updated test count to 60 backend tests.
 
 ### Security notes
 

@@ -22,6 +22,28 @@ Migrations: Alembic (programmatic upgrade at startup)
 
 Index: `uq_workspaces_active_name` — `UNIQUE(lower(name)) WHERE deleted_at IS NULL`.
 
+### approvals (migration `0005`, extended `0006`–`0008`)
+
+| Column | Type | Constraints |
+|---|---|---|
+| id | VARCHAR(36) | PK |
+| workspace_id | VARCHAR(36) | indexed |
+| workspace_mode | VARCHAR(32) | NOT NULL (bound at approval time) |
+| classification | VARCHAR(32) | NOT NULL (bound at approval time) |
+| provider / agent / task | VARCHAR | NOT NULL |
+| policy_version | VARCHAR(16) | NOT NULL |
+| payload_hash | VARCHAR(64) | indexed |
+| nonce | VARCHAR(64) | UNIQUE |
+| decision | VARCHAR(16) | pending / approved / rejected / revoked |
+| proof_hash | VARCHAR(64) | NULL (SHA-256 of the Tauri signature) |
+| source_document_ids | TEXT | JSON array (for revocation on delete) |
+| created_at / expires_at / consumed_at | DATETIME | |
+| detail_json | TEXT | metadata only |
+
+The exact outbound payload is stored **encrypted** in the workspace blob store
+(`approval:<id>:payload:v1`) and destroyed when the approval is revoked or its
+source documents/workspace are deleted. No matched values or credentials are stored.
+
 ### audit_events
 
 | Column | Type | Constraints |
@@ -38,26 +60,49 @@ Index: `uq_workspaces_active_name` — `UNIQUE(lower(name)) WHERE deleted_at IS 
 
 The FK is `SET NULL` so audit history survives workspace metadata changes. Deleted workspace blobs are destroyed before commit.
 
+### documents (migration `0002_documents`)
+
+| Column | Type | Constraints |
+|---|---|---|
+| id | VARCHAR(36) | PK, UUID4 string |
+| workspace_id | VARCHAR(36) | FK → workspaces(id) ON DELETE CASCADE, indexed |
+| original_filename | VARCHAR(255) | NOT NULL, sanitised for display only |
+| media_type | VARCHAR(128) | NOT NULL, server-detected |
+| size_bytes | BIGINT | NOT NULL |
+| sha256 | VARCHAR(64) | NOT NULL, indexed |
+| status | VARCHAR(32) | NOT NULL, default `uploaded`, indexed |
+| page_count | INTEGER | NULL (set by the parser) |
+| chunk_count | INTEGER | NULL (set by the chunker) |
+| error_code | VARCHAR(64) | NULL |
+| created_at / updated_at | DATETIME(tz) | NOT NULL |
+| deleted_at | DATETIME(tz) | NULL (soft delete) |
+
+The document's **content is not stored here** — the original bytes live in the
+encrypted blob store keyed by `document:<id>:original`. Extracted text/provenance
+live at `document:<id>:extracted:v1` and the chunk index (metadata + chunk text) at
+`document:<id>:chunks:v1`. Deleting a document destroys all three blobs immediately
+and soft-deletes the metadata row.
+
 ## Entity map: implemented vs planned
 
 | Logical entity | Status | Storage plan |
 |---|---|---|
 | Workspace | Implemented | `workspaces` |
-| Document | Planned (P2) | `documents` metadata + encrypted original blob |
-| DocumentChunk | Planned (P3) | metadata in SQLite; chunk text in blob store |
-| EmbeddingReference | Planned (P3) | metadata; vectors in encrypted index blob |
-| SensitiveFinding | Planned (P4) | SQLite (spans/categories only), no raw secrets |
-| SanitizationRecord | Planned (P4) | SQLite + encrypted mapping ref |
-| TokenMapping | Planned (P4) | encrypted blob only; never SQLite plaintext |
-| ContextPackage | Planned (P5) | encrypted blob + metadata row |
-| DisclosureRecord | Planned (P5) | SQLite (hashes, source IDs, provider, task) |
-| Policy / PolicyDecision | Planned (P5) | SQLite; versioned, append-only decisions |
-| Provider | Planned (P6) | SQLite config (no secrets) + DPAPI credential ref |
-| Approval | Planned (P6) | SQLite with payload hash binding |
-| ProviderRequest | Planned (P6) | SQLite metadata + hashes |
-| Agent / Task / AgentExecution | Planned (P7) | SQLite state machine |
-| AgentResponse | Planned (P7) | encrypted blob + metadata |
-| ValidationResult | Planned (P7) | SQLite |
+| Document | Implemented (P1) | `documents` metadata + encrypted original blob |
+| DocumentChunk | Implemented (P1) | metadata + text in encrypted `chunks:v1` blob |
+| EmbeddingReference | Implemented (P2) | row map + vectors in encrypted `local-intelligence:index:v1` blob |
+| SensitiveFinding | Implemented (P3) | metadata-only spans in encrypted `privacy:<id>:report:v1` blob; no raw secrets |
+| SanitizationRecord | Implemented (P3) | metadata-only actions in encrypted `privacy:<id>:report:v1`; sanitized text in `privacy:<id>:sanitized:v1` |
+| TokenMapping | Implemented (P3) | encrypted `privacy:tokenmap:v1` blob only; never SQLite plaintext |
+| ContextPackage | Implemented (P4) | assembled locally per request; source refs returned; no ledger yet |
+| DisclosureRecord | Partial (P4) | `approvals` (hashes, source IDs, provider, task) + metadata-only audit; cumulative ledger planned |
+| Policy / PolicyDecision | Implemented (P3) | `policy_engine/` (pure functions); decisions metadata-only |
+| Provider | Implemented (P4) | closed registry (no secrets in SQLite); key in Windows Credential Manager |
+| Approval | Implemented (P4) | SQLite metadata-only (`approvals`); exact-payload hash binding |
+| ProviderRequest | Implemented (P4) | Encrypted preview payload blob + metadata-only audit |
+| Agent / Task / AgentExecution | Partial (P4) | two static agents + local orchestrator entry point; no task state machine (P7) |
+| AgentResponse | Implemented (P4) | encrypted blob (`broker:*`) + metadata |
+| ValidationResult | Implemented (P4) | stored inside the encrypted broker blob |
 | AuditEvent | Implemented | `audit_events` |
 
 ## Isolation rules
@@ -69,7 +114,7 @@ The FK is `SET NULL` so audit history survives workspace metadata changes. Delet
 ## Deletion rules
 
 - Workspace delete: destroy blobs → soft-delete row → audit event (one transaction).
-- Document delete (P2): destroy original + extracted + chunks + embeddings + derived tokens → delete rows → audit.
+- Document delete (P1): destroy original + extracted + chunks + index + privacy report → delete rows → audit.
 - There is no hard-delete path for audit events in the prototype.
 
 ## Migration policy

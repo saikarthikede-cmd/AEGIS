@@ -2,7 +2,7 @@
 
 This document describes controls that **exist today**, then the controls the design requires later. It is not a claim of certification.
 
-## 1. Implemented controls (Phase 1)
+## 1. Implemented controls (Phase 0)
 
 ### 1.1 Local API authentication
 
@@ -67,7 +67,7 @@ DPAPI(master key) ──HKDF-SHA256(info="aegis:v1:workspace:<id>")──▶ AES
 - Unknown workspace → `404`; duplicate name → `409`; invalid input → `422` with sanitized field errors.
 - Unhandled exceptions return a generic `500` body; details go to redacted logs only.
 
-## 2. Approval and egress design (Phase 6, planned)
+## 2. Approval and egress design (Phase 4 — implemented, dormant)
 
 1. Context package is assembled from retrieved chunks.
 2. Privacy engine sanitizes and produces a report.
@@ -80,17 +80,60 @@ DPAPI(master key) ──HKDF-SHA256(info="aegis:v1:workspace:<id>")──▶ AES
 
 Approval invalidation triggers: payload byte change, provider change, task change, agent change, policy version change, expiry.
 
-## 3. Privacy engine design (Phase 4, planned)
+## 3. Privacy engine (Phase 3 — detection implemented)
 
-- Multiple detectors: regex/custom rules, Presidio recognizers, secret patterns, org-specific identifiers.
-- Irreversible redaction for secrets/credentials.
-- Tokenization only where correlation is needed; mappings encrypted locally and never sent.
-- Detection report: category, span, line/page, detector, confidence, proposed action.
-- LLM classification may *suggest*; it cannot *authorize*.
+### 3.1 Implemented detection (local, deterministic, offline)
 
-## 4. Policy engine design (Phase 5, planned)
+- Multiple detectors: private keys, API keys, AWS/GitHub/Slack tokens, JWTs,
+  bearer tokens, connection strings, password assignments, emails, phones, private
+  IPv4 addresses, credit cards (Luhn-validated), IBANs (mod-97), SSNs, and
+  high-entropy secrets (Shannon entropy + character-class mix).
+- Detection is regex + validators + entropy, implemented in-process with **no network
+  and no LLM** (ADR-007). The design originally considered Microsoft Presidio; it was
+  not adopted to avoid a heavy `spaCy`/model dependency, and the choice is recorded.
+- Overlap suppression: low-confidence detectors (phone, entropy) skip spans already
+  claimed by stronger detectors.
+- Reports are **metadata-only** (category, detector, span, line, confidence) and stored
+  encrypted in the workspace blob store; raw matched values are never persisted,
+  logged, or returned by the API.
+- Detection quality on the built-in labelled corpus: precision 1.000, recall 1.000,
+  0 clean-text false positives. The corpus is small; real-world rates are unknown.
 
-Default deny. Rules R1–R10 from the project specification are encoded as pure functions over an explicit request model (originals present? categories present? provider allowlisted? approval present and hash-matching? mode?). Decisions are logged with policy version. No module may override.
+### 3.2 Implemented redaction & tokenization (Phase 3)
+
+- **Secrets are irreversibly redacted** to `[REDACTED:<category>]`; the original
+  value is never stored in the sanitized derivative.
+- **Reversible PII** (email, phone, private IPv4) is replaced with opaque
+  `[[AEGIS:TOKEN:<hash>]]` tokens that carry no category label.
+- Tokens are deterministic per (workspace, category, value) via HMAC-SHA256 with a
+  workspace-derived key; the `token → value` map is stored **encrypted and
+  workspace-scoped**, never returned by the API and never included in any payload.
+- Sanitized derivatives are stored encrypted, separate from original/extracted text;
+  deleted with the document. The token map is deleted with the workspace.
+
+### 3.3 Deterministic policy engine (Phase 3 — implemented)
+
+- Pure, deterministic, **default-deny** rules R0–R10 over an explicit request model.
+- Strict Local Mode (R1) blocks disclosure regardless of any other input.
+- Workspace classification (`protected` default, `internal`, `public`); Protected
+  content is never disclosed externally (R5).
+- Approval must bind the exact payload hash (R9); provider/agent allowlists are
+  closed sets (R6/R7).
+- `POST /policies/evaluate` is a dry run — it never transmits. The Phase 4 gateway
+  will re-run the same function at send time.
+
+### 3.4 Implemented gateway & approval (Phase 4) and packaging (Phase 5)
+
+- Provider gateway + exact-payload approval enforcement (Phase 4, dormant).
+- Disclosure ledger and cumulative-context tracking: **not** implemented.
+- Response validation and the local result broker are implemented.
+- Packaged builds run the backend as a PyInstaller sidecar launched by the Tauri
+  shell with a per-launch API token held in memory (never written to disk). Secret
+  egress stays off in packaged launches.
+
+## 4. Policy engine (Phase 3 — implemented)
+
+Default deny. Rules R0–R10 are encoded as pure functions over an explicit request model (originals present? categories present? provider allowlisted? approval present and hash-matching? mode? classification?). Decisions carry a policy version. No module may override. `POST /policies/evaluate` is a dry run; the Phase 4 gateway re-evaluates at send time.
 
 ## 5. Non-goals and honest limits
 
@@ -99,3 +142,25 @@ Default deny. Rules R1–R10 from the project specification are encoded as pure 
 - Not a guarantee of complete secret detection.
 - Not protection against inference from legitimately disclosed sanitized fragments.
 - Not enterprise RBAC (single-user local prototype).
+
+## 6. Controlled external access (Phase 4 — implemented, dormant)
+
+- **Single egress path.** `provider_gateway/gateway.py` re-runs the deterministic
+  policy on the actual payload bytes, verifies a matching approval, reads the
+  credential from Windows Credential Manager, then transmits the exact approved bytes.
+  A single synthetic, owner-approved live request (G4) succeeded; the default remains OFF.
+- **Tauri-mediated approval.** The desktop process holds an ephemeral Ed25519 key;
+  the human approves the exact displayed payload, the shell signs the server
+  challenge, and the backend verifies it. A bearer token alone cannot forge approval.
+- **Single-use and expiring.** Approvals bind payload hash, workspace, mode,
+  classification, provider, agent, task, policy version, and are consumed atomically
+  before the network call. Document/workspace deletion revokes related approvals and
+  destroys their encrypted preview payloads.
+- **Minimum disclosure.** Outbound payloads use opaque `[Source N]` labels; filenames,
+  page numbers and chunk ids remain local. Secrets are redacted; reversible PII is
+  tokenized.
+- **Untrusted responses.** Responses are inspected for leaked secrets and injection
+  signals, stored encrypted, and never auto-executed.
+- **Dormant by default.** `AEGIS_EXTERNAL_EGRESS_ENABLED=false`; the execute endpoint
+  fails closed before any credential read or network I/O. Enabling egress is the G4
+  boundary and is a deliberate operator action.

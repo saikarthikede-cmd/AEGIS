@@ -1,6 +1,6 @@
 # Data Flow
 
-## 1. Implemented flow (Phase 1)
+## 1. Implemented flow (Phases 0–5)
 
 ```
 User action (React)
@@ -11,58 +11,63 @@ FastAPI middleware: CORS → Host allowlist → size limit → headers/request I
    ▼
 Route → token dependency → service
    │
-   ├── SQLite: workspaces, audit_events (metadata only)
+   ├── SQLite: workspaces, documents, audit_events (metadata only)
    ├── DPAPI keyring: master key, API token
-   └── Blob store: AES-256-GCM ciphertext, per-workspace key
+   ├── Blob store (AES-256-GCM, per-workspace key):
+   │       original, extracted text, chunk index, vector index, privacy report
+   └── Local intelligence: FastEmbed (CPU/ONNX) + FAISS — all in-process
 ```
 
 Data that crosses the boundary:
 
 | Direction | Data | Notes |
 |---|---|---|
-| UI → backend | Workspace name/description, IDs | Validated by Pydantic; extra fields rejected |
-| Backend → UI | Workspace metadata, health, error codes | No keys, no file paths, no token |
+| UI → backend | Workspace name/description, IDs, document bytes, queries | Validated by Pydantic; extra fields rejected |
+| Backend → UI | Workspace/document metadata, health, error codes, search hits, metadata-only privacy reports | No keys, no file paths, no token, no raw secret values |
 | Backend → disk | Ciphertext, DPAPI blobs, SQLite metadata | Content excluded from SQLite |
-| Backend → external | **Nothing** | No provider integration exists |
+| Backend → external | **Nothing in the current default configuration** | A dormant Groq gateway exists. Only a separately enabled, policy-approved, Tauri-signed exact payload can pass it; no live provider call has been made |
 
-## 2. Planned end-to-end flow (Phase 2–7)
+## 2. End-to-end flow
 
 ```
-1  Upload ───────▶ validate (type, size, hash) ──▶ encrypted original
-2  Parse locally ─▶ text + page/section map ────▶ encrypted extracted text
-3  Chunk ────────▶ chunks + provenance ────────▶ encrypted chunk store
-4  Embed locally ─▶ vectors ───────────────────▶ local index
-5  Task ─────────▶ retrieve top-k ─────────────▶ chunks with sources
-6  Privacy ──────▶ findings + sanitization ────▶ sanitized context
-7  Context ──────▶ per-agent packages ─────────▶ disclosure ledger update
-8  Policy ───────▶ allow/deny + matched rules ─▶ decision record
-9  Preview ──────▶ exact bytes + hash ─────────▶ user decision
-10 Gateway ──────▶ verify hash/policy/approval ▶ HTTPS provider
-11 Response ─────▶ broker ──▶ validation ──────▶ local results
-12 Audit ────────▶ metadata + hashes only
+1  Upload ───────▶ validate (type, size, hash, dedupe) ─▶ encrypted original   [done]
+2  Parse locally ─▶ text + page/section map ────────────▶ encrypted extracted  [done]
+3  Chunk ────────▶ chunks + provenance ─────────────────▶ encrypted chunk store[done]
+4  Embed locally ─▶ vectors ────────────────────────────▶ encrypted index      [done]
+5  Retrieve ─────▶ top-k ───────────────────────────────▶ chunks with sources  [done]
+6  Privacy ──────▶ detect + metadata-only report ───────▶ encrypted report     [done: detect]
+                   sanitize / tokenize ─────────────────▶ sanitized context    [done]
+7  Context ──────▶ per-agent packages ──────────────────▶ local source refs       [done; ledger pending]
+8  Policy ───────▶ allow/deny + matched rules ──────────▶ decision record          [done]
+9  Preview ──────▶ exact bytes + hash ──────────────────▶ encrypted pending approval [done]
+10 Gateway ──────▶ verify hash/policy/approval ─────────▶ Groq HTTPS (egress OFF)   [done, dormant]
+11 Response ─────▶ broker ──▶ validation ───────────────▶ encrypted local results  [implemented; live path untested]
+12 Audit ────────▶ metadata + hashes only                                      [done]
 ```
 
 ## 3. Egress invariants (must hold at every phase)
 
 1. Original document bytes never leave the machine.
 2. Extracted full text never leaves the machine.
-3. Embeddings, indexes and token mappings never leave the machine.
+3. Embeddings, indexes and the token-mapping *table* never leave the machine.
 4. Credentials and private keys never leave, in any form.
-5. Only sanitized, approved, task-scoped payloads may leave, and only via the gateway.
+5. Only sanitized, approved, task-scoped payloads may leave, and only via the gateway. Reversible PII may appear only as an opaque `[[AEGIS:TOKEN:…]]` placeholder; its mapping stays local.
 6. The transmitted bytes equal the approved bytes; the gateway recomputes the hash.
 7. Every external request produces an audit event without raw content.
 
 ## 4. Current enforcement of invariants
 
-- Invariants 1–6 are **structurally true today** because no egress path exists at all.
-- Invariant 7 is implemented for workspace lifecycle and audit events; provider events do not exist yet.
-- Strict Local Mode is recorded in settings and surfaced in the UI; the policy engine that enforces it for external calls arrives in Phase 5–6. Until then, absence of a gateway is the enforcement.
+- Invariants 1–6 hold for the current default configuration because external egress defaults OFF. If G4 is explicitly enabled, the gateway restricts transmissions to sanitized exact payloads with a valid signature-bound approval; an opaque tokenized PII placeholder may be present, but its encrypted reverse mapping remains local.
+- Invariant 7 is implemented for preview/approval/provider lifecycle events. No live provider request has been made; provider-call audit behavior is covered only by mock-transport tests.
+- Strict Local Mode and default-deny policy are implemented and evaluated both for preview and immediately before any configured send.
+- AEGIS does not prevent a user from sending the same data through another app or browser.
 
 ## 5. Data retention
 
 | Data | Retention | Deletion |
 |---|---|---|
 | Encrypted blobs | Until workspace/document deletion | Overwrite + unlink (best effort) |
+| Derived data (extracted text, chunks, vector index, privacy report) | Until document/workspace deletion | Destroyed with the document/workspace |
 | SQLite metadata | Until workspace deletion | Soft delete for workspaces; audit retained |
 | Audit events | Append-only | No deletion path in prototype |
 | Dev token | Dev sessions | Remains until removed manually |

@@ -20,16 +20,16 @@ This is a description of how the AEGIS prototype handles data, not a legal priva
 | Encrypted blobs | `blobs/<workspace-id>/` | AES-256-GCM, per-workspace key |
 | Dev token (dev only) | `secrets/dev_token.txt` | Plaintext; dev builds only |
 
-## Disclosure to external providers (future)
+## Disclosure to external providers (implemented; disabled by default)
 
-When Controlled External Mode is implemented:
+Controlled External Mode exists and is **off by default**. When an operator explicitly enables egress:
 
 1. Only sanitized, task-specific context may be sent.
 2. Original documents never leave the machine.
 3. The exact payload is displayed before transmission.
 4. Transmission requires explicit approval bound to the payload hash.
 5. Audit metadata records that a disclosure occurred, without storing the content.
-6. Token mappings remain local and are never included.
+6. Token mappings remain local and are never included (only opaque `[[AEGIS:TOKEN:…]]` placeholders may appear).
 
 ## User responsibilities
 

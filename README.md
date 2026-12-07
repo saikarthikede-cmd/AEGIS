@@ -2,7 +2,7 @@
 
 **Privacy-preserving AI context orchestration platform** — local-first desktop software that lets you use external AI models without handing them unrestricted access to confidential organizational information.
 
-> Status: **Phase 1 foundation complete.** This repository does not yet implement document ingestion, retrieval, privacy detection, policy enforcement or provider communication. See [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md) for the exact, tested state.
+> **Status: Phase 5 release approval remains pending; Phase 6 UI implementation is in progress pending manual verification.** Phases 0–4 are implemented. Phase 5 has a backend E2E/security regression harness, a smoke-tested Windows x64 sidecar and NSIS installer, Rust CI checks, a host-local performance baseline, and one owner-approved synthetic live provider request (G4). G5 release approval and Windows code signing remain outstanding. All 11 frontend routes currently point to implemented pages; browser/desktop end-to-end verification has not yet been performed. External transmission remains disabled by default (`AEGIS_EXTERNAL_EGRESS_ENABLED=false`). Current verified tests: 264 backend and 19 frontend. See [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md).
 
 ---
 
@@ -11,18 +11,31 @@
 | Capability | State |
 |---|---|
 | Tauri 2 + React 19 + TypeScript desktop shell | Implemented, builds and launches |
-| FastAPI local backend bound to `127.0.0.1` | Implemented, 58 automated tests passing |
+| FastAPI local backend bound to `127.0.0.1` | Implemented, 264 backend tests passing |
 | Workspace create / list / rename / delete | Implemented and tested |
+| Documents: upload, parse, inspect, delete | Implemented in desktop UI (manual verification pending) |
+| Intelligence: model status, index, search, context | Implemented in desktop UI (model/manual verification pending) |
+| Privacy Center: scan and sanitize | Implemented in desktop UI (manual verification pending) |
+| Agent Manager, Task Monitor, Results, Audit Center | Implemented; task monitor is synchronous history, UI manual verification pending |
 | Encrypted blob storage (AES-256-GCM, per-workspace keys) | Implemented and tested |
+| Document upload + validation (type sniffing, size, hash, dedupe) | Implemented and tested |
+| Local parsing: PDF / DOCX / TXT with provenance | Implemented, encrypted extraction |
+| Structure-aware hierarchical chunking | Implemented, encrypted chunk index |
+| Local embeddings + FAISS semantic search | Implemented, encrypted workspace index |
+| Context assembly with provenance and token budget | Implemented |
+| Local privacy detection + redaction/tokenization (encrypted maps) | Implemented and tested |
+| Deterministic default-deny policy engine + Strict Local Mode | Implemented and tested |
+| Provider gateway + Tauri-mediated approval (Groq, dormant) | Implemented, egress disabled by default; one G4 live request passed |
+| Windows x64 PyInstaller backend sidecar | Built and smoke-tested; NSIS installer smoke-tested |
+| E2E + leakage/injection regression suite | Implemented and tested |
 | Master key custody via Windows DPAPI | Implemented and tested |
 | Local API authentication (per-install token) | Implemented and tested |
 | Tamper-evident audit hash chain | Implemented and tested |
 | Alembic-managed SQLite schema | Implemented and tested |
 | Log redaction for credentials and PII | Implemented and tested in unit tests |
-| Document parsing, embeddings, retrieval | **Not implemented** (Phase 2–3) |
-| PII/secret detection, approvals, gateway, agents | **Not implemented** (Phase 4–7) |
+| Deterministic policy engine, gateway, agents | Implemented; gateway dormant and fail-closed |
 
-Nothing in this repository is mocked. Screens for unbuilt modules display an explicit "Not implemented" state.
+Nothing in this repository is mocked for storage or crypto. Phase 5 E2E tests inject a deterministic stub embedder and never contact a provider; those tests are explicit about that boundary.
 
 ---
 
@@ -64,6 +77,10 @@ powershell -ExecutionPolicy Bypass -File scripts\test.ps1
 
 # 3. Launch backend + desktop app
 powershell -ExecutionPolicy Bypass -File scripts\dev.ps1
+
+# 4. (Optional) build + smoke-test the packaged installer
+powershell -ExecutionPolicy Bypass -File scripts\package.ps1
+powershell -ExecutionPolicy Bypass -File scripts\smoke_installer.ps1
 ```
 
 Backend only (for browser development):
@@ -93,7 +110,7 @@ Override with `AEGIS_DATA_DIR`.
 - Request-size limits enforced before parsing.
 - All `/api/v1` routes except `/health` require the local token.
 - Secrets are redacted from logs defensively; audit payloads are metadata-only.
-- Original documents are never transmitted anywhere in the current build because no provider gateway exists yet.
+- Original documents are never sent by the **default configuration**: external egress is disabled. One owner-approved synthetic Groq request was made through the gateway for G4 validation; normal provider transmission still requires deliberate configuration and a fresh exact-payload approval.
 
 **AEGIS is a prototype, not a certified security product.** Read [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) before relying on it for sensitive material.
 
@@ -111,9 +128,13 @@ Override with `AEGIS_DATA_DIR`.
 | [DATABASE_DESIGN](docs/DATABASE_DESIGN.md) | Schema and planned entities |
 | [TEST_STRATEGY](docs/TEST_STRATEGY.md) | Test layers and security cases |
 | [DEPLOYMENT](docs/DEPLOYMENT.md) | Windows install and build steps |
+| [FLOW](FLOW.md) | Step-by-step app runbook, workflow, technologies and algorithms |
+| [DEMO](docs/DEMO.md) | Phase 5 local demo and measured baseline |
 | [KNOWN_LIMITATIONS](docs/KNOWN_LIMITATIONS.md) | Honest gaps and residual risks |
 | [IMPLEMENTATION_STATUS](docs/IMPLEMENTATION_STATUS.md) | Exact completion state |
 | [CHANGELOG](docs/CHANGELOG.md) | Version history |
+| [PHASE_PLAN](docs/PHASE_PLAN.md) | Canonical phase numbering, status and gates |
+| [DECISIONS](docs/DECISIONS) | Architecture decision records (ADR-001…008) |
 
 ## License
 

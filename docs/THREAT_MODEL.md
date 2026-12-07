@@ -17,7 +17,7 @@ Status legend: **Mitigated**, **Partial**, **Planned**, **Accepted** (residual r
 
 1. Webview ↔ local API (loopback + token + CORS + Host validation).
 2. Backend ↔ filesystem (DPAPI key custody, encrypted blobs).
-3. Backend ↔ external provider (future gateway; policy + approval + hash binding).
+3. Backend ↔ external provider (gateway implemented; policy + approval + hash binding; dormant by default).
 4. Document content ↔ model prompts (untrusted data, prompt-injection surface).
 5. Agent context ↔ other agents (isolation).
 
@@ -26,21 +26,21 @@ Status legend: **Mitigated**, **Partial**, **Planned**, **Accepted** (residual r
 | # | Threat | Surface | Impact | Mitigation | Status | Verification |
 |---|---|---|---|---|---|---|
 | T1 | Malicious/compromised document | Upload/parsers | Parser RCE, resource exhaustion | Type/size validation, sandboxed parsing, timeouts, no macro/script execution, decompression limits | Planned (P2) | Malformed/zip-bomb fixtures |
-| T2 | Prompt injection in documents | Retrieved text → prompt | Agent manipulation, data exfil | Treat content as data; no security decisions by LLM; delimit/fence context; policy outside model | Planning; architectural rule in place | Injection fixtures in Phase 4–7 |
-| T3 | Malicious external provider | Gateway | Data harvesting, false responses | Allowlist, explicit approval, minimum context, no raw originals, response untrusted | Planned (P6) | Provider substitution tests |
-| T4 | Manipulated AI response | Result path | Misleading findings, injected instructions | Local validation, evidence checks, provenance, never auto-execute output | Planned (P7) | Adversarial response fixtures |
+| T2 | Prompt injection in documents | Retrieved text → prompt | Agent manipulation, data exfil | Treat content as data; no security decisions by LLM; delimit/fence context; policy outside model | Implemented (P5 regression) | `security/test_prompt_injection.py` |
+| T3 | Malicious external provider | Gateway | Data harvesting, false responses | Allowlist, explicit approval, minimum context, no raw originals, response untrusted | Implemented (P4); one synthetic live request passed (G4) | Provider substitution tests; `scripts/smoke_live_provider.py` |
+| T4 | Manipulated AI response | Result path | Misleading findings, injected instructions | Local validation, evidence checks, provenance, never auto-execute output | Implemented (P4) | Adversarial response fixtures |
 | T5 | Unauthorized local process | Local API | Workspace access | Per-install token, loopback bind, Host validation, strict CORS | Mitigated (P1) | `test_api_security.py` |
-| T6 | Accidental disclosure by developer | UI/logs/audit | Secret leakage | Exact-payload preview, redaction filter, metadata-only audit, no secrets in logs | Partial (logging + preview design); approval UI P6 | Log-capture tests |
-| T7 | Credential leakage | Config/logs/store | Account compromise | No credentials in `.env`/repo; DPAPI custody; log redaction; future OS credential store | Partial | Keyring tests; secret-in-log tests |
+| T6 | Accidental disclosure by developer | UI/logs/audit | Secret leakage | Exact-payload preview, redaction filter, metadata-only audit, no secrets in logs | Partial (logging + preview design); detection implemented P3 | Log-capture tests |
+| T7 | Credential leakage | Config/logs/store | Account compromise | No credentials in `.env`/repo; DPAPI custody; log redaction; Windows Credential Manager for provider keys (write-only API) | Partial | Keyring tests; secret-in-log tests; token-not-echoed test |
 | T8 | Workspace access violation | Blob store/DB | Cross-project disclosure | Per-workspace HKDF keys, AAD binding, workspace-scoped queries, deletion purge | Mitigated (P1) | `test_workspace_isolation.py`, cross-workspace copy test |
-| T9 | Gateway bypass | Architecture | Unlimited egress | Gateway is the only egress path; no other HTTP client permitted in provider modules | Planned (P6); currently no egress exists | Import/dependency review + network capture |
-| T10 | Reconstruction via repeated requests | Fragmentation/approval | Cumulative disclosure | Disclosure ledger per workspace/provider/task, cumulative context tracking, fresh approval on change | Planned (P5/P6) | Multi-step disclosure test |
-| T11 | Parser vulnerabilities | Native parsers | Code execution | Maintained parsers, pinned versions, isolated worker, fuzzed inputs | Planned (P2) | Fuzz/regression fixtures |
-| T12 | Dependency/supply chain | pip/npm/cargo | Backdoor | Pinned versions, lockfiles, audit, minimal deps, review before upgrade | Partial | Lockfiles + `pip-audit`/`npm audit` in CI (planned) |
-| T13 | Incorrect policy configuration | Policy engine | Over-disclosure | Default deny, explicit rules, policy version captured, tests for every rule, approval binds policy version | Planned (P5) | Policy unit matrix |
+| T9 | Gateway bypass | Architecture | Unlimited egress | Gateway is the only egress path; no other HTTP client permitted in provider modules | Implemented (P4, dormant); no egress enabled | Import/dependency review + network capture |
+| T10 | Reconstruction via repeated requests | Fragmentation/approval | Cumulative disclosure | Per-workspace/provider/task disclosure ledger, cumulative context tracking, fresh approval on change | Partial (P4): exact-payload approvals + revocation; cumulative ledger **not** implemented | Multi-step disclosure test (pending) |
+| T11 | Parser vulnerabilities | Native parsers | Code execution | Maintained parsers, pinned versions, isolated worker, fuzzed inputs | Partial (P2) | Fuzz/regression fixtures |
+| T12 | Dependency/supply chain | pip/npm/cargo | Backdoor | Pinned versions, lockfiles, audit, minimal deps, review before upgrade | Partial | Lockfiles; `pip-audit` (advisory) + `npm audit` local; CI runs pip-audit |
+| T13 | Incorrect policy configuration | Policy engine | Over-disclosure | Default deny, explicit rules, policy version captured, tests for every rule, approval binds policy version | Implemented (P3) | Policy unit matrix |
 | T14 | Local machine compromise | OS | Full compromise | Out of scope beyond DPAPI user binding and encrypted-at-rest | Accepted | Documented |
 | T15 | DNS rebinding / malicious web page | Loopback API | Unauthorized API use | Host allowlist + token + CORS | Mitigated (P1) | Host/CORS tests |
-| T16 | Approval/payload mismatch | Approval UI → gateway | Sending unapproved data | Hash displayed and recomputed at gateway; approval bound to hash/provider/task/agent/policy | Planned (P6) | Mutation-after-approval test |
+| T16 | Approval/payload mismatch | Approval UI → gateway | Sending unapproved data | Hash displayed and recomputed at gateway; approval bound to hash/provider/task/agent/policy | Implemented (P4) | Mutation-after-approval test |
 
 ## 4. Residual risks (explicit)
 
@@ -48,7 +48,7 @@ Status legend: **Mitigated**, **Partial**, **Planned**, **Accepted** (residual r
 - Secure deletion on SSDs cannot be guaranteed; overwrite-then-unlink is best effort.
 - Sanitization cannot guarantee that residual context is non-identifying.
 - SQLite metadata is not encrypted; it is deliberately limited to identifiers and non-sensitive fields.
-- Development mode writes a plaintext token for the Vite server.
+- Development mode writes a plaintext token for the Vite server; packaged builds use an in-memory per-launch token instead.
 - OS-wide egress is not intercepted; users can still paste data into a browser.
 
 ## 5. Verification philosophy

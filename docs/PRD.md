@@ -26,39 +26,39 @@ Changing payload, provider, task, agent or relevant policy invalidates approval.
 
 ## 3. Functional requirements (P0)
 
-### FR-1 Workspace management (implemented in Phase 1)
+### FR-1 Workspace management (implemented in Phase 0)
 
 Create, list, rename, delete workspaces; select active workspace; workspace-scoped storage and audit.
 
-### FR-2 Document ingestion (Phase 2)
+### FR-2 Document ingestion (Phase 1)
 
 Upload PDF/DOCX/TXT (Markdown P1). Validate type/size; parse safely; preserve page/section references; compute content hash; record processing status; store original encrypted; link extracted content to source.
 
-### FR-3 Local intelligence (Phase 3)
+### FR-3 Local intelligence (Phase 2)
 
 Clean text; identify sections; chunk; embed locally; index (FAISS initially); semantic + metadata-filtered retrieval; return provenance; enforce workspace boundaries.
 
-### FR-4 Privacy engine (Phase 4)
+### FR-4 Privacy engine (Phase 3)
 
 Detect PII, credentials, keys, connection strings, internal IPs, org-specific identifiers via regex + Presidio + secret patterns + custom rules. Redact irreversibly where originals are unnecessary; tokenize selectively; keep mappings encrypted and local; produce per-finding reports with method and location.
 
-### FR-5 Context engine (Phase 5)
+### FR-5 Context engine (Phase 3)
 
 Task-specific packages; per-agent scoping; provenance preserved; size limits; disclosure aggregation per workspace/provider/task with source contribution tracking.
 
-### FR-6 Policy engine (Phase 5)
+### FR-6 Policy engine (Phase 3)
 
 Deterministic, default-deny rules (see `SECURITY_DESIGN`). Outputs allow/deny, reason, matched rules, policy version, workspace, task, timestamp. No frontend/orchestrator/LLM override.
 
-### FR-7 Approval + gateway (Phase 6)
+### FR-7 Approval + gateway (Phase 4)
 
 One real provider (OpenAI-compatible: Groq/OpenRouter free tiers, xAI Grok later by base URL), credential storage via Windows credential protection, payload hashing, approval binding, exact-payload transmission, timeout/error handling, metadata-only audit.
 
-### FR-8 Orchestration (Phase 7)
+### FR-8 Orchestration (Phase 4)
 
 Two agents (Architecture & Technical Analysis; Security Analysis), manual selection, sub-task decomposition, agent-scoped context, execution tracking, result broker, response validation distinguishing verified / suggested / unsupported / conflicting.
 
-### FR-9 Audit (Phase 1 foundation, expanded later)
+### FR-9 Audit (Phase 0 foundation, expanded later)
 
 Hash-chained metadata events for ingestion, privacy, policy, approval, request and validation. No raw secrets.
 
@@ -69,7 +69,7 @@ Hash-chained metadata events for ingestion, privacy, policy, approval, request a
 | Platform | Windows 11 x64 desktop; Tauri 2 |
 | Privacy | No telemetry; no third-party calls except approved provider gateway |
 | Security | Backend-enforced auth; default-deny; fail closed; no secrets in logs |
-| Performance | Parse + index a 50-page PDF in under 60 s on target hardware (Phase 2–3 target) |
+| Performance | Parse + index a 50-page PDF in under 60 s on target hardware (Phase 1–2 target) |
 | Reliability | Corrupt files rejected without crashing; partial agent failure reported |
 | Maintainability | Typed Python + TypeScript; migrations; tests; ADRs |
 | Accessibility | Keyboard-operable approval controls; readable contrast |
