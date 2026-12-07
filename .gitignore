@@ -33,6 +33,10 @@ frontend/.vite/
 frontend/src-tauri/target/
 frontend/src-tauri/gen/
 
+# --- Packaging build artefacts ---
+packaging/build/
+packaging/dist/
+
 # --- OS / editor ---
 .DS_Store
 Thumbs.db

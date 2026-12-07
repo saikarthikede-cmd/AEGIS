@@ -1,20 +1,40 @@
-"""Module entry point: ``py -m app``."""
+"""Module entry point: ``py -m app``.
+
+Also the entry point of the packaged (PyInstaller) backend sidecar. In that mode
+uvicorn must run without the reloader and with an importable app object rather
+than a string import, both of which behave poorly under a frozen loader.
+"""
 
 from __future__ import annotations
 
 import uvicorn
 
 from app.config import get_settings
+from app.core.paths import is_frozen
 
 
 def main() -> None:
     settings = get_settings()
+    if is_frozen() or not settings.dev_mode:
+        # Import the constructed app directly. In packaged builds the reloader is
+        # unavailable and string-based imports can miss frozen hidden modules.
+        from app.main import app
+
+        uvicorn.run(
+            app,
+            host=settings.host,
+            port=settings.port,
+            log_level=settings.log_level.lower(),
+            reload=False,
+        )
+        return
+
     uvicorn.run(
         "app.main:app",
         host=settings.host,
         port=settings.port,
         log_level=settings.log_level.lower(),
-        reload=settings.dev_mode,
+        reload=True,
         app_dir="backend",
     )
 

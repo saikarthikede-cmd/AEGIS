@@ -1,0 +1,115 @@
+"""Tests for the fixed agent registry and workspace-scoped task/result history."""
+
+from __future__ import annotations
+
+from fastapi.testclient import TestClient
+
+from app.orchestrator.task_service import finish_task, start_task
+from app.provider_gateway.response_validation import ValidationResult
+from app.provider_gateway.result_broker import store_result
+
+
+def test_agent_registry_is_authenticated_and_does_not_expose_prompts(
+    client: TestClient, app
+) -> None:
+    response = client.get("/api/v1/agents")
+    assert response.status_code == 200
+    items = response.json()["items"]
+    assert {item["name"] for item in items} == {
+        "architecture_analysis",
+        "security_analysis",
+    }
+    assert all("system_prompt" not in item for item in items)
+
+    with TestClient(app) as unauthenticated:
+        assert unauthenticated.get("/api/v1/agents").status_code == 401
+
+
+def test_task_history_is_workspace_scoped_and_metadata_only(
+    client: TestClient, app, workspace: dict
+) -> None:
+    session = app.state.db.session_factory()
+    run = start_task(
+        session,
+        workspace_id=workspace["id"],
+        approval_id="approval-example",
+        agent="security_analysis",
+        task="security review",
+        provider="groq",
+        model="test-model",
+        payload_hash="a" * 64,
+    )
+    finish_task(session, run, status="blocked", error_code="external_egress_disabled")
+    session.commit()
+    session.close()
+
+    response = client.get(f"/api/v1/workspaces/{workspace['id']}/tasks")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["total"] == 1
+    assert body["items"][0]["status"] == "blocked"
+    assert body["items"][0]["error_code"] == "external_egress_disabled"
+    assert "text" not in body["items"][0]
+
+    missing = client.get("/api/v1/workspaces/00000000-0000-0000-0000-000000000000/tasks")
+    assert missing.status_code == 404
+
+
+def test_result_index_lists_metadata_without_content(
+    client: TestClient, app, workspace: dict
+) -> None:
+    session = app.state.db.session_factory()
+    run = start_task(
+        session,
+        workspace_id=workspace["id"],
+        approval_id="approval-result",
+        agent="architecture_analysis",
+        task="architecture review",
+        provider="groq",
+        model="test-model",
+        payload_hash="b" * 64,
+    )
+    validation = ValidationResult(status="suggested", notes=("requires_local_review",))
+    result_id = store_result(
+        blobs=app.state.blobs,
+        workspace_id=workspace["id"],
+        task="architecture review",
+        agent="architecture_analysis",
+        provider="groq",
+        model="test-model",
+        payload_hash="b" * 64,
+        text="Synthetic response stored only in the encrypted blob.",
+        validation=validation,
+        source_refs=[],
+    )
+    finish_task(
+        session,
+        run,
+        status="completed",
+        result_id=result_id,
+        result_status="suggested",
+    )
+    session.commit()
+    session.close()
+
+    response = client.get(f"/api/v1/workspaces/{workspace['id']}/results")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["total"] == 1
+    item = body["items"][0]
+    assert item["result_id"] == result_id
+    assert item["task"] == "architecture review"
+    assert item["status"] == "suggested"
+    assert "text" not in item
+
+
+def test_task_and_result_routes_require_token(app, workspace) -> None:
+    with TestClient(app) as unauthenticated:
+        assert (
+            unauthenticated.get(f"/api/v1/workspaces/{workspace['id']}/tasks").status_code
+            == 401
+        )
+        assert (
+            unauthenticated.get(f"/api/v1/workspaces/{workspace['id']}/results").status_code
+            == 401
+        )

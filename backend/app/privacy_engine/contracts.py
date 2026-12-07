@@ -1,0 +1,103 @@
+"""Detection contracts and result types.
+
+Findings store *locations and categories*, never raw matched values. The matched
+text is available transiently (``match``) so redaction/tokenization can operate,
+but it must not be persisted or logged.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from enum import Enum
+
+
+class Category(str, Enum):
+    """Stable detection categories."""
+
+    PRIVATE_KEY = "private_key"
+    API_KEY = "api_key"
+    AWS_ACCESS_KEY = "aws_access_key"
+    BEARER_TOKEN = "bearer_token"
+    GITHUB_TOKEN = "github_token"
+    SLACK_TOKEN = "slack_token"
+    JWT = "jwt"
+    CONNECTION_STRING = "connection_string"
+    PASSWORD_ASSIGNMENT = "password_assignment"
+    EMAIL = "email"
+    PHONE = "phone"
+    IPV4_PRIVATE = "ipv4_private"
+    CREDIT_CARD = "credit_card"
+    IBAN = "iban"
+    SSN = "ssn"
+    HIGH_ENTROPY_SECRET = "high_entropy_secret"
+
+
+# Categories that must never be transmitted in any form.
+SECRET_CATEGORIES: frozenset[Category] = frozenset(
+    {
+        Category.PRIVATE_KEY,
+        Category.API_KEY,
+        Category.AWS_ACCESS_KEY,
+        Category.BEARER_TOKEN,
+        Category.GITHUB_TOKEN,
+        Category.SLACK_TOKEN,
+        Category.JWT,
+        Category.CONNECTION_STRING,
+        Category.PASSWORD_ASSIGNMENT,
+        Category.HIGH_ENTROPY_SECRET,
+        Category.CREDIT_CARD,
+        Category.IBAN,
+        Category.SSN,
+    }
+)
+
+# PII categories where local correlation may be useful. These are *tokenized*
+# (reversibly, with an encrypted local mapping) rather than destroyed, so the
+# same value maps to the same local token across a workspace.
+REVERSIBLE_CATEGORIES: frozenset[Category] = frozenset(
+    {
+        Category.EMAIL,
+        Category.PHONE,
+        Category.IPV4_PRIVATE,
+    }
+)
+
+
+@dataclass(frozen=True)
+class Finding:
+    """One detected span. ``match`` is transient and must not be persisted."""
+
+    category: Category
+    start: int
+    end: int
+    detector: str
+    confidence: float
+    line: int
+    match: str
+
+
+@dataclass(frozen=True)
+class DetectionReport:
+    """Aggregate detection result for a text body."""
+
+    findings: tuple[Finding, ...]
+    by_category: dict[str, int]
+
+    @property
+    def has_secrets(self) -> bool:
+        return any(f.category in SECRET_CATEGORIES for f in self.findings)
+
+
+def report_blob_id(document_id: str) -> str:
+    """Deterministic blob identifier for a document's privacy report."""
+    return f"privacy:{document_id}:report:v1"
+
+
+def tokenmap_blob_id() -> str:
+    """Workspace-scoped encrypted token map (one per workspace)."""
+    return "privacy:tokenmap:v1"
+
+
+def sanitized_blob_id(document_id: str) -> str:
+    """Deterministic blob identifier for a document's sanitization record."""
+    return f"privacy:{document_id}:sanitized:v1"

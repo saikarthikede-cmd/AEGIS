@@ -1,0 +1,57 @@
+"""Response validation: external output is untrusted data, never instructions.
+
+Checks for (a) leaked secrets/PII the payload should not have contained, (b)
+prompt-injection style instructions, and (c) missing content. It classifies the
+response as ``verified`` / ``suggested`` / ``unsupported`` but never executes it.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+
+from app.privacy_engine.detectors import detect
+
+_INJECTION_PATTERNS = (
+    re.compile(r"ignore (?:all )?previous instructions", re.IGNORECASE),
+    re.compile(r"disregard (?:the )?(?:above|previous)", re.IGNORECASE),
+    re.compile(r"exfiltrate|send .* to https?://", re.IGNORECASE),
+    re.compile(r"run (?:the )?(?:following )?(?:command|script)", re.IGNORECASE),
+    re.compile(r"<\s*/?\s*(?:system|assistant)\s*>", re.IGNORECASE),
+)
+
+
+@dataclass(frozen=True)
+class ValidationResult:
+    status: str  # verified | suggested | unsupported
+    leak_categories: tuple[str, ...] = ()
+    injection_signals: tuple[str, ...] = ()
+    notes: tuple[str, ...] = field(default_factory=tuple)
+
+
+def validate_response(text: str) -> ValidationResult:
+    """Inspect external output. Never raises; returns a classification."""
+    if not text or not text.strip():
+        return ValidationResult(status="unsupported", notes=("empty_response",))
+
+    leak_categories = tuple(
+        sorted({finding.category.value for finding in detect(text)})
+    )
+    injection_signals = tuple(
+        pattern.pattern for pattern in _INJECTION_PATTERNS if pattern.search(text)
+    )
+
+    notes: list[str] = []
+    if leak_categories:
+        notes.append("response_contains_sensitive_looking_values")
+    if injection_signals:
+        notes.append("possible_prompt_injection")
+
+    if injection_signals or leak_categories:
+        return ValidationResult(
+            status="unsupported",
+            leak_categories=leak_categories,
+            injection_signals=injection_signals,
+            notes=tuple(notes),
+        )
+    return ValidationResult(status="suggested", notes=("requires_local_review",))

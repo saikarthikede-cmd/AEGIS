@@ -77,3 +77,9 @@ def test_destroy_removes_workspace_data(factory) -> None:
     with pytest.raises(BlobNotFoundError):
         store.get("a")
     assert not (factory._root / "ws-1").exists()
+
+
+@pytest.mark.parametrize("workspace_id", ["..\\..\\escape", "../escape", "a/b", "a\\b", ""])
+def test_workspace_id_cannot_escape_store_root(factory, workspace_id: str) -> None:
+    with pytest.raises(ValueError, match="workspace_id"):
+        factory.for_workspace(workspace_id)

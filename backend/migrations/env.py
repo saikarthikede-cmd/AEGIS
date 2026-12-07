@@ -15,6 +15,9 @@ if str(BACKEND_DIR) not in sys.path:
 
 from app.audit_engine.models import AuditEvent  # noqa: E402,F401  (register table)
 from app.core.database import Base  # noqa: E402
+from app.document_engine.models import Document  # noqa: E402,F401  (register table)
+from app.orchestrator.task_models import TaskRun  # noqa: E402,F401  (register table)
+from app.provider_gateway.approval_models import Approval  # noqa: E402,F401  (register table)
 from app.workspace.models import Workspace  # noqa: E402,F401  (register table)
 
 config = context.config

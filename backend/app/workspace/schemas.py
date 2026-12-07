@@ -8,6 +8,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 WorkspaceMode = Literal["strict_local", "controlled_external"]
+Classification = Literal["protected", "internal", "public"]
 
 
 class WorkspaceCreate(BaseModel):
@@ -16,6 +17,7 @@ class WorkspaceCreate(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     description: str | None = Field(default=None, max_length=2000)
     mode: WorkspaceMode | None = None
+    classification: Classification = "protected"
 
     @field_validator("name")
     @classmethod
@@ -32,6 +34,7 @@ class WorkspaceUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=120)
     description: str | None = Field(default=None, max_length=2000)
     mode: WorkspaceMode | None = None
+    classification: Classification | None = None
 
     @field_validator("name")
     @classmethod
@@ -51,6 +54,7 @@ class WorkspaceOut(BaseModel):
     name: str
     description: str | None
     mode: WorkspaceMode
+    classification: Classification
     created_at: datetime
     updated_at: datetime
 

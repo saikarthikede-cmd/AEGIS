@@ -1,0 +1,63 @@
+"""API schemas for provider previews and Tauri-mediated approvals."""
+
+from __future__ import annotations
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class RegisterDesktopKeyRequest(BaseModel):
+    public_key: str = Field(min_length=40, max_length=64)
+
+
+class PreviewRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    workspace_id: str
+    query: str = Field(min_length=1, max_length=8000)
+    provider: str = "groq"
+    agent: str
+    task: str = Field(min_length=1, max_length=120)
+    limit: int = Field(default=8, ge=1, le=30)
+    # Context/retrieval token budget (how much local text to assemble).
+    max_tokens: int = Field(default=2048, ge=1, le=8192)
+    # Model output budget. Kept separate because reasoning models (e.g. gpt-oss)
+    # spend completion tokens on hidden reasoning; too small a value yields an
+    # empty answer. This is the value bound into the approved payload.
+    completion_tokens: int = Field(default=4096, ge=1, le=32768)
+
+
+class PreviewResponse(BaseModel):
+    approval_id: str | None
+    approval_required: bool
+    expires_at: str | None
+    provider: str
+    model: str
+    agent: str
+    task: str
+    payload_hash: str
+    payload: str
+    source_refs: list[dict[str, int | str]]
+    policy: dict[str, object]
+    egress_enabled: bool
+    challenge_b64: str | None = None
+
+
+class ApproveRequest(BaseModel):
+    signature_b64: str = Field(min_length=80, max_length=128)
+
+
+class ApprovalOut(BaseModel):
+    approval_id: str
+    decision: str
+    expires_at: str
+    payload_hash: str
+    policy_version: str
+
+
+class ExecutionOut(BaseModel):
+    task_id: str | None = None
+    result_id: str
+    status: str
+    leak_categories: list[str]
+    injection_signals: list[str]
+    notes: list[str]

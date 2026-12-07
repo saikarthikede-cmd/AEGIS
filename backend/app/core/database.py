@@ -4,6 +4,15 @@ SQLite stores *metadata only*. Document content, chunks, embeddings and token
 mappings live in the encrypted blob store. This keeps the encrypted surface
 small and makes the "SQLite is not encryption" limitation impossible to hit for
 confidential payloads.
+
+Concurrency: SQLite is a single-writer database. pysqlite's default deferred
+transactions let two writers read the same snapshot and then race to write,
+which forks read-then-write sequences (notably the audit hash chain). Following
+SQLAlchemy's documented pysqlite recipe, implicit BEGIN is disabled and every
+transaction begins with ``BEGIN IMMEDIATE``. A writer takes the RESERVED lock up
+front and other writers wait (``busy_timeout``) instead of observing a stale
+snapshot. This is a local, single-user desktop app, so serialized writes are an
+acceptable and deliberate trade for correctness.
 """
 
 from __future__ import annotations
@@ -15,9 +24,11 @@ from pathlib import Path
 from sqlalchemy import Engine, event
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
+from app.core.paths import resource_root
+
 logger = logging.getLogger(__name__)
 
-REPO_ROOT = Path(__file__).resolve().parents[3]
+REPO_ROOT = resource_root()
 
 
 class Base(DeclarativeBase):
@@ -36,14 +47,24 @@ def create_engine_for(database_path: Path) -> Engine:
 
     @event.listens_for(engine, "connect")
     def _set_sqlite_pragmas(dbapi_connection, _record) -> None:  # type: ignore[no-untyped-def]
+        # Take control of transaction boundaries: pysqlite must not emit its own
+        # implicit BEGIN, or the explicit BEGIN IMMEDIATE below is rejected.
+        dbapi_connection.isolation_level = None
         cursor = dbapi_connection.cursor()
         try:
             cursor.execute("PRAGMA journal_mode=WAL")
             cursor.execute("PRAGMA foreign_keys=ON")
-            cursor.execute("PRAGMA busy_timeout=5000")
+            cursor.execute("PRAGMA busy_timeout=10000")
             cursor.execute("PRAGMA synchronous=NORMAL")
         finally:
             cursor.close()
+
+    @event.listens_for(engine, "begin")
+    def _begin_immediate(connection) -> None:  # type: ignore[no-untyped-def]
+        # Serialize writers at the database level: acquire the RESERVED lock when
+        # the transaction starts, so a read-then-write cannot observe a stale
+        # snapshot that another writer is about to change.
+        connection.exec_driver_sql("BEGIN IMMEDIATE")
 
     return engine
 
@@ -77,8 +98,17 @@ def run_migrations(engine: Engine) -> None:
     from alembic import command
     from alembic.config import Config
 
-    config = Config(str(REPO_ROOT / "alembic.ini"))
-    config.set_main_option("script_location", str(REPO_ROOT / "backend" / "migrations"))
+    from app.core.paths import is_frozen, resource_root
+
+    root = resource_root()
+    if is_frozen():
+        config_path = root / "alembic.ini"
+        script_location = root / "migrations"
+    else:
+        config_path = root / "alembic.ini"
+        script_location = root / "backend" / "migrations"
+    config = Config(str(config_path))
+    config.set_main_option("script_location", str(script_location))
     # Alembic treats '%' as interpolation; escape it for URLs.
     config.set_main_option("sqlalchemy.url", str(engine.url).replace("%", "%%"))
     with engine.begin() as connection:

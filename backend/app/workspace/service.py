@@ -42,6 +42,7 @@ def create_workspace(
         name=data.name,
         description=data.description,
         mode=data.mode or default_mode,
+        classification=data.classification,
     )
     session.add(workspace)
     session.flush()
@@ -108,6 +109,10 @@ def update_workspace(
         changed["mode"] = data.mode
         workspace.mode = data.mode
 
+    if data.classification is not None and data.classification != workspace.classification:
+        changed["classification"] = data.classification
+        workspace.classification = data.classification
+
     if changed:
         workspace.updated_at = datetime.now(UTC)
         record_event(
@@ -128,11 +133,16 @@ def delete_workspace(
     workspace.deleted_at = datetime.now(UTC)
     workspace.updated_at = workspace.deleted_at
     removed = blobs.for_workspace(workspace.id).destroy()
+    # Revoke any outstanding approvals before the workspace is gone so no stale
+    # authorization survives (defence in depth alongside blob destruction).
+    from app.provider_gateway.approval_service import revoke_for_workspace
+
+    revoked = revoke_for_workspace(session, workspace.id)
     record_event(
         session,
         "workspace.deleted",
         workspace_id=workspace.id,
-        payload={"blobs_destroyed": removed},
+        payload={"blobs_destroyed": removed, "approvals_revoked": len(revoked)},
     )
     session.commit()
     logger.info("workspace deleted id=%s blobs_destroyed=%d", workspace.id, removed)

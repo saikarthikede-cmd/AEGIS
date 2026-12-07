@@ -24,6 +24,9 @@ class Workspace(Base):
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     mode: Mapped[str] = mapped_column(String(32), nullable=False, default="strict_local")
+    classification: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="protected", server_default="protected"
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utcnow
     )

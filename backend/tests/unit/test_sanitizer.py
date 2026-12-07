@@ -1,0 +1,141 @@
+"""Unit tests for sanitization and token-vault invariants."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from app.encrypted_storage.blob_store import BlobStoreError, BlobStoreFactory
+from app.privacy_engine.contracts import Category
+from app.privacy_engine.detectors import detect
+from app.privacy_engine.sanitizer import sanitize
+from app.privacy_engine.service import build_report
+from app.privacy_engine.tokenmap import TokenVault
+
+
+def _vault(tmp_path: Path, workspace: str, master: bytes = b"M" * 32) -> TokenVault:
+    return TokenVault.open(workspace, blobs=BlobStoreFactory(tmp_path / "blobs", master))
+
+
+def test_secret_redaction_is_irreversible_and_does_not_enter_map(tmp_path: Path) -> None:
+    secret = "AKIAIOSFODNN7EXAMPLE"
+    text = f"AWS key {secret} is configured"
+    vault = _vault(tmp_path, "ws")
+    result = sanitize(text, build_report(detect(text)), vault=vault)
+    vault.save()
+
+    assert secret not in result.text
+    assert "[REDACTED:aws_access_key]" in result.text
+    assert vault.size == 0
+    assert result.redacted_count == 1
+
+
+def test_email_tokenization_is_stable_and_reversible_only_locally(tmp_path: Path) -> None:
+    email = "jane.doe@example.com"
+    text = f"Contact {email} or {email}"
+    vault = _vault(tmp_path, "ws")
+    result = sanitize(text, build_report(detect(text)), vault=vault)
+    vault.save()
+
+    tokens = [part for part in result.text.split() if part.startswith("[[AEGIS:")]
+    assert len(tokens) == 2
+    assert tokens[0] == tokens[1]
+    assert email not in result.text
+    assert "EMAIL" not in result.text
+    assert vault.resolve(tokens[0]) == email
+    assert result.tokenized_count == 2
+
+    # A new vault instance reloads the encrypted mapping.
+    reopened = _vault(tmp_path, "ws")
+    assert reopened.resolve(tokens[0]) == email
+
+
+def test_tokenization_is_workspace_scoped(tmp_path: Path) -> None:
+    value = "alice@example.com"
+    one = _vault(tmp_path, "workspace-one")
+    two = _vault(tmp_path, "workspace-two")
+    token_one = one.token_for(Category.EMAIL, value)
+    token_two = two.token_for(Category.EMAIL, value)
+    one.save()
+    two.save()
+    assert token_one != token_two
+    assert one.resolve(token_one) == value
+    assert two.resolve(token_one) is None
+
+
+def test_token_map_ciphertext_contains_no_raw_value(tmp_path: Path) -> None:
+    value = "jane.doe@example.com"
+    blobs = BlobStoreFactory(tmp_path / "blobs", b"K" * 32)
+    vault = TokenVault.open("ws", blobs=blobs)
+    vault.token_for(Category.EMAIL, value)
+    vault.save()
+
+    path = blobs.for_workspace("ws")._path("privacy:tokenmap:v1")
+    assert value.encode() not in path.read_bytes()
+    assert blobs.for_workspace("ws").get("privacy:tokenmap:v1")
+
+
+def test_sanitizer_redacts_secret_but_tokenizes_email(tmp_path: Path) -> None:
+    text = "email jane@example.com key AKIAIOSFODNN7EXAMPLE"
+    result = sanitize(text, build_report(detect(text)), vault=_vault(tmp_path, "ws"))
+    assert "jane@example.com" not in result.text
+    assert "[[AEGIS:TOKEN:" in result.text
+    assert "AKIAIOSFODNN7EXAMPLE" not in result.text
+    assert "[REDACTED:aws_access_key]" in result.text
+
+
+def test_overlapping_findings_are_not_applied_twice(tmp_path: Path) -> None:
+    text = "password=SuperSecret123"
+    result = sanitize(text, build_report(detect(text)), vault=_vault(tmp_path, "ws"))
+    assert result.redacted_count == 1
+    assert result.text.count("[REDACTED:") == 1
+
+
+def test_tokenmap_rejects_malformed_decrypted_entries(tmp_path: Path) -> None:
+    blobs = BlobStoreFactory(tmp_path / "blobs", b"K" * 32)
+    store = blobs.for_workspace("ws")
+    store.put("privacy:tokenmap:v1", b'{"format_version":1,"entries":[]}')
+    vault = TokenVault.open("ws", blobs=blobs)
+    with pytest.raises(ValueError, match="tokenmap_corrupt"):
+        vault.resolve("[[AEGIS:TOKEN:" + "a" * 32 + "]]")
+
+
+def test_tokenmap_tamper_fails_closed(tmp_path: Path) -> None:
+    blobs = BlobStoreFactory(tmp_path / "blobs", b"K" * 32)
+    vault = TokenVault.open("ws", blobs=blobs)
+    vault.token_for(Category.EMAIL, "alice@example.com")
+    vault.save()
+    path = blobs.for_workspace("ws")._path("privacy:tokenmap:v1")
+    corrupted = bytearray(path.read_bytes())
+    corrupted[-1] ^= 0x01
+    path.write_bytes(corrupted)
+    fresh = TokenVault.open("ws", blobs=blobs)
+    with pytest.raises(BlobStoreError):
+        fresh.resolve("unknown")
+
+
+def test_tokens_use_128_bit_suffix(tmp_path: Path) -> None:
+    token = _vault(tmp_path, "ws").token_for(Category.EMAIL, "x@example.com")
+    suffix = token[:-2].rsplit(":", 1)[-1]
+    assert len(suffix) == 32
+
+
+def test_workspace_tokenmap_updates_are_serialized(tmp_path: Path) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+
+    blobs = BlobStoreFactory(tmp_path / "blobs", b"K" * 32)
+    values = [f"user-{i}@example.com" for i in range(24)]
+
+    def add(value: str) -> None:
+        vault = TokenVault.open("ws", blobs=blobs)
+        with vault.transaction():
+            vault.token_for(Category.EMAIL, value)
+            vault.save()
+
+    with ThreadPoolExecutor(max_workers=8) as executor:
+        list(executor.map(add, values))
+
+    final = TokenVault.open("ws", blobs=blobs)
+    assert final.size == len(values)
+    assert all(final.resolve(final.token_for(Category.EMAIL, value)) == value for value in values)

@@ -20,6 +20,7 @@ from app.core.database import Database
 from app.core.logging import configure_logging
 from app.encrypted_storage.blob_store import BlobStoreFactory
 from app.encrypted_storage.keyring import Keyring
+from app.provider_gateway.credentials import default_credential_store
 
 logger = logging.getLogger(__name__)
 
@@ -48,9 +49,22 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     configure_logging(settings.log_level)
     settings.ensure_directories()
 
-    keyring = Keyring(settings.secrets_dir, allow_file_fallback=settings.dev_mode)
+    keyring = Keyring(
+        settings.secrets_dir,
+        allow_file_fallback=settings.dev_mode or settings.allow_file_key,
+    )
     master_key = keyring.master_key()
-    api_token = keyring.api_token()
+    # A packaged build launches the backend as a child of the desktop shell, which
+    # generates a fresh token per launch and passes it through the environment so
+    # no plaintext token is ever written to disk. Development uses the DPAPI token.
+    shell_token = os.environ.get("AEGIS_API_TOKEN", "").strip()
+    if shell_token:
+        if len(shell_token) < 32:
+            raise RuntimeError("AEGIS_API_TOKEN is too short")
+        api_token = shell_token
+        logger.info("using shell-provided API token (packaged launch)")
+    else:
+        api_token = keyring.api_token()
 
     database = Database(settings.database_path)
     database.migrate()
@@ -59,6 +73,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.db = database
     app.state.api_token = api_token
     app.state.blobs = BlobStoreFactory(settings.blobs_dir, master_key)
+    app.state.credentials = default_credential_store()
+    app.state.desktop_approval_public_key = None
     app.state.started_at = time.monotonic()
 
     _write_dev_token(settings, api_token)

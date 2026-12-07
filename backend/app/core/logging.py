@@ -46,6 +46,10 @@ _PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
         re.compile(r"\bgh[pousr]_[A-Za-z0-9]{30,}\b"),
     ),
     (
+        "jwt",
+        re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b"),
+    ),
+    (
         "slack_token",
         re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}\b"),
     ),

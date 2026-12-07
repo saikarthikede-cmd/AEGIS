@@ -64,11 +64,25 @@ class Settings(BaseSettings):
     dev_mode: bool = False
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
 
+    embedding_model: str = "BAAI/bge-small-en-v1.5"
+    embedding_model_cache: Path | None = None
+    # External transmission stays disabled unless an operator explicitly enables
+    # it after G4 approval. The gateway also checks this flag at send time.
+    external_egress_enabled: bool = False
+    groq_model: str = "openai/gpt-oss-20b"
+    # Reasoning-effort hint sent to Groq for reasoning models. "low" keeps hidden
+    # reasoning bounded so the answer is not starved by the completion budget.
+    # Empty string means "omit the field and use the provider default".
+    groq_reasoning_effort: str = "low"
+
     max_upload_mb: int = Field(default=50, ge=1, le=1024)
     extra_origins: str = ""
     # Escape hatch for controlled testing only. Never enable for real data:
     # a non-loopback bind exposes the API to the network.
     allow_non_loopback_bind: bool = False
+    # Non-Windows development only: permit a plaintext file-backed keyring when
+    # DPAPI is unavailable. Ignored on Windows, which always uses DPAPI.
+    allow_file_key: bool = False
 
     @model_validator(mode="after")
     def _enforce_loopback_bind(self) -> Settings:
@@ -83,6 +97,15 @@ class Settings(BaseSettings):
     @classmethod
     def _expand_data_dir(cls, value: Path) -> Path:
         return value.expanduser().resolve()
+
+    @field_validator("embedding_model_cache", mode="after")
+    @classmethod
+    def _expand_embedding_cache(cls, value: Path | None) -> Path | None:
+        return value.expanduser().resolve() if value else None
+
+    @property
+    def effective_embedding_cache(self) -> Path:
+        return self.embedding_model_cache or self.data_dir / "models" / "fastembed"
 
     @property
     def allowed_origins(self) -> list[str]:

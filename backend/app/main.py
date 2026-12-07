@@ -17,7 +17,20 @@ from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.responses import Response
 
-from app.api.routes import health, workspaces
+from app.api.routes import (
+    agents,
+    approvals,
+    audit,
+    documents,
+    health,
+    intelligence,
+    policy,
+    privacy,
+    providers,
+    results,
+    task_history,
+    workspaces,
+)
 from app.config import Settings, get_settings
 from app.core.exceptions import register_exception_handlers
 from app.core.lifecycle import lifespan
@@ -139,7 +152,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         CORSMiddleware,
         allow_origins=settings.allowed_origins,
         allow_credentials=False,
-        allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=["Content-Type", "X-AEGIS-Token", "Authorization", "X-Request-ID"],
         expose_headers=["X-Request-ID"],
         max_age=600,
@@ -148,7 +161,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     register_exception_handlers(app)
 
     app.include_router(health.router, prefix="/api/v1")
+    app.include_router(audit.router, prefix="/api/v1")
+    app.include_router(agents.router, prefix="/api/v1")
+    app.include_router(task_history.router, prefix="/api/v1")
     app.include_router(workspaces.router, prefix="/api/v1")
+    app.include_router(documents.router, prefix="/api/v1")
+    app.include_router(intelligence.router, prefix="/api/v1")
+    app.include_router(privacy.router, prefix="/api/v1")
+    app.include_router(policy.router, prefix="/api/v1")
+    app.include_router(approvals.router, prefix="/api/v1")
+    app.include_router(providers.router, prefix="/api/v1")
+    app.include_router(results.router, prefix="/api/v1")
     return app
 
 

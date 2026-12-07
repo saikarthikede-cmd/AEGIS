@@ -1,0 +1,130 @@
+"""Privacy engine endpoints: local scanning of parsed document content."""
+
+from __future__ import annotations
+
+from fastapi import APIRouter, Depends, status
+
+from app.api.dependencies import BlobFactoryDep, SessionDep, require_token
+from app.core.exceptions import AegisError
+from app.privacy_engine import service
+from app.privacy_engine.contracts import SECRET_CATEGORIES
+from app.privacy_engine.schemas import FindingOut, PrivacyReportOut, SanitizedContentOut
+
+router = APIRouter(
+    prefix="/workspaces/{workspace_id}/documents/{document_id}/privacy",
+    tags=["privacy"],
+    dependencies=[Depends(require_token)],
+)
+
+
+def _conflict(code: str, message: str) -> AegisError:
+    error = AegisError(message)
+    error.code = code
+    error.status_code = status.HTTP_409_CONFLICT
+    return error
+
+
+@router.post("/scan", response_model=PrivacyReportOut)
+def scan_document(
+    workspace_id: str,
+    document_id: str,
+    session: SessionDep,
+    blobs: BlobFactoryDep,
+) -> PrivacyReportOut:
+    try:
+        report = service.scan_document(session, workspace_id, document_id, blobs=blobs)
+    except ValueError as exc:
+        if str(exc) == "document_not_parsed":
+            raise _conflict("document_not_parsed", "Document has not been parsed") from exc
+        raise
+    return _to_out(document_id, report)
+
+
+@router.post("/sanitize", response_model=SanitizedContentOut)
+def sanitize_document(
+    workspace_id: str,
+    document_id: str,
+    session: SessionDep,
+    blobs: BlobFactoryDep,
+) -> SanitizedContentOut:
+    try:
+        result = service.sanitize_document(session, workspace_id, document_id, blobs=blobs)
+    except ValueError as exc:
+        if str(exc) == "document_not_parsed":
+            raise _conflict("document_not_parsed", "Document has not been parsed") from exc
+        raise
+    return SanitizedContentOut(
+        document_id=document_id,
+        text=result.text,
+        redacted_count=result.redacted_count,
+        tokenized_count=result.tokenized_count,
+        replacements=list(result.replacements),
+    )
+
+
+@router.get("/sanitized", response_model=SanitizedContentOut)
+def get_sanitized(
+    workspace_id: str,
+    document_id: str,
+    session: SessionDep,
+    blobs: BlobFactoryDep,
+) -> SanitizedContentOut:
+    try:
+        data = service.read_sanitized(session, workspace_id, document_id, blobs=blobs)
+    except ValueError as exc:
+        if str(exc) == "sanitized_content_not_found":
+            raise _conflict(
+                "sanitized_content_not_found", "Document has not been sanitized"
+            ) from exc
+        raise
+    return SanitizedContentOut.model_validate(data)
+
+
+@router.get("/report", response_model=PrivacyReportOut)
+def get_report(
+    workspace_id: str,
+    document_id: str,
+    session: SessionDep,
+    blobs: BlobFactoryDep,
+) -> PrivacyReportOut:
+    try:
+        data = service.read_report(session, workspace_id, document_id, blobs=blobs)
+    except ValueError as exc:
+        if str(exc) == "report_not_found":
+            raise _conflict("report_not_found", "Document has not been scanned") from exc
+        raise
+    findings = [
+        FindingOut.model_validate(item)
+        for item in data.get("findings", [])
+        if isinstance(item, dict)
+    ]
+    has_secrets = any(
+        item.category in {c.value for c in SECRET_CATEGORIES} for item in findings
+    )
+    return PrivacyReportOut(
+        document_id=document_id,
+        finding_count=int(data.get("finding_count", 0)),
+        by_category=dict(data.get("by_category", {})),
+        findings=findings,
+        has_secrets=has_secrets,
+    )
+
+
+def _to_out(document_id: str, report) -> PrivacyReportOut:  # type: ignore[no-untyped-def]
+    return PrivacyReportOut(
+        document_id=document_id,
+        finding_count=len(report.findings),
+        by_category=report.by_category,
+        findings=[
+            FindingOut(
+                category=f.category.value,
+                start=f.start,
+                end=f.end,
+                detector=f.detector,
+                confidence=f.confidence,
+                line=f.line,
+            )
+            for f in report.findings
+        ],
+        has_secrets=any(f.category in SECRET_CATEGORIES for f in report.findings),
+    )

@@ -11,6 +11,7 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import os
+import re
 import tempfile
 from pathlib import Path
 
@@ -25,6 +26,13 @@ class BlobNotFoundError(BlobStoreError):
     pass
 
 
+# A workspace id is used as a single path segment under the blob root. It must
+# never contain path separators or traversal sequences: on Windows both "/" and
+# "\" separate components, so an unvalidated id such as "..\\..\\escape" escapes
+# the store root. Ids are UUID strings in practice; this is the allowlist.
+_SAFE_WORKSPACE_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+
+
 def _safe_name(namespace: str, blob_id: str) -> str:
     digest = hashlib.sha256(f"{namespace}\x00{blob_id}".encode()).hexdigest()
     return digest
@@ -36,6 +44,8 @@ class WorkspaceBlobStore:
     def __init__(self, root: Path, master_key: bytes, workspace_id: str) -> None:
         if not workspace_id:
             raise ValueError("workspace_id is required")
+        if not _SAFE_WORKSPACE_ID.fullmatch(workspace_id):
+            raise ValueError("workspace_id contains unsupported characters")
         self._namespace = workspace_id
         self._key = derive_key(master_key, f"workspace:{workspace_id}")
         self._root = root / workspace_id
@@ -121,3 +131,11 @@ class BlobStoreFactory:
 
     def for_workspace(self, workspace_id: str) -> WorkspaceBlobStore:
         return WorkspaceBlobStore(self._root, self._master_key, workspace_id)
+
+    def derive_purpose_key(self, purpose: str) -> bytes:
+        """Derive a 32-byte sub-key bound to ``purpose`` from the master key.
+
+        Used for purposes other than blob encryption (e.g. deterministic
+        privacy tokens) without exposing the master key itself.
+        """
+        return derive_key(self._master_key, purpose)

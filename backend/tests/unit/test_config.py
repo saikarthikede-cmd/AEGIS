@@ -45,3 +45,11 @@ def test_non_loopback_bind_is_rejected() -> None:
 def test_non_loopback_bind_requires_explicit_opt_in() -> None:
     settings = Settings(_env_file=None, host="0.0.0.0", allow_non_loopback_bind=True)
     assert settings.host == "0.0.0.0"
+
+
+def test_file_key_fallback_is_off_by_default() -> None:
+    assert Settings(_env_file=None).allow_file_key is False
+
+
+def test_file_key_fallback_can_be_enabled_explicitly() -> None:
+    assert Settings(_env_file=None, allow_file_key=True).allow_file_key is True

@@ -1,4 +1,11 @@
-"""Audit service: append-only, hash-chained metadata events."""
+"""Audit service: append-only, hash-chained metadata events.
+
+Concurrency: a row's chain hash is only durable once its transaction commits, so
+two writers that both read the same tail would fork the chain. App-managed SQLite
+sessions are serialized in :mod:`app.core.database` (one transaction at a time
+within the process), which makes the tail read + append atomic with respect to
+other writers. AEGIS is single-process by design (see KNOWN_LIMITATIONS).
+"""
 
 from __future__ import annotations
 
@@ -7,7 +14,7 @@ import logging
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.audit_engine.models import AuditEvent, compute_entry_hash
@@ -56,7 +63,7 @@ def record_event(
         prev_hash=prev_hash,
     )
 
-    event = AuditEvent(
+    audit_event = AuditEvent(
         id=event_id,
         occurred_at=occurred_at,
         event_type=event_type,
@@ -66,25 +73,62 @@ def record_event(
         prev_hash=prev_hash,
         entry_hash=entry_hash,
     )
-    session.add(event)
+    session.add(audit_event)
     session.flush()
-    return event
+    return audit_event
 
 
 def verify_chain(session: Session) -> tuple[bool, int | None]:
     """Verify the stored chain. Returns ``(ok, first_bad_seq)``."""
     previous = GENESIS_HASH
-    for event in session.execute(select(AuditEvent).order_by(AuditEvent.seq.asc())).scalars():
+    for record in session.execute(select(AuditEvent).order_by(AuditEvent.seq.asc())).scalars():
         expected = compute_entry_hash(
-            event_id=event.id,
-            occurred_at=_iso(event.occurred_at),
-            event_type=event.event_type,
-            actor=event.actor,
-            workspace_id=event.workspace_id,
-            payload_json=event.payload_json,
+            event_id=record.id,
+            occurred_at=_iso(record.occurred_at),
+            event_type=record.event_type,
+            actor=record.actor,
+            workspace_id=record.workspace_id,
+            payload_json=record.payload_json,
             prev_hash=previous,
         )
-        if event.prev_hash != previous or event.entry_hash != expected:
-            return False, event.seq
-        previous = event.entry_hash
+        if record.prev_hash != previous or record.entry_hash != expected:
+            return False, record.seq
+        previous = record.entry_hash
     return True, None
+
+
+def list_events(
+    session: Session,
+    *,
+    workspace_id: str | None = None,
+    event_type: str | None = None,
+    limit: int = 100,
+    offset: int = 0,
+) -> tuple[list[AuditEvent], int]:
+    """Return a page of audit events (newest first) and the total match count.
+
+    Read-only. Payloads are metadata only; the service already redacts secrets
+    before persisting them.
+    """
+    filters = []
+    if workspace_id:
+        filters.append(AuditEvent.workspace_id == workspace_id)
+    if event_type:
+        filters.append(AuditEvent.event_type == event_type)
+
+    total = session.execute(
+        select(func.count()).select_from(AuditEvent).where(*filters)
+    ).scalar_one()
+
+    events = list(
+        session.execute(
+            select(AuditEvent)
+            .where(*filters)
+            .order_by(AuditEvent.seq.desc())
+            .limit(limit)
+            .offset(offset)
+        )
+        .scalars()
+        .all()
+    )
+    return events, int(total)
