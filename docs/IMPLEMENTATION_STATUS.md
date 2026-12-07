@@ -180,7 +180,7 @@ See ADR-007 and KNOWN_LIMITATIONS.
 | Workspace classification + mode bound into approval | Done | migration `0007`; mismatch rejection test |
 | Approvals revoked + preview payloads destroyed on doc/workspace delete | Done | migration `0008`; lifecycle tests |
 | Provider credentials in Windows Credential Manager (write-only API) | Done | `credentials.py`, `providers.py` |
-| Two agents + result broker + response validation | Done | `orchestrator/`, `result_broker.py`, `response_validation.py` |
+| Two agents + result broker + response validation | Done | `orchestrator/agents.py`, `result_broker.py`, `response_validation.py`; live path is `provider_gateway/execution.py` |
 | Egress default OFF; execute endpoint fails closed | Done | `AEGIS_EXTERNAL_EGRESS_ENABLED=false`; dormant test |
 
 **Important:** external transmission is **disabled in this build by default**

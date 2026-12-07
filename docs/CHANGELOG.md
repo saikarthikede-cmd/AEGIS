@@ -13,9 +13,19 @@ All notable changes to AEGIS. Format loosely follows Keep a Changelog.
 - Synced status docs to tested reality (264/19 counts, Phase 6 screens implemented, manual
   UI verification pending) and labelled `audit/`, `docs/SYSTEM_MAP.md` and `docs/DECISIONS.md`
   as point-in-time snapshots.
-- Not yet done: UI E2E + accessibility (axe) in CI, ESLint config, resolving the unused
-  `orchestrator.execute_agent_task`, pagination on remaining list endpoints, bounded
-  tokenmap locks, G5 approval, and code signing.
+- Not yet done: UI E2E + accessibility (axe) in CI, ESLint config, pagination on remaining
+  list endpoints, bounded tokenmap locks, G5 approval, and code signing.
+
+### Removed / Fixed (2026-12-07)
+
+- **Removed dead code.** Deleted `backend/app/orchestrator/orchestrator.py`
+  (`execute_agent_task`), which had zero callers and was superseded by
+  `provider_gateway/execution.py` (the live, API-used path). The used modules in
+  `orchestrator/` (`agents.py`, `schemas.py`, `history_schemas.py`, `task_models.py`,
+  `task_service.py`) are unchanged. No import or test referenced the removed module.
+- **Accessibility fix.** `ConfirmDialog` now moves focus into the dialog on open (to the
+  Cancel action), traps Tab within it, and restores focus to the opener on close.
+  Evidence: `frontend/src/components/ConfirmDialog.test.tsx`.
 
 ### Added (Phase 6 — user-facing workflows, 2026-12-07)
 

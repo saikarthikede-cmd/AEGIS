@@ -104,7 +104,7 @@ backend/app/
   privacy_engine/{contracts,detectors,service,schemas,tokenmap}.py
   policy_engine/{contracts,engine,schemas}.py
   provider_gateway/{contracts,credentials,openai_compatible,registry,gateway,approval_models,approval_service,approval_signatures,preview_service,execution,result_broker,response_validation,schemas}.py
-  orchestrator/{agents,orchestrator}.py
+  orchestrator/{agents,schemas,history_schemas,task_models,task_service}.py
   audit_engine/{models,service}.py
 backend/migrations/versions/{0001_initial,0002_documents,0003_document_chunks}.py
 backend/tests/{unit,integration,security}
