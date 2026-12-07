@@ -7,7 +7,7 @@ $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 
 Write-Host "== Backend tests =="
-& ".\.venv\Scripts\python.exe" -m pytest
+& ".\.venv\Scripts\python.exe" -m pytest --cov=backend/app --cov-report=term --cov-fail-under=85
 
 Write-Host ""
 Write-Host "== Backend lint =="
@@ -19,8 +19,34 @@ Push-Location frontend
 try {
     & npm run typecheck
     Write-Host ""
+    Write-Host "== Frontend unit tests =="
+    & npm run test
+    Write-Host ""
     Write-Host "== Frontend production build =="
     & npm run build
+} finally {
+    Pop-Location
+}
+
+Write-Host ""
+Write-Host "== Rust shell (cargo check) =="
+$cargoBin = Join-Path $env:USERPROFILE ".cargo\bin"
+if (Test-Path (Join-Path $cargoBin "cargo.exe")) {
+    $env:PATH = "$cargoBin;$env:PATH"
+}
+Push-Location frontend\src-tauri
+try {
+    & cargo check --locked
+} finally {
+    Pop-Location
+}
+
+Write-Host ""
+Write-Host "== Dependency audit =="
+& ".\.venv\Scripts\python.exe" -m pip_audit --progress-spinner off --skip-editable
+Push-Location frontend
+try {
+    & npm audit --omit=dev --audit-level=high
 } finally {
     Pop-Location
 }

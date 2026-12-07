@@ -1,0 +1,42 @@
+# Builds the full AEGIS desktop installer.
+#
+# Steps:
+#   1. Build the Python backend sidecar (PyInstaller onedir bundle).
+#   2. Build the frontend and package the Tauri NSIS installer, which embeds the
+#      sidecar as a resource.
+#
+# The resulting installer bundles the backend, so an installed build starts the
+# backend itself with a per-launch token (see frontend/src-tauri/src/lib.rs).
+# Note: embedding model weights are NOT bundled; provision them explicitly.
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = "Stop"
+
+$root = Split-Path -Parent $PSScriptRoot
+Set-Location $root
+
+# Tauri shells out to `cargo`; make sure the Rust toolchain is discoverable even
+# when it is not on the machine PATH (common in fresh developer shells).
+$cargoBin = Join-Path $env:USERPROFILE ".cargo\bin"
+if (Test-Path (Join-Path $cargoBin "cargo.exe")) {
+    $env:PATH = "$cargoBin;$env:PATH"
+}
+
+Write-Host "== 1/2 Backend sidecar =="
+& "$PSScriptRoot\build_backend.ps1"
+$backendBuildExit = $LASTEXITCODE
+if ($backendBuildExit -ne 0) { throw "Backend sidecar build failed (exit $backendBuildExit)" }
+
+Write-Host ""
+Write-Host "== 2/2 Desktop installer =="
+Push-Location frontend
+try {
+    & npm run tauri build
+    $tauriBuildExit = $LASTEXITCODE
+    if ($tauriBuildExit -ne 0) { throw "Tauri build failed (exit $tauriBuildExit)" }
+} finally {
+    Pop-Location
+}
+
+Write-Host ""
+Write-Host "Installer produced under frontend\src-tauri\target\release\bundle\nsis\"
