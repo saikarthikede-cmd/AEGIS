@@ -77,7 +77,7 @@ export function AppLayout() {
         <header className="grid-glow flex h-14 shrink-0 items-center justify-between border-b border-edge px-6">
           <div className="flex items-center gap-2 text-xs text-slate-500">
             <Icon name="lock" size={14} />
-            <span>Loopback API · Encrypted blob storage · No external AI integration yet</span>
+            <span>Loopback API · Encrypted blob storage · External egress disabled by default</span>
           </div>
           <span className="font-mono text-[11px] text-slate-600">
             {health ? `v${health.version}` : "backend offline"}

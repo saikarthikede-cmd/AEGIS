@@ -1,0 +1,310 @@
+import { useCallback, useEffect, useState } from "react";
+import { ApiError, apiRequest } from "../services/api";
+import {
+  approveExactPreview,
+  createApprovalPreview,
+  executeApprovedPreview,
+  getBrokeredResult,
+  registerTauriApprovalKey,
+  rejectPreview,
+} from "../services/approvals";
+import type { ApprovalPreview, BrokeredResult } from "../services/approvals";
+import type { WorkspaceList } from "../types/api";
+import { Badge, Card, ErrorBanner, PageHeader, Spinner } from "../components/ui";
+
+interface ProviderStatus {
+  name: string;
+  configured: boolean;
+  egress_enabled: boolean;
+  endpoint: string;
+  model: string;
+}
+
+const inputClass =
+  "w-full rounded-lg border border-edge bg-surface-950 px-3 py-2 text-sm text-slate-200 outline-none focus:border-accent-500/60";
+
+export function ApprovalPage() {
+  const [workspaces, setWorkspaces] = useState<WorkspaceList["items"]>([]);
+  const [workspaceId, setWorkspaceId] = useState("");
+  const [provider, setProvider] = useState<ProviderStatus | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [query, setQuery] = useState("");
+  const [task, setTask] = useState("architecture and security review");
+  const [agent, setAgent] = useState<"architecture_analysis" | "security_analysis">(
+    "architecture_analysis",
+  );
+  const [preview, setPreview] = useState<ApprovalPreview | null>(null);
+  const [approvedId, setApprovedId] = useState<string | null>(null);
+  const [result, setResult] = useState<BrokeredResult | null>(null);
+  const [credential, setCredential] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const reload = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const [workspaceResult, providerResult] = await Promise.all([
+        apiRequest<WorkspaceList>("/workspaces"),
+        apiRequest<ProviderStatus>("/providers/groq"),
+      ]);
+      setWorkspaces(workspaceResult.items);
+      setProvider(providerResult);
+      setWorkspaceId((current) => current || workspaceResult.items[0]?.id || "");
+      // Register the per-process Tauri public key. The private key stays in Rust.
+      await registerTauriApprovalKey();
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : "Could not load approval data.";
+      // Browser-only development can inspect previews but cannot approve.
+      if (message.includes("desktop application")) {
+        setError("Approval requires the Tauri desktop app. Preview inspection is available here only for development.");
+      } else {
+        setError(message);
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+
+  async function saveCredential() {
+    if (!credential.trim()) return;
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await apiRequest<void>("/providers/groq/credential", {
+        method: "PUT",
+        body: JSON.stringify({ api_key: credential.trim() }),
+      });
+      setCredential("");
+      setNotice("Credential stored in Windows Credential Manager. It will not be shown again.");
+      const updated = await apiRequest<ProviderStatus>("/providers/groq");
+      setProvider(updated);
+    } catch (cause) {
+      setError(cause instanceof ApiError ? cause.message : "Could not store provider credential.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function removeCredential() {
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await apiRequest<void>("/providers/groq/credential", { method: "DELETE" });
+      const updated = await apiRequest<ProviderStatus>("/providers/groq");
+      setProvider(updated);
+      setNotice("Groq credential removed from Windows Credential Manager.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not remove credential.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function makePreview() {
+    if (!workspaceId || !query.trim() || !task.trim()) return;
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    setPreview(null);
+    setApprovedId(null);
+    setResult(null);
+    try {
+      const result = await createApprovalPreview({
+        workspace_id: workspaceId,
+        query: query.trim(),
+        provider: "groq",
+        agent,
+        task: task.trim(),
+        limit: 8,
+        max_tokens: 2048,
+        completion_tokens: 4096,
+      });
+      setPreview(result);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not build a preview.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function approve() {
+    if (!preview?.approval_id) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await approveExactPreview(preview);
+      setApprovedId(preview.approval_id);
+      setNotice(
+        "Approval recorded for this exact payload. Egress remains disabled; no request was sent.",
+      );
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Approval failed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function execute() {
+    if (!preview?.approval_id || approvedId !== preview.approval_id) return;
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const execution = await executeApprovedPreview(preview);
+      const brokered = await getBrokeredResult(workspaceId, execution.result_id);
+      setResult(brokered);
+      setNotice(`Provider response received. Validation status: ${brokered.status}. Review it as untrusted output.`);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Approved request could not be executed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function reject() {
+    if (!preview) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await rejectPreview(preview);
+      setPreview(null);
+      setApprovedId(null);
+      setResult(null);
+      setNotice("Preview rejected. No request was sent.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Rejection failed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const activeWorkspace = workspaces.find((item) => item.id === workspaceId);
+
+  return (
+    <div>
+      <PageHeader
+        title="Approval Center"
+        subtitle="Phase 4 gateway is dormant. This page prepares and reviews exact sanitized payloads; transmission is disabled."
+        actions={<button onClick={() => void reload()} className="rounded-lg border border-edge px-3 py-1.5 text-sm text-slate-300 hover:bg-surface-800">Refresh</button>}
+      />
+
+      {loading ? <Spinner label="Loading local provider and workspace status…" /> : null}
+      {error ? <ErrorBanner message={error} /> : null}
+      {notice ? <div role="status" className="mb-4 rounded-lg border border-accent-500/30 bg-accent-500/10 px-4 py-3 text-sm text-accent-300">{notice}</div> : null}
+
+      {!loading ? (
+        <div className="space-y-5">
+          <Card className="p-4">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div>
+                <h2 className="text-sm font-semibold text-slate-200">Provider: Groq</h2>
+                <p className="mt-1 text-xs text-slate-500">{provider?.endpoint} · {provider?.model}</p>
+              </div>
+              <Badge tone={provider?.egress_enabled ? "warn" : "accent"}>
+                {provider?.egress_enabled ? "Egress enabled by configuration" : "Dormant — no network requests"}
+              </Badge>
+            </div>
+            <div className="mt-3 border-t border-edge pt-3">
+              {provider?.configured ? (
+                <div className="flex items-center justify-between gap-3">
+                  <p className="text-sm text-slate-400">Credential stored in Windows Credential Manager.</p>
+                  <button disabled={busy} onClick={() => void removeCredential()} className="rounded-lg border border-danger-400/40 px-3 py-1.5 text-xs text-danger-300 disabled:opacity-50">Remove credential</button>
+                </div>
+              ) : (
+                <div>
+                  <label className="mb-2 block text-xs text-slate-400" htmlFor="groq-key">Groq API key (optional; stored locally, never sent until approved)</label>
+                  <div className="flex gap-2">
+                    <input id="groq-key" type="password" autoComplete="new-password" value={credential} onChange={(event) => setCredential(event.target.value)} placeholder="Enter a newly rotated key" className={inputClass} />
+                    <button disabled={busy || !credential.trim()} onClick={() => void saveCredential()} className="shrink-0 rounded-lg bg-accent-500 px-3 py-1.5 text-sm font-medium text-surface-950 disabled:opacity-50">Store securely</button>
+                  </div>
+                  <p className="mt-2 text-[11px] text-warn-400">If a key was pasted into a chat or committed, revoke it first. Never paste secrets into source files.</p>
+                </div>
+              )}
+            </div>
+          </Card>
+
+          <Card className="p-4">
+            <h2 className="text-sm font-semibold text-slate-200">Prepare a local preview</h2>
+            <p className="mt-1 text-xs text-slate-500">Preview creation runs local retrieval and sanitization. It never contacts Groq.</p>
+            <div className="mt-4 grid gap-3 md:grid-cols-2">
+              <label className="block text-xs text-slate-400">Workspace
+                <select value={workspaceId} onChange={(event) => { setWorkspaceId(event.target.value); setPreview(null); }} className={`${inputClass} mt-1`}>
+                  {workspaces.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.classification} · {item.mode}</option>)}
+                </select>
+              </label>
+              <label className="block text-xs text-slate-400">Agent
+                <select value={agent} onChange={(event) => setAgent(event.target.value as typeof agent)} className={`${inputClass} mt-1`}>
+                  <option value="architecture_analysis">Architecture &amp; Technical Analysis</option>
+                  <option value="security_analysis">Security Analysis</option>
+                </select>
+              </label>
+              <label className="block text-xs text-slate-400 md:col-span-2">Task purpose
+                <input value={task} onChange={(event) => setTask(event.target.value)} maxLength={120} className={`${inputClass} mt-1`} />
+              </label>
+              <label className="block text-xs text-slate-400 md:col-span-2">Question
+                <textarea value={query} onChange={(event) => setQuery(event.target.value)} rows={3} maxLength={8000} placeholder="What should the selected agent analyze?" className={`${inputClass} mt-1`} />
+              </label>
+            </div>
+            {activeWorkspace ? <p className="mt-2 text-[11px] text-slate-500">Current policy context: {activeWorkspace.classification} · {activeWorkspace.mode}</p> : null}
+            <button disabled={busy || !workspaceId || !query.trim() || !task.trim()} onClick={() => void makePreview()} className="mt-4 rounded-lg bg-accent-500 px-3 py-1.5 text-sm font-medium text-surface-950 disabled:opacity-50">{busy ? "Working…" : "Build sanitized preview"}</button>
+          </Card>
+
+          {preview ? (
+            <Card className="p-4">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-sm font-semibold text-slate-200">Exact outbound request preview</h2>
+                  <p className="mt-1 font-mono text-[11px] text-slate-500">SHA-256: {preview.payload_hash}</p>
+                </div>
+                <Badge tone={preview.policy.allowed ? "accent" : "danger"}>{preview.policy.decision}: {preview.policy.reason}</Badge>
+              </div>
+              <div className="mt-3 grid gap-2 text-xs text-slate-400 sm:grid-cols-2">
+                <p>Provider/model: {preview.provider} / {preview.model}</p>
+                <p>Agent/task: {preview.agent} / {preview.task}</p>
+                <p>Policy version: {preview.policy.policy_version}</p>
+                <p>Approval expires: {preview.expires_at ?? "not approvable"}</p>
+              </div>
+              <pre className="mt-4 max-h-[28rem] overflow-auto whitespace-pre-wrap break-words rounded-lg border border-edge bg-surface-950 p-4 font-mono text-xs text-slate-200">{preview.payload}</pre>
+              <div className="mt-3">
+                <h3 className="text-xs font-semibold text-slate-300">Source references</h3>
+                <ul className="mt-1 space-y-1 text-[11px] text-slate-500">
+                  {preview.source_refs.map((source, index) => <li key={`${String(source.chunk_id)}-${index}`}>{String(source.filename)} · {String(source.chunk_id)} · chars {String(source.char_start)}–{String(source.char_end)}</li>)}
+                </ul>
+              </div>
+              <div className="mt-4 flex flex-wrap gap-2">
+                <button disabled={busy || !preview.approval_required || !preview.approval_id || !preview.challenge_b64} onClick={() => void approve()} className="rounded-lg bg-accent-500 px-3 py-1.5 text-sm font-medium text-surface-950 disabled:cursor-not-allowed disabled:opacity-40">Approve this exact payload</button>
+                <button disabled={busy || !preview.approval_id} onClick={() => void reject()} className="rounded-lg border border-danger-400/40 px-3 py-1.5 text-sm text-danger-300 disabled:opacity-40">Reject</button>
+                <button disabled={busy || !preview.egress_enabled || approvedId !== preview.approval_id} onClick={() => void execute()} className="rounded-lg border border-warn-400/40 px-3 py-1.5 text-sm text-warn-300 disabled:cursor-not-allowed disabled:opacity-40">Send approved request</button>
+              </div>
+              <p className="mt-3 rounded-lg border border-warn-400/30 bg-warn-400/10 px-3 py-2 text-xs text-warn-300">{preview.egress_enabled ? "Transmission is configured on. Only send after reviewing the exact payload and explicit approval." : "Approval records consent for this exact payload only. External transmission is disabled; no request will be sent."}</p>
+              {result ? (
+                <div className="mt-4 rounded-lg border border-edge bg-surface-950 p-4">
+                  <div className="flex items-center justify-between gap-3">
+                    <h3 className="text-sm font-semibold text-slate-200">Provider result (untrusted)</h3>
+                    <Badge tone={result.status === "suggested" ? "warn" : "danger"}>{result.status}</Badge>
+                  </div>
+                  <p className="mt-1 text-[11px] text-slate-500">Review all claims against local sources. This output is not verified and no code or instructions were executed.</p>
+                  {result.leak_categories.length || result.injection_signals.length ? (
+                    <div className="mt-3 rounded border border-danger-400/30 bg-danger-400/10 p-2 text-xs text-danger-300">
+                      Flags: {[...result.leak_categories, ...result.injection_signals].join(", ")}
+                    </div>
+                  ) : null}
+                  <pre className="mt-3 max-h-96 overflow-auto whitespace-pre-wrap break-words text-xs text-slate-200">{result.text}</pre>
+                  <p className="mt-2 text-[11px] text-slate-500">Result ID: {result.result_id} · payload {result.payload_hash}</p>
+                </div>
+              ) : null}
+            </Card>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}

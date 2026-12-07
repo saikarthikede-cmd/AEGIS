@@ -3,12 +3,32 @@
  *
  * Priority:
  *  1. `VITE_AEGIS_TOKEN` injected by the dev orchestrator (dev only).
- *  2. Tauri IPC command `get_api_token` (desktop shell, dev builds).
+ *  2. Tauri IPC command `get_api_token` (desktop shell).
  *
- * The token is never persisted by the frontend and never placed in URLs.
+ * In packaged builds the shell starts the backend sidecar and only exposes the
+ * token after an authenticated readiness check, so the webview may mount before
+ * the token is available. We therefore retry the IPC call briefly. The token is
+ * never persisted by the frontend and never placed in URLs.
  */
 
 let cachedToken: string | null = null;
+
+async function fetchTokenFromShell(): Promise<string> {
+  const { invoke } = await import("@tauri-apps/api/core");
+  let lastError: unknown;
+  // The shell starts the backend sidecar and only exposes the token after an
+  // authenticated readiness check (up to ~20s). Retry across that window so a
+  // slow first launch does not surface a spurious "no token" error.
+  for (let attempt = 0; attempt < 120; attempt += 1) {
+    try {
+      return await invoke<string>("get_api_token");
+    } catch (error) {
+      lastError = error;
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error("AEGIS API token unavailable");
+}
 
 export async function getApiToken(): Promise<string> {
   if (cachedToken) return cachedToken;
@@ -20,8 +40,7 @@ export async function getApiToken(): Promise<string> {
   }
 
   try {
-    const { invoke } = await import("@tauri-apps/api/core");
-    cachedToken = await invoke<string>("get_api_token");
+    cachedToken = await fetchTokenFromShell();
     return cachedToken;
   } catch {
     throw new Error(

@@ -61,8 +61,12 @@ export function DashboardPage() {
             value={loading ? "…" : String(workspaces.length)}
             hint="Isolated encrypted namespaces"
           />
-          <Stat label="Documents indexed" value="0" hint="Document engine lands in Phase 2" />
-          <Stat label="Pending approvals" value="—" hint="Approval Center lands in Phase 6" />
+          <Stat
+            label="Documents indexed"
+            value="—"
+            hint="Not yet counted on this dashboard"
+          />
+          <Stat label="Pending approvals" value="—" hint="Shown in the Approval Center" />
         </div>
 
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
@@ -108,25 +112,15 @@ export function DashboardPage() {
             <div className="space-y-3 p-4 text-xs">
               <div>
                 <p className="mb-1.5 text-[10px] uppercase tracking-widest text-accent-400">
-                  Implemented
+                  Implemented workflows
                 </p>
                 <ul className="space-y-1 text-slate-400">
                   <li>Workspace lifecycle + isolation</li>
-                  <li>Encrypted blob storage</li>
-                  <li>Tamper-evident audit chain</li>
-                  <li>Local API authentication</li>
-                  <li>Desktop shell + health checks</li>
-                </ul>
-              </div>
-              <div>
-                <p className="mb-1.5 text-[10px] uppercase tracking-widest text-slate-600">
-                  Not yet implemented
-                </p>
-                <ul className="space-y-1 text-slate-500">
-                  <li>Document parsing &amp; retrieval</li>
-                  <li>Privacy detection &amp; redaction</li>
-                  <li>Policy engine &amp; approvals</li>
-                  <li>Provider gateway &amp; agents</li>
+                  <li>Encrypted blob storage + document ingestion</li>
+                  <li>Local retrieval, context assembly + privacy scan</li>
+                  <li>Hash-chained audit + policy engine</li>
+                  <li>Approval gateway (external egress off by default)</li>
+                  <li>Task history + encrypted result review</li>
                 </ul>
               </div>
             </div>

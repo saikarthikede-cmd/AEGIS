@@ -21,24 +21,24 @@ export const navigation: NavSection[] = [
     label: "Workspace",
     items: [
       { to: "/workspaces", label: "Workspaces", icon: "workspaces" },
-      { to: "/documents", label: "Documents", icon: "documents", phase: 2 },
-      { to: "/intelligence", label: "Intelligence", icon: "intelligence", phase: 3 },
-      { to: "/privacy", label: "Privacy Center", icon: "privacy", phase: 4 },
+      { to: "/documents", label: "Documents", icon: "documents" },
+      { to: "/intelligence", label: "Intelligence", icon: "intelligence" },
+      { to: "/privacy", label: "Privacy Center", icon: "privacy" },
     ],
   },
   {
     label: "External AI",
     items: [
-      { to: "/agents", label: "Agent Manager", icon: "agents", phase: 7 },
-      { to: "/approvals", label: "Approval Center", icon: "approvals", phase: 6 },
-      { to: "/tasks", label: "Task Monitor", icon: "tasks", phase: 7 },
-      { to: "/results", label: "Results", icon: "results", phase: 7 },
+      { to: "/agents", label: "Agent Manager", icon: "agents" },
+      { to: "/approvals", label: "Approval Center", icon: "approvals", phase: 4 },
+      { to: "/tasks", label: "Task Monitor", icon: "tasks" },
+      { to: "/results", label: "Results", icon: "results" },
     ],
   },
   {
     label: "Governance",
     items: [
-      { to: "/audit", label: "Audit Center", icon: "audit", phase: 7 },
+      { to: "/audit", label: "Audit Center", icon: "audit" },
       { to: "/settings", label: "Settings", icon: "settings" },
     ],
   },

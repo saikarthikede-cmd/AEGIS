@@ -51,12 +51,10 @@ export function SettingsPage() {
               Development builds write a plaintext token for the Vite dev server only.
             </li>
             <li>
-              Blob storage uses AES-256-GCM under a per-workspace key. SQLite holds metadata only;
-              document ingestion is not implemented yet.
+              Blob storage uses AES-256-GCM under a per-workspace key. SQLite holds metadata only. Document ingestion, local retrieval, privacy reports, audit review and execution history are available in the desktop UI. Task history records synchronous approved-execution attempts; it is not a live scheduler.
             </li>
             <li>
-              Strict Local Mode is the default. No external provider integration exists yet; the
-              gateway arrives in Phase 6 with mandatory approval binding.
+              Strict Local Mode is the default. External transmission is disabled by default (`AEGIS_EXTERNAL_EGRESS_ENABLED`); when enabled, the gateway requires a matching signed approval bound to the exact payload.
             </li>
             <li>
               Operating-system-wide network enforcement is out of scope for this prototype.
