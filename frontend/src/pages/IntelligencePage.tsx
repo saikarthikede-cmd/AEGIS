@@ -53,7 +53,6 @@ export function IntelligencePage() {
     } finally {
       setLoading(false);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loadModel, workspaceId]);
 
   useEffect(() => {

@@ -12,6 +12,9 @@
   --color-accent-600: #12a88c;
   --color-danger-400: #ff6b6b;
   --color-warn-400: #f5b544;
+  /* Keep muted UI text readable on the dark surfaces (WCAG AA contrast). */
+  --color-slate-500: #94a3b8;
+  --color-slate-600: #a8b4c5;
   --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --font-mono: "Cascadia Code", "JetBrains Mono", ui-monospace, monospace;
 }

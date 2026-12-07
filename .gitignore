@@ -29,6 +29,10 @@ frontend/dist/
 frontend/.vite/
 *.tsbuildinfo
 
+# --- Browser E2E artefacts ---
+frontend/playwright-report/
+frontend/test-results/
+
 # --- Rust / Tauri ---
 frontend/src-tauri/target/
 frontend/src-tauri/gen/

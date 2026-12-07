@@ -16,7 +16,7 @@ Canonical phase numbering for AEGIS, aligned to the **Master Engineering Directi
 | **3** | Privacy engine, policy & Strict Local Mode | PII/secret detection, redaction, tokenization, deterministic policy | ✅ Complete |
 | **4** | Controlled external access & multi-agent | One provider, gateway, approval binding, agents, result broker | ✅ Complete (dormant/fail-closed) |
 | **5** | Integration, validation & release | E2E workflow, security suite, packaging, demo | 🟡 In progress (backend E2E/security, sidecar, NSIS build and installed-app smoke complete; G5 pending) |
-| **6** | User-facing workflow completion | Implement all current desktop workflows using local APIs | 🟡 Implemented; all 11 routes have pages, manual UI verification pending |
+| **6** | User-facing workflow completion | Implement all current desktop workflows using local APIs | 🟡 Implemented; all 11 routes have pages; Playwright E2E + axe pass; manual desktop verification pending |
 
 ## Phase 1 — remaining work
 
@@ -73,7 +73,7 @@ Canonical phase numbering for AEGIS, aligned to the **Master Engineering Directi
 | Tauri release sidecar launch + readiness probe | ✅ Implemented |
 | NSIS installer + installed-app smoke | ✅ Passed (isolated per-user) |
 | Local performance baseline + demo guide | ✅ Done |
-| Playwright desktop UI suite | ⏭ Deferred (backend E2E used) |
+| Playwright desktop UI suite + axe accessibility scans | ✅ 6 tests pass locally; wired into CI and `scripts/test.ps1` |
 | Live provider request | ✅ Passed (G4, one synthetic request) |
 
 See ADR-002 (fastembed), ADR-004 (provider), ADR-006 (chunking/embedding/vector), ADR-007 (privacy/policy), ADR-008 (gateway/approval).

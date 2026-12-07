@@ -81,7 +81,6 @@ export function DocumentsPage() {
     } finally {
       setLoading(false);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loadDocuments, loadWorkspaces, workspaceId]);
 
   useEffect(() => {
@@ -186,6 +185,7 @@ export function DocumentsPage() {
           <button
             onClick={() => void reload()}
             className="flex items-center gap-2 rounded-lg border border-edge px-3 py-1.5 text-sm text-slate-300 hover:bg-surface-800"
+            aria-label="Refresh document list"
           >
             <Icon name="refresh" size={15} />
             Refresh
@@ -230,9 +230,12 @@ export function DocumentsPage() {
                   </select>
                 </label>
                 <form onSubmit={handleUpload} className="block text-xs text-slate-400">
-                  Supported file (PDF, DOCX, TXT)
+                  <label className="block" htmlFor="document-upload">
+                    Supported file (PDF, DOCX, TXT)
+                  </label>
                   <div className="mt-1 flex gap-2">
                     <input
+                      id="document-upload"
                       ref={fileInput}
                       type="file"
                       accept=".pdf,.docx,.txt"
@@ -367,11 +370,12 @@ export function DocumentsPage() {
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
           role="dialog"
           aria-modal="true"
+          aria-labelledby="document-viewer-title"
         >
           <div className="flex max-h-[85vh] w-full max-w-3xl flex-col rounded-xl border border-edge bg-surface-900 p-5 shadow-2xl">
             <div className="flex items-start justify-between gap-4">
               <div className="min-w-0">
-                <h2 className="truncate text-base font-semibold text-slate-100">
+                <h2 id="document-viewer-title" className="truncate text-base font-semibold text-slate-100">
                   {viewTarget.original_filename}
                 </h2>
                 <p className="mt-1 text-xs text-slate-500">

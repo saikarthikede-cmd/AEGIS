@@ -4,12 +4,29 @@ All notable changes to AEGIS. Format loosely follows Keep a Changelog.
 
 ## [Unreleased]
 
+### Added (UI E2E, accessibility and lint gates)
+
+- Added ESLint with React Hooks and React Refresh rules; `npm run lint` is in CI and
+  `scripts/test.ps1`.
+- Added Playwright browser tests covering all 11 routes, core document/result/task/audit
+  flows, and dialog keyboard focus. The test API is fully mocked with synthetic data; it
+  cannot contact a provider or the real backend.
+- Added axe scans for WCAG 2.1 A/AA on all 11 routes. Initial scans exposed contrast and
+  labeling issues; dark-theme muted text colors were adjusted to pass AA, the document
+  file picker was labeled, and the viewer dialog now has an accessible name. Six Playwright
+  tests pass locally.
+- Added ESLint, Playwright E2E and axe checks to `.github/workflows/ci.yml` and
+  `scripts/test.ps1`. npm audit reports 0 vulnerabilities.
+- `scripts/test.ps1`: 264 backend tests; 88.06% coverage; 22 frontend tests; Ruff, ESLint,
+  typecheck, production build, Playwright/axe, Rust check and dependency audits all pass.
+
 ### Release hygiene (2026-12-07)
 
-- Committed the previously uncommitted Phase 1–6 tree in four logical commits and tagged
-  **`v0.1.0`**. Working tree is clean at the tag. `scripts/test.ps1` passes: 264 backend
-  tests, 19 frontend tests, 88.06% backend coverage (85% gate), Ruff clean, frontend
-  typecheck/build clean, `cargo check` clean, 0 known dependency vulnerabilities.
+- Created `v0.1.0` after committing the prior Phase 1–6 work in four logical commits; the
+  tag was subsequently advanced to include the UI E2E/axe/ESLint batch. Current tag points
+  at the verified HEAD; working tree is clean. Latest `scripts/test.ps1` passes: 264 backend
+  tests, 22 frontend unit tests, 88.06% backend coverage (85% gate), 6 Playwright E2E tests,
+  Ruff/ESLint clean, frontend typecheck/build clean, `cargo check` clean, 0 known vulnerabilities.
 - Synced status docs to tested reality (264/19 counts, Phase 6 screens implemented, manual
   UI verification pending) and labelled `audit/`, `docs/SYSTEM_MAP.md` and `docs/DECISIONS.md`
   as point-in-time snapshots.

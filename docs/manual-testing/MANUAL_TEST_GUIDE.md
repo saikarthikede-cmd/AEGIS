@@ -8,7 +8,8 @@ is used. **Everything here is local and synthetic. External transmission stays d
 ## Current manual-verification status
 
 - Automated backend tests: 264 passing in the latest recorded run.
-- Automated frontend tests: 19 passing; typecheck/build pass.
+- Automated frontend tests: 22 passing; ESLint, typecheck and production build pass.
+- Playwright browser E2E: 6 tests pass, including axe WCAG 2.1 A/AA on all 11 routes.
 - Manual desktop UI walkthrough: pending.
 - External egress: disabled by default. Do not enable it as part of this guide.
 

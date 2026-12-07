@@ -1,0 +1,253 @@
+import { expect, test } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+
+const workspace = {
+  id: "ws-test-1",
+  name: "Synthetic Test Workspace",
+  description: "Synthetic data only",
+  mode: "strict_local",
+  classification: "internal",
+  created_at: "2026-12-07T12:00:00Z",
+  updated_at: "2026-12-07T12:00:00Z",
+};
+
+const document = {
+  id: "doc-test-1",
+  workspace_id: workspace.id,
+  original_filename: "synthetic.txt",
+  media_type: "text/plain",
+  size_bytes: 128,
+  sha256: "a".repeat(64),
+  status: "parsed",
+  page_count: null,
+  chunk_count: 1,
+  error_code: null,
+  created_at: "2026-12-07T12:00:00Z",
+  updated_at: "2026-12-07T12:00:00Z",
+};
+
+const agentItems = [
+  {
+    name: "architecture_analysis",
+    title: "Architecture & Technical Analysis",
+    description: "Reviews synthetic architecture context.",
+    execution_mode: "manual approval required",
+  },
+  {
+    name: "security_analysis",
+    title: "Security Analysis",
+    description: "Reviews synthetic security context.",
+    execution_mode: "manual approval required",
+  },
+];
+
+async function mockApi(page: import("@playwright/test").Page) {
+  await page.addInitScript(() => {
+    // API calls are intercepted below; avoid Tauri IPC for browser E2E.
+    localStorage.setItem("aegis-test-mode", "true");
+  });
+  await page.route("**/api/v1/**", async (route) => {
+    const url = new URL(route.request().url());
+    const path = url.pathname.replace(/^.*\/api\/v1/, "");
+    const json = (body: unknown, status = 200) =>
+      route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+
+    if (path === "/health") {
+      return json({
+        status: "ok",
+        service: "AEGIS",
+        version: "0.1.0-test",
+        operating_mode: "strict_local",
+        uptime_seconds: 42,
+        checks: { database: "ok", keyring: "ok" },
+      });
+    }
+    if (path === "/workspaces" && route.request().method() === "GET") {
+      return json({ items: [workspace], total: 1 });
+    }
+    if (path === "/workspaces" && route.request().method() === "POST") {
+      return json(workspace, 201);
+    }
+    if (path === "/agents") return json({ items: agentItems, total: agentItems.length });
+    if (path === "/providers/groq") {
+      return json({
+        name: "groq",
+        configured: false,
+        egress_enabled: false,
+        endpoint: "https://api.groq.com/openai/v1",
+        model: "test-model",
+      });
+    }
+    if (path === "/audit/verify") return json({ ok: true, first_bad_seq: null, event_count: 1 });
+    if (path.startsWith("/audit/events")) {
+      return json({
+        items: [
+          {
+            seq: 1,
+            id: "event-1",
+            occurred_at: "2026-12-07T12:00:00Z",
+            event_type: "workspace.created",
+            actor: "local_user",
+            workspace_id: workspace.id,
+            payload: { name: workspace.name },
+            prev_hash: "0".repeat(64),
+            entry_hash: "1".repeat(64),
+          },
+        ],
+        total: 1,
+        limit: 50,
+        offset: 0,
+      });
+    }
+    if (path === `/workspaces/${workspace.id}/documents`) {
+      return json({ items: [document], total: 1 });
+    }
+    if (path === `/workspaces/${workspace.id}/documents/${document.id}/content`) {
+      return json({
+        format_version: 1,
+        text: "Synthetic local-only sample text.",
+        page_count: null,
+        provenance: [],
+      });
+    }
+    if (path === `/workspaces/${workspace.id}/documents/${document.id}/chunks`) {
+      return json({
+        document_id: document.id,
+        chunk_count: 1,
+        total: 1,
+        items: [
+          {
+            chunk_id: "chunk-1",
+            ordinal: 0,
+            text: "Synthetic chunk for local UI verification.",
+            char_start: 0,
+            char_end: 42,
+            page_start: null,
+            page_end: null,
+            heading_path: [],
+            kind: "paragraph",
+            token_estimate: 10,
+          },
+        ],
+      });
+    }
+    if (path === `/workspaces/${workspace.id}/intelligence/model`) {
+      return json({ available: false, model_name: "test-model", dimension: 384 });
+    }
+    if (path === `/workspaces/${workspace.id}/intelligence/search`) {
+      return json({ query: "synthetic query", hits: [] });
+    }
+    if (path === `/workspaces/${workspace.id}/intelligence/context`) {
+      return json({
+        query: "synthetic query",
+        text: "Synthetic assembled context.",
+        estimated_tokens: 4,
+        source_refs: [],
+        included_chunk_ids: [],
+        excluded_chunk_ids: [],
+      });
+    }
+    if (path === `/workspaces/${workspace.id}/documents/${document.id}/privacy/scan` ||
+        path === `/workspaces/${workspace.id}/documents/${document.id}/privacy/report`) {
+      return json({
+        document_id: document.id,
+        finding_count: 1,
+        by_category: { email: 1 },
+        findings: [{
+          category: "email",
+          start: 0,
+          end: 20,
+          detector: "email",
+          confidence: 0.99,
+          line: 1,
+        }],
+        has_secrets: false,
+      });
+    }
+    if (path === `/workspaces/${workspace.id}/tasks`) {
+      return json({ items: [], total: 0, limit: 100, offset: 0 });
+    }
+    if (path === `/workspaces/${workspace.id}/results`) {
+      return json({ items: [], total: 0, limit: 100, offset: 0 });
+    }
+    if (path === "/policies") {
+      return json({ policy_version: "1", allowed_providers: ["groq"], allowed_agents: agentItems.map((a) => a.name), default: "deny" });
+    }
+    // Unimplemented mutations are intentionally fail-closed and local: no real API.
+    return json({ error: { code: "not_found", message: `Mock route not found: ${path}` } }, 404);
+  });
+}
+
+const routes = [
+  { path: "/", heading: "Dashboard" },
+  { path: "/workspaces", heading: "Workspaces" },
+  { path: "/documents", heading: "Documents" },
+  { path: "/intelligence", heading: "Intelligence" },
+  { path: "/privacy", heading: "Privacy Center" },
+  { path: "/agents", heading: "Agent Manager" },
+  { path: "/approvals", heading: "Approval Center" },
+  { path: "/tasks", heading: "Task Monitor" },
+  { path: "/results", heading: "Results" },
+  { path: "/audit", heading: "Audit Center" },
+  { path: "/settings", heading: "Settings" },
+];
+
+test.beforeEach(async ({ page }) => {
+  await mockApi(page);
+});
+
+test("all current routes render their implemented screen", async ({ page }) => {
+  for (const route of routes) {
+    await page.goto(`/#${route.path}`);
+    await expect(page.getByRole("heading", { name: route.heading, exact: true })).toBeVisible();
+    await expect(page.getByText("Planned for implementation", { exact: false })).toHaveCount(0);
+  }
+});
+
+test("documents screen displays an API-backed document and opens its content", async ({ page }) => {
+  await page.goto("/#/documents");
+  await expect(page.getByText("synthetic.txt").first()).toBeVisible();
+  await page.getByRole("button", { name: "View" }).click();
+  await expect(page.getByText("Synthetic local-only sample text.")).toBeVisible();
+  await expect(page.getByText("Synthetic chunk for local UI verification.")).toBeVisible();
+});
+
+test("task and result screens show honest empty states without fabricated work", async ({ page }) => {
+  await page.goto("/#/tasks");
+  await expect(page.getByText("No execution attempts")).toBeVisible();
+  await page.goto("/#/results");
+  await expect(page.getByText("No stored results")).toBeVisible();
+});
+
+test("audit page reports chain status and metadata event", async ({ page }) => {
+  await page.goto("/#/audit");
+  await expect(page.getByText("Chain verified")).toBeVisible();
+  await expect(page.getByText("workspace.created")).toBeVisible();
+});
+
+test("workspace delete dialog manages keyboard focus and Escape", async ({ page }) => {
+  await page.goto("/#/workspaces");
+  const deleteButton = page.getByRole("button", { name: "Delete" }).first();
+  await deleteButton.focus();
+  await deleteButton.click();
+
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  const cancel = dialog.getByRole("button", { name: "Cancel" });
+  await expect(cancel).toBeFocused();
+
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(deleteButton).toBeFocused();
+});
+
+test("primary pages have no axe WCAG 2.1 A/AA violations", async ({ page }) => {
+  for (const path of ["/", "/workspaces", "/documents", "/intelligence", "/privacy", "/agents", "/approvals", "/tasks", "/results", "/audit", "/settings"]) {
+    await page.goto(`/#${path}`);
+    await page.waitForLoadState("domcontentloaded");
+    const results = await new AxeBuilder({ page })
+      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+      .analyze();
+    expect(results.violations, `axe violations on ${path}`).toEqual([]);
+  }
+});

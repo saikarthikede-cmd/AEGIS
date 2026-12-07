@@ -13,10 +13,10 @@ This file is intentionally blunt. AEGIS is a technical prototype.
 7. **Agents/orchestration** — two specialized agents, a result broker and response validation exist. **Not** implemented: task decomposition and multi-step orchestration.
 8. **Audit UI** — the Audit Center screen is implemented: it lists metadata-only events (filter by type, paginated) and shows hash-chain integrity via read-only, token-authenticated endpoints. It does not offer remote anchoring or rollback detection.
 9. **Backend packaging** — the Windows x64 PyInstaller onedir sidecar and NSIS installer have passed isolated smoke tests (health `ok`, unauthenticated route `401`, installed app uninstalled afterward). Signing and the remaining release checks are outstanding; do not treat this prototype installer as a production release.
-- **Desktop UI** — all current navigation screens are implemented; manual behavior testing
-  has not yet been completed. Task Monitor shows persisted synchronous approved-execution
-  attempts, not a live scheduler; Results lists metadata and opens encrypted brokered
-  content. Browsing screens does not initiate provider requests.
+- **Desktop UI** — all current navigation screens are implemented. Playwright route/interaction
+  coverage and axe WCAG 2.1 A/AA scans pass locally on all 11 routes. Manual desktop/Tauri
+  verification remains pending. Task Monitor shows persisted synchronous approved-execution
+  attempts, not a live scheduler; Results lists metadata and opens encrypted brokered content.
 
 ## Security limitations of the current build
 

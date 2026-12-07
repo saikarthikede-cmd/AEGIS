@@ -19,11 +19,18 @@ Push-Location frontend
 try {
     & npm run typecheck
     Write-Host ""
+    Write-Host "== Frontend lint (ESLint) =="
+    & npm run lint
+    Write-Host ""
     Write-Host "== Frontend unit tests =="
     & npm run test
     Write-Host ""
     Write-Host "== Frontend production build =="
     & npm run build
+    Write-Host ""
+    Write-Host "== Desktop browser E2E + axe accessibility =="
+    & npx playwright install chromium
+    & npm run e2e
 } finally {
     Pop-Location
 }

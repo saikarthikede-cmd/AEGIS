@@ -1,9 +1,10 @@
 # Implementation Status
 
 Last updated: 2026-12-07 (verified in this workspace)
-This file reflects **tested** reality, not intent. Latest verification: 264 backend tests,
-19 frontend tests; coverage 87.90%; Ruff clean; frontend typecheck/build clean. Manual desktop
-UI verification, UI E2E/a11y automation, and G5 release approval remain pending.
+This file reflects **tested** reality, not intent. Latest verification after adding UI E2E:
+264 backend tests, 22 frontend unit tests; coverage 88.06%; Ruff/ESLint clean; frontend
+typecheck/build clean. Six Playwright tests pass, including axe WCAG 2.1 A/AA scans on all
+11 routes. Manual desktop UI verification and G5 release approval remain pending.
 
 > **Phase numbering:** This project uses the **Master Engineering Directive**
 > numbering (Phase 0 = foundation). The repository docs were previously offset by
@@ -19,7 +20,7 @@ UI verification, UI E2E/a11y automation, and G5 release approval remain pending.
 | 3 | Privacy engine: detection, redaction, tokenization, policy, Strict Local Mode | Complete; current suite 264 backend tests passing |
 | 4 | Provider gateway, approval binding, one real provider, agents | Implemented (egress default OFF); current suite 264 backend tests passing |
 | 5 | Integration, security regression suite, packaging, demo | In progress; backend E2E/security, sidecar, installer smoke and benchmark done; G5 pending |
-| 6 | User-facing workflow completion | Screens implemented for all 11 navigation routes; manual UI verification and UI E2E pending |
+| 6 | User-facing workflow completion | All 11 routes implemented; Playwright E2E + axe pass; manual desktop verification pending |
 
 ## Phase 0 — verified items
 
@@ -40,9 +41,9 @@ UI verification, UI E2E/a11y automation, and G5 release approval remain pending.
 | 13 | Audit hash chain + tamper detection | Audit tests |
 | 14 | Log redaction | Logging tests |
 | 15 | React app shell, navigation, dashboard, workspaces, settings | `npm run build` succeeds |
-| 16 | Current desktop workflows | All 11 navigation routes render implemented pages; manual UI verification pending |
+| 16 | Current desktop workflows | All 11 navigation routes render implemented pages; Playwright E2E + axe pass; manual desktop verification pending |
 | 17 | Tauri 2 shell configuration and icons | `cargo check` exit 0; `npm run tauri dev` launched a responding window |
-| 18 | Automated test suite + CI | 264 backend tests + 19 frontend unit tests; CI includes backend, frontend and Rust shell checks |
+| 18 | Automated test suite + CI | 264 backend tests + 22 frontend unit tests; ESLint, Playwright E2E + axe, backend/frontend/Rust checks in CI |
 
 ## Post-foundation hardening (2026-12-03)
 
@@ -118,8 +119,9 @@ verification remains pending.
 | Task Monitor: actual execution attempts | Implemented; backend endpoint tests passing; synchronous history only |
 | Results: metadata index + encrypted detail view | Implemented; endpoint tests cover encrypted result registration/list metadata |
 | Execution recording | Implemented; records blocked/completed/failed with safe codes; egress behavior unchanged |
-| Backend checks | Passing | 264 backend tests; coverage 87.90% (gate 85%); Ruff clean |
-| Frontend checks | Passing | `tsc --noEmit` + `vite build` clean; 19 frontend unit tests passing |
+| Backend checks | Passing | 264 backend tests; coverage 88.06% (gate 85%); Ruff clean |
+| Frontend checks | Passing | ESLint clean; `tsc --noEmit` + `vite build` clean; 22 frontend unit tests passing |
+| Browser UI / accessibility checks | Passing locally | 6 Playwright tests pass; axe has 0 WCAG 2.1 A/AA violations on all 11 routes |
 
 Task history is created only when an approved execution is attempted. Preview creation
 alone creates no task. With external egress disabled, execution is rejected and recorded

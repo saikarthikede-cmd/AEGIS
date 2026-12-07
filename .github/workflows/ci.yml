@@ -64,6 +64,10 @@ jobs:
         working-directory: frontend
         run: npm run typecheck
 
+      - name: Lint
+        working-directory: frontend
+        run: npm run lint
+
       - name: Unit tests
         working-directory: frontend
         run: npm run test
@@ -75,6 +79,14 @@ jobs:
       - name: Production build
         working-directory: frontend
         run: npm run build
+
+      - name: Install Playwright Chromium
+        working-directory: frontend
+        run: npx playwright install chromium
+
+      - name: Browser E2E + axe accessibility checks
+        working-directory: frontend
+        run: npm run e2e
 
   desktop:
     name: Desktop shell (Rust)
