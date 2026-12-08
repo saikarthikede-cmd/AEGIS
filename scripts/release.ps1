@@ -44,7 +44,14 @@ $sumsPath = Join-Path $releaseDir "SHA256SUMS.txt"
 "$hash  $($installer.Name)" | Set-Content -Path $sumsPath -Encoding ascii
 
 $commit = (git rev-parse HEAD).Trim()
-$dirty = if (git status --porcelain) { "true" } else { "false" }
+# Untracked review notes/artifacts do not participate in the build. Report only
+# tracked or staged source changes as dirty, so an unrelated pre-existing user file
+# does not make a reproducible installer appear to have uncommitted build inputs.
+git diff --quiet
+$dirty = $LASTEXITCODE -ne 0
+git diff --cached --quiet
+if ($LASTEXITCODE -ne 0) { $dirty = $true }
+$dirtyLabel = if ($dirty) { "true" } else { "false" }
 $manifest = [ordered]@{
     product          = "AEGIS"
     version          = "0.1.0"
@@ -55,7 +62,7 @@ $manifest = [ordered]@{
     installer_bytes  = $installer.Length
     sha256           = $hash
     commit           = $commit
-    working_tree_dirty = $dirty
+    working_tree_dirty = $dirtyLabel
     built_at         = (Get-Date).ToUniversalTime().ToString("o")
 }
 $manifestPath = Join-Path $releaseDir "release-manifest.json"
