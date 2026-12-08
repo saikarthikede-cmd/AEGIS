@@ -76,6 +76,45 @@ def test_declared_type_mismatch_is_rejected() -> None:
     assert exc.value.code == "type_mismatch"
 
 
+@pytest.mark.parametrize(
+    "claimed",
+    [
+        None,
+        "",
+        "application/octet-stream",
+        "binary/octet-stream",
+        "text/plain",
+        "text/plain; charset=utf-8",
+        "text/csv",
+        "text/markdown",
+        "text/x-markdown",
+        "application/csv",
+    ],
+)
+def test_generic_and_alias_claims_are_accepted_for_text(claimed: str | None) -> None:
+    # Browsers report empty/aliased types for .txt/.md/.csv; these must not be
+    # rejected when the bytes are valid text. Regression for the upload 415 bug.
+    result = validate_upload(
+        filename="notes.md",
+        content=b"# Title\nSome markdown text.",
+        max_bytes=1000,
+        claimed_media_type=claimed,
+    )
+    assert result.media_type == TXT
+
+
+def test_specific_conflicting_alias_still_rejected() -> None:
+    # A DOCX-typed claim on text bytes is still a genuine mismatch.
+    with pytest.raises(UploadRejectedError) as exc:
+        validate_upload(
+            filename="a.txt",
+            content=b"plain text",
+            max_bytes=100,
+            claimed_media_type=DOCX,
+        )
+    assert exc.value.code == "type_mismatch"
+
+
 def test_hash_is_sha256_of_content() -> None:
     import hashlib
 

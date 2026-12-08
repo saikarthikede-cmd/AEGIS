@@ -50,7 +50,10 @@ describe("uploadDocument", () => {
     // A FormData body lets the browser set the multipart boundary itself.
     expect(init.body).toBeInstanceOf(FormData);
     expect((init.body as FormData).get("allow_duplicate")).toBe("true");
-    expect((init.body as FormData).get("declared_media_type")).toBe("text/plain");
+    // The browser's File.type is unreliable, so no declared type is sent; the
+    // backend sniffs the real type from bytes.
+    expect((init.body as FormData).get("declared_media_type")).toBeNull();
+    expect((init.body as FormData).get("file")).toBeInstanceOf(File);
   });
 
   it("surfaces the server error envelope", async () => {

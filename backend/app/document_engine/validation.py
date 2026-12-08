@@ -21,15 +21,46 @@ PDF = "application/pdf"
 DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 TXT = "text/plain"
 
-SUPPORTED_MEDIA_TYPES: tuple[str, ...] = (PDF, DOCX, TXT)
-
-# Extensions we accept per detected type. The extension is advisory only; the
-# detected content type is authoritative.
-_EXTENSIONS: dict[str, tuple[str, ...]] = {
-    PDF: (".pdf",),
-    DOCX: (".docx",),
-    TXT: (".txt", ".text", ".md", ".log", ".csv"),
+# A client-declared content type is only a weak consistency hint: the real type is
+# always sniffed from bytes. Browsers are unreliable here — many report an empty
+# type (mapped to octet-stream) or platform/alias types (e.g. "text/csv",
+# "text/x-markdown"). Treating those as a hard mismatch broke legitimate uploads.
+# These are "no meaningful claim" and never trigger a mismatch.
+_GENERIC_CLAIMS = frozenset(
+    {"", "application/octet-stream", "binary/octet-stream", "application/binary"}
+)
+# Declared types that legitimately map to a sniffed type.
+_TYPE_ALIASES: dict[str, str] = {
+    # text/*
+    "text/plain": TXT,
+    "text/csv": TXT,
+    "text/markdown": TXT,
+    "text/x-markdown": TXT,
+    "text/x-log": TXT,
+    "application/csv": TXT,
+    "application/json": TXT,  # sniffed as text; parsed as text
+    # pdf
+    "application/pdf": PDF,
+    "application/x-pdf": PDF,
+    # docx (OOXML)
+    DOCX: DOCX,
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": DOCX,
 }
+
+
+def _normalise_claim(claimed_media_type: str | None) -> str | None:
+    """Return a canonical claimed type, or ``None`` if the claim carries no signal.
+
+    Strips parameters (``; charset=…``), lower-cases, and maps known aliases. Empty
+    and generic binary claims return ``None`` so they never cause a spurious mismatch.
+    """
+    if not claimed_media_type:
+        return None
+    base = claimed_media_type.split(";", 1)[0].strip().lower()
+    if base in _GENERIC_CLAIMS:
+        return None
+    return _TYPE_ALIASES.get(base, base)
+
 
 _PDF_MAGIC = b"%PDF-"
 _ZIP_MAGIC = b"PK\x03\x04"
@@ -142,9 +173,11 @@ def validate_upload(
             "Unsupported file type. Only PDF, DOCX and TXT are accepted.",
         )
 
-    # If the client declared a type, it must agree with what we detected. This
-    # blocks trivially mislabelled uploads without trusting the client.
-    if claimed_media_type and claimed_media_type != detected:
+    # The declared type is only a weak hint: the real type is sniffed from bytes.
+    # Generic/empty claims are ignored; alias claims are normalised; only a genuine
+    # specific conflict (e.g. "application/pdf" on a text file) is rejected.
+    claimed = _normalise_claim(claimed_media_type)
+    if claimed is not None and claimed != detected:
         raise UploadRejectedError(
             "type_mismatch",
             "Declared content type does not match the file contents.",

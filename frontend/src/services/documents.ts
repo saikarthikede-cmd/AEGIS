@@ -56,6 +56,10 @@ export function getChunks(workspaceId: string, documentId: string): Promise<Chun
  *
  * `apiRequest` always sets a JSON content type, so this uses fetch directly.
  * The local token is still attached; the browser sets the multipart boundary.
+ *
+ * No `declared_media_type` is sent: the backend sniffs the real type from bytes,
+ * so the browser's (often missing or aliased) `File.type` must not be trusted or
+ * allowed to cause a spurious mismatch rejection.
  */
 export async function uploadDocument(
   workspaceId: string,
@@ -65,7 +69,6 @@ export async function uploadDocument(
   const token = await getApiToken();
   const body = new FormData();
   body.append("file", file);
-  body.append("declared_media_type", file.type || "application/octet-stream");
   body.append("allow_duplicate", String(allowDuplicate));
 
   const response = await fetch(`${API_BASE}/workspaces/${workspaceId}/documents`, {

@@ -42,6 +42,39 @@ def test_upload_rejects_empty_file(client: TestClient, workspace) -> None:
     assert response.json()["error"]["code"] == "empty_file"
 
 
+def test_upload_accepts_browser_generic_declared_type(client: TestClient, workspace) -> None:
+    # Regression: browsers send application/octet-stream (or text/csv, etc.) for
+    # .md/.csv/.txt files. The server sniffs the real type, so a generic/alias
+    # claim must not cause a 415. This reproduces the UI "Upload" failure.
+    response = client.post(
+        f"/api/v1/workspaces/{workspace['id']}/documents",
+        files={"file": ("notes.md", b"# Title\nSome text.", "application/octet-stream")},
+        data={"declared_media_type": "application/octet-stream"},
+    )
+    assert response.status_code == 201, response.text
+    assert response.json()["media_type"] == "text/plain"
+
+
+def test_upload_accepts_csv_alias_declared_type(client: TestClient, workspace) -> None:
+    response = client.post(
+        f"/api/v1/workspaces/{workspace['id']}/documents",
+        files={"file": ("data.csv", b"a,b,c\n1,2,3", "text/csv")},
+        data={"declared_media_type": "text/csv"},
+    )
+    assert response.status_code == 201, response.text
+    assert response.json()["media_type"] == "text/plain"
+
+
+def test_upload_rejects_specific_conflicting_declared_type(client: TestClient, workspace) -> None:
+    response = client.post(
+        f"/api/v1/workspaces/{workspace['id']}/documents",
+        files={"file": ("a.txt", b"plain text", "text/plain")},
+        data={"declared_media_type": "application/pdf"},
+    )
+    assert response.status_code == 415
+    assert response.json()["error"]["code"] == "type_mismatch"
+
+
 def test_upload_to_unknown_workspace_returns_404(client: TestClient) -> None:
     response = _upload(
         client, "00000000-0000-0000-0000-000000000000", "a.txt", b"data"
