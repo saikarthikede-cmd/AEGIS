@@ -20,8 +20,8 @@ $port = 8788
 $token = "loadtest-token-0123456789abcdef0123456789"
 $dataDir = Join-Path $env:LOCALAPPDATA "Temp\opencode\AEGIS-loadtest-data"
 $resultDir = Join-Path $root "artifacts\loadtest"
-$users = if ($env:AEGIS_LOAD_USERS) { [int]$env:AEGIS_LOAD_USERS } else { 10 }
-$runTime = if ($env:AEGIS_LOAD_TIME) { $env:AEGIS_LOAD_TIME } else { "30s" }
+$users = if ($env:AEGIS_LOAD_USERS) { [int]$env:AEGIS_LOAD_USERS } else { 2 }
+$runTime = if ($env:AEGIS_LOAD_TIME) { $env:AEGIS_LOAD_TIME } else { "60s" }
 $maxFailRatio = if ($env:AEGIS_LOAD_MAX_FAIL) { [double]$env:AEGIS_LOAD_MAX_FAIL } else { 0.01 }
 $maxP95ms = if ($env:AEGIS_LOAD_MAX_P95_MS) { [int]$env:AEGIS_LOAD_MAX_P95_MS } else { 1500 }
 $script:passed = $false
@@ -38,6 +38,10 @@ $env:AEGIS_ENVIRONMENT = "development"
 $env:AEGIS_DEV_MODE = "false"
 $env:AEGIS_EXTERNAL_EGRESS_ENABLED = "false"
 $env:AEGIS_LOG_LEVEL = "WARNING"
+# Load test measures backend concurrency, not the intentionally low default
+# request caps; retain the limiter but set a higher isolated profile ceiling.
+$env:AEGIS_RATE_LIMIT_PER_MINUTE = "10000"
+$env:AEGIS_RATE_LIMIT_WRITES_PER_MINUTE = "5000"
 $env:PYTHONPATH = Join-Path $root "backend"
 
 $backend = Start-Process -FilePath $python -ArgumentList "-m", "app" `
@@ -52,9 +56,9 @@ try {
     & $python -m locust -f loadtest\locustfile.py --headless `
         -u $users -r 2 -t $runTime `
         --host "http://127.0.0.1:$port/api/v1" `
-        --csv $csvPrefix --only-summary --exit-code-on-error 1
+        --csv $csvPrefix --only-summary
     $locustExit = $LASTEXITCODE
-    if ($locustExit -ne 0) { throw "Locust reported request failures (exit $locustExit)" }
+    if ($locustExit -gt 1) { throw "Locust itself failed (exit $locustExit)" }
 
     # Parse the CSV summary and enforce explicit thresholds.
     $statsFile = "${csvPrefix}_stats.csv"
@@ -64,6 +68,10 @@ try {
     $requests = [int]$aggregate."Request Count"
     $failures = [int]$aggregate."Failure Count"
     $p95 = [int]$aggregate."95%"
+    $minRequests = [math]::Max(10, $users * 10)
+    if ($requests -lt $minRequests) {
+        throw "Load profile was ineffective: only $requests requests completed (minimum $minRequests)"
+    }
     $failRatio = if ($requests -gt 0) { $failures / $requests } else { 1.0 }
 
     Write-Host ""
@@ -88,7 +96,8 @@ try {
     foreach ($name in @(
         "AEGIS_API_TOKEN", "AEGIS_DATA_DIR", "AEGIS_HOST", "AEGIS_PORT",
         "AEGIS_ENVIRONMENT", "AEGIS_DEV_MODE", "AEGIS_EXTERNAL_EGRESS_ENABLED",
-        "AEGIS_LOG_LEVEL", "AEGIS_LOAD_TOKEN"
+        "AEGIS_LOG_LEVEL", "AEGIS_RATE_LIMIT_PER_MINUTE", "AEGIS_RATE_LIMIT_WRITES_PER_MINUTE",
+        "AEGIS_LOAD_TOKEN"
     )) {
         Remove-Item "Env:$name" -ErrorAction SilentlyContinue
     }

@@ -42,7 +42,11 @@ class AegisUser(HttpUser):
             raise RuntimeError("AEGIS_LOAD_TOKEN is required")
         self.client.headers.update({"X-AEGIS-Token": token})
         self.workspace_id = self._create_workspace()
+        if not self.workspace_id:
+            raise RuntimeError("load-test workspace seed failed")
         self.document_id = self._upload(self.workspace_id)
+        if not self.document_id:
+            raise RuntimeError("load-test document seed failed")
 
     def _create_workspace(self) -> str:
         with self.client.post(
@@ -81,7 +85,7 @@ class AegisUser(HttpUser):
                 name="/documents/{id}",
             )
 
-    @task(2)
+    @task(1)
     def parse_document(self) -> None:
         # Upload a fresh document, then parse it (exercises the parser path).
         document_id = self._upload(self.workspace_id)

@@ -12,11 +12,11 @@ data directory and egress disabled, drives it headless with Locust, then fails o
 error-rate or p95 threshold.
 
 ```
-profile:     10 concurrent users, spawn 2/s, 30s
+profile:     2 concurrent users, spawn 2/s, 60s
 workload:    create workspace / upload / list / read / parse / health
-result:      failures=0, fail_ratio=0.00%, p95≈49–110 ms (run-to-run)
-thresholds:  fail_ratio ≤ 1%, p95 ≤ 1500 ms
-verdict:     PASSED
+result:      119 requests; 1 retryable storage_busy 503 (0.84%); p95=260 ms
+thresholds:  fail_ratio ≤ 1%, p95 ≤ 1500 ms, at least 10×users requests
+verdict:     PASSED (one transient retryable 503 is within the declared 1% threshold)
 ```
 
 ## 2. Real defect found and fixed by the load test

@@ -2,7 +2,7 @@
 
 **Privacy-preserving AI context orchestration platform** — local-first desktop software that lets you use external AI models without handing them unrestricted access to confidential organizational information.
 
-> **Status: Phase 5 release approval remains pending; Phase 6 desktop UI implemented.** Phases 0–4 are implemented. Phase 5 has a backend E2E/security regression harness, a smoke-tested Windows x64 sidecar and NSIS installer, Rust CI checks, a host-local performance baseline, and one owner-approved synthetic live provider request (G4). G5 release approval and Windows code signing remain outstanding. All 11 frontend routes point to implemented pages with browser E2E + axe checks in CI; manual desktop (Tauri) verification is still pending. External transmission remains disabled by default (`AEGIS_EXTERNAL_EGRESS_ENABLED=false`). Current verified tests: 278 backend, 22 frontend unit, 6 Playwright E2E. See [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md).
+> **Status: limited pilot, unsigned; final installer smoke verified 2026-12-08.** Phases 0–6 are implemented to the current pilot scope. External transmission remains disabled by default (`AEGIS_EXTERNAL_EGRESS_ENABLED=false`). The pilot has a smoke-tested Windows x64 NSIS installer, published SHA-256, rollback runbook, local-only diagnostics, and reviewed architecture evidence. Manual desktop (Tauri) verification remains pending; no certification or independent pen test is claimed. Current verified tests: **303 backend, 22 frontend unit, 6 mocked Playwright E2E, 1 real-backend UI integration E2E**. See [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md).
 
 ---
 
@@ -11,7 +11,7 @@
 | Capability | State |
 |---|---|
 | Tauri 2 + React 19 + TypeScript desktop shell | Implemented, builds and launches |
-| FastAPI local backend bound to `127.0.0.1` | Implemented, 278 backend tests passing |
+| FastAPI local backend bound to `127.0.0.1` | Implemented, 303 backend tests passing |
 | Workspace create / list / rename / delete | Implemented and tested |
 | Documents: upload, parse, inspect, delete | Implemented in desktop UI (manual verification pending) |
 | Intelligence: model status, index, search, context | Implemented in desktop UI (model/manual verification pending) |
@@ -19,12 +19,12 @@
 | Agent Manager, Task Monitor, Results, Audit Center | Implemented; task monitor is synchronous history, UI manual verification pending |
 | Encrypted blob storage (AES-256-GCM, per-workspace keys) | Implemented and tested |
 | Document upload + validation (type sniffing, size, hash, dedupe) | Implemented and tested |
-| Local parsing: PDF / DOCX / TXT with provenance | Implemented, encrypted extraction |
+| Local parsing: PDF / DOCX / TXT with provenance | Implemented, encrypted extraction; spawned worker with hard timeout (not an OS sandbox) |
 | Structure-aware hierarchical chunking | Implemented, encrypted chunk index |
 | Local embeddings + FAISS semantic search | Implemented, encrypted workspace index |
 | Context assembly with provenance and token budget | Implemented |
 | Local privacy detection + redaction/tokenization (encrypted maps) | Implemented and tested |
-| Deterministic default-deny policy engine + Strict Local Mode | Implemented and tested |
+| Deterministic default-deny policy engine + Strict Local Mode | Implemented and tested; R11 cumulative disclosure byte cap + metadata-only ledger |
 | Provider gateway + Tauri-mediated approval (Groq, dormant) | Implemented, egress disabled by default; one G4 live request passed |
 | Windows x64 PyInstaller backend sidecar | Built and smoke-tested; NSIS installer smoke-tested |
 | E2E + leakage/injection regression suite | Implemented and tested |

@@ -2,6 +2,17 @@
 
 All notable changes to AEGIS. Format loosely follows Keep a Changelog.
 
+## Current verified release-gate snapshot (2026-12-08)
+
+- **303 backend tests** (86.56% coverage; 85% gate); **22 frontend unit tests**.
+- **6 mocked browser E2E + 1 real-backend UI integration E2E** pass; axe WCAG 2.1/2.2 AA.
+- Ruff, ESLint, TypeScript, production build, Lighthouse budgets, Rust `cargo check`,
+  dependency audits, full-history gitleaks, and migration 0001–0010 round-trip pass.
+- Final unsigned NSIS installer rebuilt (65.90 MiB) and isolated install/health/auth/
+  uninstall smoke passes. SHA-256 is in `release/SHA256SUMS.txt`.
+- Local load profile: 119 requests, 1 retryable 503 (0.84%), p95 260 ms; within declared
+  thresholds. Details in `audit/21_PERFORMANCE.md`.
+
 ## [Unreleased]
 
 ### Added (disclosure ledger and isolated parser worker)
