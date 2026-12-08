@@ -137,6 +137,8 @@ This builds `packaging\\dist\\aegis-backend\\` first and then invokes `npm run t
 | `AEGIS_LOG_JSON` | `false` | Emit structured single-line JSON logs (local-only) |
 | `AEGIS_RATE_LIMIT_PER_MINUTE` | `1200` | Per-client request cap (0 disables) |
 | `AEGIS_RATE_LIMIT_WRITES_PER_MINUTE` | `300` | Per-client mutating-request cap (0 disables) |
+| `AEGIS_PARSER_TIMEOUT_SECONDS` | `30` | Parser child-process wall-clock budget (1–120 seconds) |
+| `AEGIS_DISCLOSURE_CUMULATIVE_LIMIT_BYTES` | `100000` | R11 per-workspace allowed disclosure cap (0 denies any non-empty disclosure; empty disables) |
 | `AEGIS_EXTRA_ORIGINS` | empty | Additional CORS origins |
 | `AEGIS_ALLOW_NON_LOOPBACK_BIND` | `false` | Testing escape hatch; required only when hosting on a non-loopback address |
 | `AEGIS_ALLOW_FILE_KEY` | `false` | Non-Windows development only: permit a plaintext file-backed keyring |

@@ -104,9 +104,10 @@ def parse_document(
     document_id: str,
     session: SessionDep,
     blobs: BlobFactoryDep,
+    settings: SettingsDep,
 ) -> DocumentOut:
     document = service.parse_document(
-        session, workspace_id, document_id, blobs=blobs
+        session, workspace_id, document_id, blobs=blobs, settings=settings
     )
     return DocumentOut.model_validate(document)
 

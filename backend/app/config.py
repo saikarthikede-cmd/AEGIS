@@ -76,8 +76,16 @@ class Settings(BaseSettings):
     # reasoning bounded so the answer is not starved by the completion budget.
     # Empty string means "omit the field and use the provider default".
     groq_reasoning_effort: str = "low"
+    # Anti-mosaic bound (policy rule R11): maximum cumulative allowed disclosure
+    # bytes per workspace. None disables the bound.
+    disclosure_cumulative_limit_bytes: int | None = Field(default=100_000, ge=0)
 
     max_upload_mb: int = Field(default=50, ge=1, le=1024)
+    parser_timeout_seconds: float = Field(default=30.0, ge=1.0, le=120.0)
+    # Per-process request throttling (loopback, single-user). Guards the single
+    # SQLite writer against runaway client loops. 0 disables a limit.
+    rate_limit_per_minute: int = Field(default=1200, ge=0, le=1_000_000)
+    rate_limit_writes_per_minute: int = Field(default=300, ge=0, le=1_000_000)
     extra_origins: str = ""
     # Escape hatch for controlled testing only. Never enable for real data:
     # a non-loopback bind exposes the API to the network.

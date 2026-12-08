@@ -1,10 +1,11 @@
 # Implementation Status
 
-Last updated: 2026-12-07 (verified in this workspace)
-This file reflects **tested** reality, not intent. Latest verification after adding UI E2E:
-264 backend tests, 22 frontend unit tests; coverage 88.06%; Ruff/ESLint clean; frontend
-typecheck/build clean. Six Playwright tests pass, including axe WCAG 2.1 A/AA scans on all
-11 routes. Manual desktop UI verification and G5 release approval remain pending.
+Last updated: 2026-12-08 (verified in this workspace)
+This file reflects **tested** reality, not intent. Latest verification: 303 backend tests;
+coverage 86.69%; 22 frontend unit tests; Ruff/ESLint clean; frontend typecheck/build clean.
+Six mocked Playwright tests and one real-backend UI integration test pass. Lighthouse CI
+budgets pass. The final installer was rebuilt and smoke-tested; manual desktop UI verification
+and certification/independent pen-test work remain out of scope/pending.
 
 > **Phase numbering:** This project uses the **Master Engineering Directive**
 > numbering (Phase 0 = foundation). The repository docs were previously offset by
@@ -15,10 +16,10 @@ typecheck/build clean. Six Playwright tests pass, including axe WCAG 2.1 A/AA sc
 | Phase | Scope | Status |
 |---|---|---|
 | 0 | Repository, backend, frontend, Tauri shell, encrypted storage, workspaces, audit, health | Complete; desktop launch validated |
-| 1 | Documents: upload, parse PDF/DOCX/TXT, metadata, provenance | Complete; current suite 264 backend tests passing |
-| 2 | Local intelligence: chunk, fastembed, FAISS, retrieval | Complete; current suite 264 backend tests passing |
-| 3 | Privacy engine: detection, redaction, tokenization, policy, Strict Local Mode | Complete; current suite 264 backend tests passing |
-| 4 | Provider gateway, approval binding, one real provider, agents | Implemented (egress default OFF); current suite 264 backend tests passing |
+| 1 | Documents: upload, parse PDF/DOCX/TXT, metadata, provenance | Complete; current suite 303 backend tests passing |
+| 2 | Local intelligence: chunk, fastembed, FAISS, retrieval | Complete; current suite 303 backend tests passing |
+| 3 | Privacy engine: detection, redaction, tokenization, policy, Strict Local Mode | Complete; current suite 303 backend tests passing |
+| 4 | Provider gateway, approval binding, one real provider, agents | Implemented (egress default OFF); current suite 303 backend tests passing |
 | 5 | Integration, security regression suite, packaging, demo | In progress; backend E2E/security, sidecar, installer smoke and benchmark done; G5 pending |
 | 6 | User-facing workflow completion | All 11 routes implemented; Playwright E2E + axe pass; manual desktop verification pending |
 
@@ -43,7 +44,7 @@ typecheck/build clean. Six Playwright tests pass, including axe WCAG 2.1 A/AA sc
 | 15 | React app shell, navigation, dashboard, workspaces, settings | `npm run build` succeeds |
 | 16 | Current desktop workflows | All 11 navigation routes render implemented pages; Playwright E2E + axe pass; manual desktop verification pending |
 | 17 | Tauri 2 shell configuration and icons | `cargo check` exit 0; `npm run tauri dev` launched a responding window |
-| 18 | Automated test suite + CI | 264 backend tests + 22 frontend unit tests; ESLint, Playwright E2E + axe, backend/frontend/Rust checks in CI |
+| 18 | Automated test suite + CI | 303 backend tests + 22 frontend unit tests; ESLint, Playwright mocked + real-backend E2E, Lighthouse, backend/frontend/Rust checks in CI |
 
 ## Post-foundation hardening (2026-12-03)
 
@@ -119,9 +120,9 @@ verification remains pending.
 | Task Monitor: actual execution attempts | Implemented; backend endpoint tests passing; synchronous history only |
 | Results: metadata index + encrypted detail view | Implemented; endpoint tests cover encrypted result registration/list metadata |
 | Execution recording | Implemented; records blocked/completed/failed with safe codes; egress behavior unchanged |
-| Backend checks | Passing | 264 backend tests; coverage 88.06% (gate 85%); Ruff clean |
+| Backend checks | Passing | 303 backend tests; coverage 86.69% (gate 85%); Ruff clean |
 | Frontend checks | Passing | ESLint clean; `tsc --noEmit` + `vite build` clean; 22 frontend unit tests passing |
-| Browser UI / accessibility checks | Passing locally | 6 Playwright tests pass; axe has 0 WCAG 2.1 A/AA violations on all 11 routes |
+| Browser UI / accessibility checks | Passing locally | 6 mocked Playwright tests + 1 real-backend integration; axe WCAG 2.1+2.2 AA on all 11 routes |
 
 Task history is created only when an approved execution is attempted. Preview creation
 alone creates no task. With external egress disabled, execution is rejected and recorded
@@ -220,7 +221,7 @@ separate from the context budget; the repeated live request then returned the an
 ### Phase 5 verification snapshot (2026-12-04; historical)
 
 This section records the count at the time of the Phase 5 run. Current suite counts are
-264 backend tests and 19 frontend tests (verified 2026-12-07).
+303 backend tests and 22 frontend unit tests, verified 2026-12-08.
 
 - Historical backend tests: 236 passing (219 prior + 17 new Phase 5 tests).
 - Frontend tests: 12 passing (9 prior + 3 token retry tests).

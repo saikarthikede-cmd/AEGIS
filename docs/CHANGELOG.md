@@ -4,11 +4,26 @@ All notable changes to AEGIS. Format loosely follows Keep a Changelog.
 
 ## [Unreleased]
 
+### Added (disclosure ledger and isolated parser worker)
+
+- **Cumulative disclosure ledger / policy rule R11** (`0010_disclosure_ledger`): stores
+  metadata-only allowed/denied gateway attempts (workspace, provider/agent/task, exact
+  payload SHA-256, UTF-8 byte count, reason/version, cumulative allowed byte total).
+  Default cap: 100,000 bytes/workspace; `AEGIS_DISCLOSURE_CUMULATIVE_LIMIT_BYTES`
+  configures the cap. Over-budget requests fail closed. `GET /api/v1/audit/disclosures`
+  is authenticated and backed by matching hash-chained audit events. No payload content is retained. Tests cover within/over-budget,
+  allowed/denied cumulative accounting, and the API.
+- **Isolated parser worker** (`backend/app/document_engine/parser_worker.py`): PDF/DOCX/TXT
+  parsing now uses a spawned child process and a hard configurable timeout
+  (`AEGIS_PARSER_TIMEOUT_SECONDS`, default 30s, 1–120s). `freeze_support()` enables
+  Windows/PyInstaller multiprocessing. Tests cover worker success, safe errors and
+  timeout. This is a process boundary, **not** an OS sandbox or memory limit.
+
 ### Added (security hardening)
 
 - **Rate limiting** (`backend/app/core/rate_limit.py`): dependency-free, per-process
-  sliding-window limiter (all requests + a stricter write bucket), keyed by a hashed
-  token fingerprint. Returns a deterministic **429** with `Retry-After`; `/health` is
+  sliding-window limiter (all requests + a stricter write bucket), keyed by the client
+  peer address so rotating bogus tokens cannot evade it. Returns a deterministic **429** with `Retry-After`; `/health` is
   exempt. Configurable via `AEGIS_RATE_LIMIT_PER_MINUTE` /
   `AEGIS_RATE_LIMIT_WRITES_PER_MINUTE` (0 disables). Tests in
   `backend/tests/integration/test_rate_limit.py`.
@@ -40,6 +55,9 @@ All notable changes to AEGIS. Format loosely follows Keep a Changelog.
 - `docs/ROLLBACK.md` runbook + `scripts/rollback.ps1` (data leg): restore a
   pre-upgrade backup into a fresh directory, boot it, and verify health + audit chain.
   Covered by `backend/tests/integration/test_rollback.py`.
+- Final real-backend UI integration after parser-worker changes: **1 Playwright test passed**
+  (workspace→upload→parse→privacy scan); test asserts the API returns `status: parsed` and
+  refreshes the Privacy view before scanning.
 
 ### Added (performance evidence)
 

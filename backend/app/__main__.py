@@ -7,6 +7,8 @@ than a string import, both of which behave poorly under a frozen loader.
 
 from __future__ import annotations
 
+import multiprocessing
+
 import uvicorn
 
 from app.config import get_settings
@@ -40,4 +42,5 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    multiprocessing.freeze_support()
     main()

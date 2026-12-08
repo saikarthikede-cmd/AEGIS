@@ -16,11 +16,16 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.audit_engine.service import record_event
+from app.config import Settings
 from app.core.exceptions import ConflictError, NotFoundError
 from app.document_engine.chunker import chunk_document
 from app.document_engine.models import Document
-from app.document_engine.parsers.base import DocumentParseError
-from app.document_engine.parsers.registry import parser_for
+from app.document_engine.parser_worker import (
+    ParserTimeoutError,
+    ParserWorkerError,
+    run_parser_isolated,
+)
+from app.document_engine.parsers.base import DocumentParseError, ExtractedBlock, ExtractedText
 from app.document_engine.validation import ValidatedUpload, validate_upload
 from app.encrypted_storage.blob_store import BlobStoreFactory
 from app.privacy_engine.contracts import report_blob_id, sanitized_blob_id
@@ -179,18 +184,60 @@ def read_original(
     return blobs.for_workspace(workspace_id).get(original_blob_id(document.id))
 
 
+def _extract(media_type: str, content: bytes, *, settings: Settings | None) -> ExtractedText:
+    """Return extracted content from the isolated worker.
+
+    The timeout is configurable for slower machines; it is hard-capped to two
+    minutes so an operator cannot accidentally disable isolation by setting a
+    very large value.
+    """
+    from app.document_engine.parser_worker import DEFAULT_PARSE_TIMEOUT_SECONDS
+
+    timeout = (
+        settings.parser_timeout_seconds
+        if settings is not None
+        else DEFAULT_PARSE_TIMEOUT_SECONDS
+    )
+    timeout = min(max(float(timeout), 1.0), 120.0)
+    try:
+        parsed = run_parser_isolated(content, media_type, timeout_seconds=timeout)
+    except ParserTimeoutError as exc:
+        raise DocumentParseError("parser_timeout") from exc
+    except ParserWorkerError as exc:
+        raise DocumentParseError(exc.code) from exc
+    blocks = [
+        ExtractedBlock(
+            text=str(item.get("text", "")),
+            char_start=int(item.get("char_start", 0)),
+            char_end=int(item.get("char_end", 0)),
+            page=item.get("page"),
+            heading_level=int(item.get("heading_level", 0)),
+            kind=str(item.get("kind", "paragraph")),
+        )
+        for item in parsed.blocks
+        if isinstance(item, dict)
+    ]
+    return ExtractedText(
+        text=parsed.text,
+        page_count=parsed.page_count,
+        provenance=parsed.provenance,
+        blocks=blocks,
+    )
+
+
 def parse_document(
     session: Session,
     workspace_id: str,
     document_id: str,
     *,
     blobs: BlobStoreFactory,
+    settings: Settings | None = None,
 ) -> Document:
     """Parse a supported document and persist extracted text encrypted.
 
-    This synchronous operation is bounded by the already-enforced upload size
-    limit. A later slice will move expensive parsers to an isolated worker with
-    an explicit timeout. Parser output and provenance are always encrypted.
+    Parsing runs in an isolated child process with a hard timeout (see
+    ``parser_worker``), so a pathological file cannot hang the main process.
+    Parser output and provenance are always encrypted.
     """
     document = get_document(session, workspace_id, document_id)
     if document.status not in {"uploaded", "failed"}:
@@ -204,8 +251,7 @@ def parse_document(
 
     try:
         original = blobs.for_workspace(workspace_id).get(original_blob_id(document_id))
-        parser = parser_for(document.media_type)
-        extracted = parser.parse(original)
+        extracted = _extract(document.media_type, original, settings=settings)
         payload = json.dumps(
             {
                 "format_version": 1,

@@ -41,6 +41,12 @@ class DisclosureRequest:
     policy_version: str
     sanitized: bool = False
     has_residual_secrets: bool = True
+    # R11 (anti-mosaic): size of this disclosure and the workspace's cumulative
+    # allowed total so far. A request that would push the total over the limit is
+    # denied. ``cumulative_limit_bytes`` None disables the bound.
+    payload_bytes: int = 0
+    cumulative_bytes: int = 0
+    cumulative_limit_bytes: int | None = None
 
 
 @dataclass(frozen=True)

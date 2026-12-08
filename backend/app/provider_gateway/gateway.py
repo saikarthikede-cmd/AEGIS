@@ -17,6 +17,7 @@ from dataclasses import dataclass
 
 from sqlalchemy.orm import Session
 
+from app.audit_engine.ledger_service import record_disclosure, workspace_cumulative_bytes
 from app.audit_engine.service import record_event
 from app.config import Settings
 from app.policy_engine import engine
@@ -52,6 +53,7 @@ class DisclosureContext:
     sanitized: bool
     residual_secrets: bool
     egress_enabled: bool = False
+    cumulative_limit_bytes: int | None = None
 
 
 def authorize(
@@ -66,12 +68,23 @@ def authorize(
 ) -> tuple[str, str, bytes]:
     """Run every pre-send control. Returns digest, approval id, exact bytes."""
     if not context.egress_enabled:
+        _record_attempt(
+            session,
+            request=request,
+            context=context,
+            payload_hash="",
+            payload_bytes=len(payload_bytes),
+            decision="denied",
+            reason="external_egress_disabled",
+        )
+        session.commit()
         raise EgressBlockedError("external_egress_disabled")
     if adapter.serialize_payload(request) != payload_bytes:
         raise EgressBlockedError("provider_payload_serialization_mismatch")
     digest = engine.canonical_payload_hash(payload_bytes)
 
     # 1) Deterministic policy on the exact request.
+    cumulative = workspace_cumulative_bytes(session, context.workspace_id)
     decision = engine.evaluate(
         DisclosureRequest(
             mode=context.mode,
@@ -84,9 +97,22 @@ def authorize(
             policy_version=context.policy_version,
             sanitized=context.sanitized,
             has_residual_secrets=context.residual_secrets,
+            payload_bytes=len(payload_bytes),
+            cumulative_bytes=cumulative,
+            cumulative_limit_bytes=context.cumulative_limit_bytes,
         )
     )
     if not decision.allowed:
+        _record_attempt(
+            session,
+            request=request,
+            context=context,
+            payload_hash=digest,
+            payload_bytes=len(payload_bytes),
+            decision="denied",
+            reason=decision.reason,
+        )
+        session.commit()
         raise EgressBlockedError(f"policy_denied:{decision.reason}")
 
     # 2) A concrete approval must exist and bind the exact bytes.
@@ -103,9 +129,61 @@ def authorize(
         payload_hash=digest,
     )
     if not ok:
+        _record_attempt(
+            session,
+            request=request,
+            context=context,
+            payload_hash=digest,
+            payload_bytes=len(payload_bytes),
+            decision="denied",
+            reason=f"approval_rejected:{reason}",
+        )
+        session.commit()
         raise EgressBlockedError(f"approval_rejected:{reason}")
 
     return digest, approval.id, payload_bytes
+
+
+def _record_attempt(
+    session: Session,
+    *,
+    request: ProviderRequest,
+    context: DisclosureContext,
+    payload_hash: str,
+    payload_bytes: int,
+    decision: str,
+    reason: str,
+) -> None:
+    """Append a metadata-only ledger row for an attempted disclosure."""
+    ledger_record = record_disclosure(
+        session,
+        workspace_id=context.workspace_id,
+        provider=request.provider,
+        agent=request.agent,
+        task=request.task,
+        payload_hash=payload_hash,
+        payload_bytes=payload_bytes,
+        decision=decision,
+        reason=reason,
+        policy_version=context.policy_version,
+    )
+    # Mirror the ledger row into the tamper-evident audit chain. Keep the event
+    # strictly metadata-only: exact hash/size and policy outcome, never payload.
+    record_event(
+        session,
+        f"disclosure.{decision}",
+        workspace_id=context.workspace_id,
+        payload={
+            "provider": request.provider,
+            "agent": request.agent,
+            "task": request.task,
+            "payload_hash": payload_hash,
+            "payload_bytes": payload_bytes,
+            "reason": reason,
+            "policy_version": context.policy_version,
+            "cumulative_bytes": ledger_record.cumulative_bytes,
+        },
+    )
 
 
 def transmit(
@@ -133,6 +211,7 @@ def transmit(
         sanitized=context.sanitized,
         residual_secrets=context.residual_secrets,
         egress_enabled=settings.external_egress_enabled,
+        cumulative_limit_bytes=settings.disclosure_cumulative_limit_bytes,
     )
     digest, resolved_id, payload_bytes = authorize(
         session,
@@ -155,6 +234,15 @@ def transmit(
     # at-most-once behavior and ensures every attempted disclosure has a durable,
     # metadata-only event even if the provider call fails or the process crashes.
     consume_once(session, resolved_id)
+    _record_attempt(
+        session,
+        request=request,
+        context=context,
+        payload_hash=digest,
+        payload_bytes=len(payload_bytes),
+        decision="allowed",
+        reason="all_checks_passed",
+    )
     record_event(
         session,
         "provider.request_started",

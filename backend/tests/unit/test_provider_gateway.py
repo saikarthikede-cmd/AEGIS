@@ -94,6 +94,14 @@ def test_gateway_dormant_blocks_before_credential_or_transport(client, app, work
             settings=app.state.settings,
         )
     assert adapter.calls == 0
+    from app.audit_engine.ledger_service import cumulative_summary
+
+    summary = cumulative_summary(session, ws.id)
+    assert summary["denied_count"] == 1
+    assert summary["cumulative_bytes"] == 0
+    from app.audit_engine.service import verify_chain
+
+    assert verify_chain(session) == (True, None)
     session.close()
 
 
@@ -273,6 +281,11 @@ def test_gateway_transmits_once_only_with_all_controls(client, app, workspace) -
     )
     assert response.text == "safe answer"
     assert adapter.calls == 1
+    from app.audit_engine.ledger_service import cumulative_summary
+
+    summary = cumulative_summary(session, ws.id)
+    assert summary["allowed_count"] == 1
+    assert summary["cumulative_bytes"] == len(payload_bytes)
 
     # Same approval is consumed; second attempt is blocked before adapter call.
     with pytest.raises(EgressBlockedError):
@@ -289,4 +302,9 @@ def test_gateway_transmits_once_only_with_all_controls(client, app, workspace) -
             settings=enabled_settings,
         )
     assert adapter.calls == 1
+    summary = cumulative_summary(session, ws.id)
+    assert summary["denied_count"] == 1
+    from app.audit_engine.service import verify_chain
+
+    assert verify_chain(session) == (True, None)
     session.close()

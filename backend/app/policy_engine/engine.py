@@ -102,4 +102,13 @@ def evaluate(request: DisclosureRequest) -> PolicyDecision:
     if request.approval_hash != request.payload_hash:
         return deny("approval_payload_mismatch", "R9_approval")
 
+    # R11: anti-mosaic — this disclosure plus the workspace's cumulative allowed
+    # total must not exceed the configured bound. Fails closed when a bound is set.
+    if (
+        request.cumulative_limit_bytes is not None
+        and request.cumulative_bytes + max(0, request.payload_bytes)
+        > request.cumulative_limit_bytes
+    ):
+        return deny("cumulative_disclosure_limit_exceeded", "R11_cumulative")
+
     return allow("all_checks_passed", "R10_allow")

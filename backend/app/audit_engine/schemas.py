@@ -31,3 +31,25 @@ class AuditChainStatus(BaseModel):
     ok: bool
     first_bad_seq: int | None
     event_count: int
+
+
+class DisclosureOut(BaseModel):
+    id: str
+    occurred_at: datetime
+    provider: str
+    agent: str
+    task: str
+    payload_hash: str
+    payload_bytes: int
+    decision: str
+    reason: str
+    policy_version: str
+    cumulative_bytes: int
+
+
+class DisclosureList(BaseModel):
+    items: list[DisclosureOut]
+    total: int
+    limit: int
+    offset: int
+    summary: dict[str, int]

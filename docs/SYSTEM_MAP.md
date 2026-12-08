@@ -32,12 +32,13 @@
 - Entry: `backend/app/__main__.py` (uvicorn; packaged sidecar entry point).
 - App factory: `backend/app/main.py` (`create_app`), lifecycle `backend/app/core/lifecycle.py`.
 - `workspace/` — CRUD + soft delete; `document_engine/` — upload validation,
-  parsers (PDF/DOCX/TXT), structure-aware chunking; `local_intelligence/` —
-  FastEmbed embeddings, FAISS index, context assembly; `privacy_engine/` —
-  detectors, redaction/tokenization, encrypted token map; `policy_engine/` —
-  deterministic default-deny disclosure policy; `provider_gateway/` — the single
-  egress path, approvals, credentials, result broker; `audit_engine/` — hash-chained
-  metadata audit log; `encrypted_storage/` — AES-GCM blobs, HKDF keys, DPAPI keyring.
+  parsers (PDF/DOCX/TXT) run in spawned child processes with hard wall-clock timeout,
+  structure-aware chunking; `local_intelligence/` — FastEmbed embeddings, FAISS index,
+  context assembly; `privacy_engine/` — detectors, redaction/tokenization, encrypted
+  token map; `policy_engine/` — deterministic default-deny disclosure policy (R0–R11);
+  `provider_gateway/` — the single egress path, approvals, credentials, result broker;
+  `audit_engine/` — hash-chained metadata audit log + cumulative disclosure ledger;
+  `encrypted_storage/` — AES-GCM blobs, HKDF keys, DPAPI keyring.
 
 ### Routes / APIs (VERIFIED: `backend/app/api/routes/*`, all under `/api/v1`)
 | Router | Endpoints |
@@ -51,6 +52,8 @@
 | approvals | `POST /desktop-key`, `POST /preview`, `POST {id}/approve`, `POST {id}/execute`, `POST {id}/reject` |
 | providers | `GET /groq`, `PUT/DELETE /groq/credential` |
 | results | `GET /workspaces/{id}/results/{result_id}` |
+| audit | `GET /audit/events`, `GET /audit/verify`, `GET /audit/disclosures` (cumulative disclosure ledger) |
+| diagnostics | `GET /diagnostics` (local-only redacted bundle) |
 
 ### Data stores / schema (VERIFIED: `backend/migrations/versions/0001..0008`)
 - SQLite `%LOCALAPPDATA%\AEGIS\aegis.db` — **metadata only** (workspaces, documents,
@@ -160,7 +163,7 @@ These are historical measurements, not current counts; current local run on 2026
 
 ## 6. Known gaps carried into this review (from the repo's own docs, VERIFIED)
 - SQLite not encrypted; DPAPI user-bound not hardware-bound; secure delete best-effort.
-- Backup/restore and key rotation exist via the `aegis-backup` CLI (Windows-only, operator-driven); there is no automatic/scheduled backup or cumulative disclosure ledger.
-- Parsers run in-process (no isolated worker/OCR); embedding model English-only.
+- Backup/restore and key rotation exist via the `aegis-backup` CLI (Windows-only, operator-driven); there is no automatic/scheduled backup. The cumulative disclosure ledger (R11) is implemented and exposes metadata-only records; it does not remotely anchor the audit chain.
+- Parsers run in a spawned child process with a hard timeout; the child has the same user privileges and no OS-enforced memory cap. OCR is not implemented; embedding model English-only.
 - Detection is pattern-based, not exhaustive; approval channel per-process.
-- `pip-audit` advisory in CI; no rate limiting; no Playwright UI suite.
+- `pip-audit` advisory in CI; local API rate limiting exists (per-process, not an internet-edge WAF); Playwright UI suite is present.

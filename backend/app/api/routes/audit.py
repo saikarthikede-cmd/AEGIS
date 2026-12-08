@@ -13,8 +13,15 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func, select
 
 from app.api.dependencies import SessionDep, require_token
+from app.audit_engine.ledger_service import cumulative_summary, list_disclosures
 from app.audit_engine.models import AuditEvent
-from app.audit_engine.schemas import AuditChainStatus, AuditEventList, AuditEventOut
+from app.audit_engine.schemas import (
+    AuditChainStatus,
+    AuditEventList,
+    AuditEventOut,
+    DisclosureList,
+    DisclosureOut,
+)
 from app.audit_engine.service import list_events, verify_chain
 
 router = APIRouter(
@@ -70,4 +77,38 @@ def verify(session: SessionDep) -> AuditChainStatus:
         ok=ok,
         first_bad_seq=first_bad_seq,
         event_count=int(event_count),
+    )
+
+
+@router.get("/disclosures", response_model=DisclosureList)
+def get_disclosures(
+    session: SessionDep,
+    workspace_id: Annotated[str, Query(min_length=1, max_length=36)],
+    limit: Annotated[int, Query(ge=1, le=500)] = 100,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> DisclosureList:
+    records, total = list_disclosures(
+        session, workspace_id=workspace_id, limit=limit, offset=offset
+    )
+    return DisclosureList(
+        items=[
+            DisclosureOut(
+                id=record.id,
+                occurred_at=record.occurred_at,
+                provider=record.provider,
+                agent=record.agent,
+                task=record.task,
+                payload_hash=record.payload_hash,
+                payload_bytes=record.payload_bytes,
+                decision=record.decision,
+                reason=record.reason,
+                policy_version=record.policy_version,
+                cumulative_bytes=record.cumulative_bytes,
+            )
+            for record in records
+        ],
+        total=total,
+        limit=limit,
+        offset=offset,
+        summary=cumulative_summary(session, workspace_id),
     )

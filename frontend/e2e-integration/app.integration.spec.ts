@@ -34,12 +34,23 @@ test("workspace → upload → parse → privacy scan works against the real API
   await expect(row).toBeVisible();
   await expect(row.getByText("Uploaded")).toBeVisible();
 
-  // Parse it; the row should transition to Parsed.
-  await row.getByRole("button", { name: "Parse" }).click();
+  // Parse it; confirm the real API returned the parsed state before checking UI refresh.
+  const [parseResponse] = await Promise.all([
+    page.waitForResponse(
+      (response) => response.url().includes("/parse") && response.request().method() === "POST",
+    ),
+    row.getByRole("button", { name: "Parse" }).click(),
+  ]);
+  expect(parseResponse.status()).toBe(200);
+  expect((await parseResponse.json()).status).toBe("parsed");
   await expect(page.getByRole("row", { name: /notes\.md/ }).getByText("Parsed")).toBeVisible();
 
-  // Privacy scan of the parsed document reports findings (metadata only).
+  // Privacy screen loads documents on mount. Refresh explicitly to avoid a
+  // race between the route transition and the real backend's parsed-state read.
   await page.goto("/#/privacy");
+  await page.getByRole("button", { name: "Refresh" }).click();
+  const parsedDocument = page.getByRole("combobox", { name: "Parsed document" });
+  await expect(parsedDocument).toContainText("notes.md");
   await page.getByRole("button", { name: /Scan for sensitive content/ }).click();
   await expect(page.getByText(/findings/)).toBeVisible();
 });

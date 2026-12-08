@@ -35,12 +35,12 @@ A **modular monolith**: one FastAPI process, a thin desktop shell, and clear int
 | API layer | Versioned routes, validation, auth dependency, middleware | Implemented |
 | Workspace manager | Workspace lifecycle, isolation, deletion semantics | Implemented |
 | Encrypted storage | DPAPI key custody, HKDF subkeys, AES-GCM blob store | Implemented |
-| Audit engine | Append-only hash-chained metadata events | Implemented |
-| Document engine | Validate, parse, extract, chunk, provenance | Implemented (Phase 1) |
+| Audit engine | Append-only hash-chained metadata events + cumulative disclosure ledger | Implemented (0010, metadata-only, R11 byte cap) |
+| Document engine | Validate, parse, extract, chunk, provenance | Implemented; parsers run in spawned worker with hard timeout (no OS memory sandbox) |
 | Local intelligence | Chunk, embed, index, retrieve | Implemented (Phase 2) |
 | Privacy engine | Detect, redact, tokenize, report | Implemented (Phase 3): detection, reports, redaction and tokenization |
 | Policy engine | Deterministic disclosure authority | Implemented (Phase 3) |
-| Context engine | Retrieval, sanitization, per-agent packages | Implemented; task decomposition and a cumulative disclosure ledger pending |
+| Context engine | Retrieval, sanitization, per-agent packages | Implemented; task decomposition remains out of scope for this pilot |
 | Provider gateway | Sole egress path, approval binding, payload hashing | Implemented (Phase 4); disabled by default |
 | Result broker | Response association and isolation | Implemented (Phase 4) |
 | Response validation | Untrusted-output inspection, evidence checks | Implemented (Phase 4) |
