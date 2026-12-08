@@ -22,15 +22,14 @@ def test_sliding_window_limits_and_recovers() -> None:
     assert allowed
 
 
-def test_rate_limiter_fingerprints_token(monkeypatch) -> None:
+def test_rate_limiter_keys_by_peer_not_supplied_token() -> None:
     limiter = RateLimiter(per_minute=10, writes_per_minute=5)
-    key_a = limiter.client_key("secret-token-value", "127.0.0.1")
-    key_b = limiter.client_key("secret-token-value", "127.0.0.1")
-    key_c = limiter.client_key("other-token-value", "127.0.0.1")
+    key_a = limiter.client_key("127.0.0.1")
+    key_b = limiter.client_key("127.0.0.1")
+    key_c = limiter.client_key("::1")
     assert key_a == key_b
     assert key_a != key_c
-    # The raw token must never appear in the key map.
-    assert "secret-token-value" not in key_a
+    assert key_a == "peer:127.0.0.1"
 
 
 def _small_limit_app(tmp_path) -> TestClient:

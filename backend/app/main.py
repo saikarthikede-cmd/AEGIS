@@ -117,9 +117,8 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
         if request.url.path in _RATE_LIMIT_EXEMPT_PATHS:
             return await call_next(request)
-        token = request.headers.get("x-aegis-token") or request.headers.get("authorization")
         peer = request.client.host if request.client else None
-        key = self._limiter.client_key(token, peer)
+        key = self._limiter.client_key(peer)
         allowed, retry_after = self._limiter.check(key, request.method)
         if not allowed:
             response = JSONResponse(
