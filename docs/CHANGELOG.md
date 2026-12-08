@@ -4,6 +4,17 @@ All notable changes to AEGIS. Format loosely follows Keep a Changelog.
 
 ## [Unreleased]
 
+### Added (local-only observability)
+
+- Structured single-line JSON logging (`AEGIS_LOG_JSON=true`) via `JsonLogFormatter`;
+  every record still passes through the secret-redacting filter, and only an explicit
+  field allowlist is serialized. The request middleware now emits structured
+  (`request_id`, `method`, `path`, `status`, `duration_ms`).
+- `aegis-diagnostics` CLI + authenticated `GET /api/v1/diagnostics`: a **local-only**,
+  redacted snapshot (environment, storage, metadata-only counts, audit-chain status).
+  Nothing is uploaded and there is no telemetry; the bundle is redacted before it is
+  written or returned. Tests in `backend/tests/unit/test_diagnostics.py`.
+
 ### Added (release/deploy readiness)
 
 - `scripts/release.ps1` produces the installer plus `release/SHA256SUMS.txt` and

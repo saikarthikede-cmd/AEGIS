@@ -21,6 +21,7 @@ from app.api.routes import (
     agents,
     approvals,
     audit,
+    diagnostics,
     documents,
     health,
     intelligence,
@@ -118,13 +119,20 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
             response.status_code,
             duration_ms,
             request_id,
+            extra={
+                "request_id": request_id,
+                "method": request.method,
+                "path": request.url.path,
+                "status": response.status_code,
+                "duration_ms": round(duration_ms, 1),
+            },
         )
         return response
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
-    configure_logging(settings.log_level)
+    configure_logging(settings.log_level, json_output=settings.log_json)
 
     app = FastAPI(
         title="AEGIS Local API",
@@ -162,6 +170,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app.include_router(health.router, prefix="/api/v1")
     app.include_router(audit.router, prefix="/api/v1")
+    app.include_router(diagnostics.router, prefix="/api/v1")
     app.include_router(agents.router, prefix="/api/v1")
     app.include_router(task_history.router, prefix="/api/v1")
     app.include_router(workspaces.router, prefix="/api/v1")

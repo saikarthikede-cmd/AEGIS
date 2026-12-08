@@ -63,6 +63,8 @@ class Settings(BaseSettings):
     data_dir: Path = Field(default_factory=_default_data_dir)
     dev_mode: bool = False
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
+    # Emit structured single-line JSON logs (local-only; nothing is shipped).
+    log_json: bool = False
 
     embedding_model: str = "BAAI/bge-small-en-v1.5"
     embedding_model_cache: Path | None = None

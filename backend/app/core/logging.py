@@ -8,10 +8,12 @@ a licence to log sensitive data.
 
 from __future__ import annotations
 
+import json
 import logging
 import re
 import sys
 from collections.abc import Iterable
+from datetime import UTC, datetime
 
 REDACTED = "[REDACTED]"
 
@@ -114,19 +116,57 @@ class SecretRedactingFilter(logging.Filter):
         return True
 
 
-def configure_logging(level: str = "INFO", extra_handlers: Iterable[logging.Handler] = ()) -> None:
+# Extra structured fields are only surfaced when explicitly attached by a caller,
+# never inferred from arbitrary arguments (which could carry secrets).
+_STRUCTURED_KEYS = ("request_id", "event", "duration_ms", "status", "path", "method")
+
+
+class JsonLogFormatter(logging.Formatter):
+    """Render records as single-line JSON for machine parsing.
+
+    The message has already passed through :class:`SecretRedactingFilter`, so the
+    JSON payload never contains a credential. Structured fields are copied only
+    from an explicit allowlist.
+    """
+
+    def format(self, record: logging.LogRecord) -> str:
+        payload: dict[str, object] = {
+            "ts": datetime.fromtimestamp(record.created, tz=UTC).isoformat(),
+            "level": record.levelname,
+            "logger": record.name,
+            "message": record.getMessage(),
+        }
+        for key in _STRUCTURED_KEYS:
+            value = getattr(record, key, None)
+            if value is not None:
+                payload[key] = value
+        if record.exc_text:
+            payload["exception"] = record.exc_text
+        return json.dumps(payload, ensure_ascii=False, default=str)
+
+
+def configure_logging(
+    level: str = "INFO",
+    extra_handlers: Iterable[logging.Handler] = (),
+    *,
+    json_output: bool = False,
+) -> None:
     """Configure root logging with redaction applied to every handler.
 
     Idempotent: repeated calls replace the AEGIS-managed handler instead of
-    stacking duplicates (tests construct many isolated applications).
+    stacking duplicates (tests construct many isolated applications). When
+    ``json_output`` is true records are emitted as JSON (local-only; no shipping).
     """
     root = logging.getLogger()
     root.setLevel(level.upper())
 
-    formatter = logging.Formatter(
-        fmt="%(asctime)s %(levelname)-8s %(name)s %(message)s",
-        datefmt="%Y-%m-%dT%H:%M:%S%z",
-    )
+    if json_output:
+        formatter: logging.Formatter = JsonLogFormatter()
+    else:
+        formatter = logging.Formatter(
+            fmt="%(asctime)s %(levelname)-8s %(name)s %(message)s",
+            datefmt="%Y-%m-%dT%H:%M:%S%z",
+        )
 
     for handler in list(root.handlers):
         if getattr(handler, "_aegis_managed", False):

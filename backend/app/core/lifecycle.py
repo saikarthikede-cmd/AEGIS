@@ -46,7 +46,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings: Settings = app.state.settings
     # Re-assert logging configuration: uvicorn/alembic configure logging around
     # app import, and a silenced root logger would hide request auditing.
-    configure_logging(settings.log_level)
+    configure_logging(settings.log_level, json_output=settings.log_json)
     # Recover a prior interrupted key rotation before opening the DPAPI keyring or
     # database. Rotation swaps sibling data directories and leaves a recovery
     # marker if power/process termination occurs between renames.
