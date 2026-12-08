@@ -44,14 +44,14 @@ $sumsPath = Join-Path $releaseDir "SHA256SUMS.txt"
 "$hash  $($installer.Name)" | Set-Content -Path $sumsPath -Encoding ascii
 
 $commit = (git rev-parse HEAD).Trim()
-# Untracked review notes/artifacts do not participate in the build. Report only
-# tracked or staged source changes as dirty, so an unrelated pre-existing user file
-# does not make a reproducible installer appear to have uncommitted build inputs.
-git diff --quiet -- . ':(exclude)release/SHA256SUMS.txt' ':(exclude)release/release-manifest.json'
-$dirty = $LASTEXITCODE -ne 0
-git diff --cached --quiet -- . ':(exclude)release/SHA256SUMS.txt' ':(exclude)release/release-manifest.json'
-if ($LASTEXITCODE -ne 0) { $dirty = $true }
-$dirtyLabel = if ($dirty) { "true" } else { "false" }
+# Exclude only the generated manifest/checksum themselves; all other staged,
+# modified, and untracked files are part of the reported working-tree state.
+$statusLines = @(git status --porcelain=v1 --untracked-files=all)
+$sourceStatus = @($statusLines | Where-Object {
+    $_ -notmatch '^\?\? release[\\/](SHA256SUMS\.txt|release-manifest\.json)$' -and
+    $_ -notmatch '^.. release[\\/](SHA256SUMS\.txt|release-manifest\.json)$'
+})
+$dirtyLabel = if ($sourceStatus.Count -gt 0) { "true" } else { "false" }
 $manifest = [ordered]@{
     product          = "AEGIS"
     version          = "0.1.0"
