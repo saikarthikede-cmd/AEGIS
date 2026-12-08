@@ -31,6 +31,9 @@ try {
     Write-Host "== Desktop browser E2E + axe accessibility =="
     & npx playwright install chromium
     & npm run e2e
+    Write-Host ""
+    Write-Host "== UI -> real backend integration E2E =="
+    & npm run e2e:integration
 } finally {
     Pop-Location
 }

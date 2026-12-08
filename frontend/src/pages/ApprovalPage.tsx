@@ -4,11 +4,12 @@ import {
   approveExactPreview,
   createApprovalPreview,
   executeApprovedPreview,
-  getBrokeredResult,
   registerTauriApprovalKey,
   rejectPreview,
 } from "../services/approvals";
-import type { ApprovalPreview, BrokeredResult } from "../services/approvals";
+import type { ApprovalPreview } from "../services/approvals";
+import { getBrokeredResult } from "../services/history";
+import type { BrokeredResult } from "../services/history";
 import type { WorkspaceList } from "../types/api";
 import { Badge, Card, ErrorBanner, PageHeader, Spinner } from "../components/ui";
 

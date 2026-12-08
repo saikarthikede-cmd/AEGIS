@@ -68,21 +68,11 @@ export async function approveExactPreview(preview: ApprovalPreview): Promise<voi
 
 export interface ExecutionResult {
   result_id: string;
+  task_id: string | null;
   status: "suggested" | "unsupported" | "verified";
   leak_categories: string[];
   injection_signals: string[];
   notes: string[];
-}
-
-export interface BrokeredResult extends ExecutionResult {
-  task: string;
-  agent: string;
-  provider: string;
-  model: string;
-  payload_hash: string;
-  received_at: string;
-  source_refs: Array<Record<string, string | number>>;
-  text: string;
 }
 
 export async function executeApprovedPreview(preview: ApprovalPreview): Promise<ExecutionResult> {
@@ -91,10 +81,6 @@ export async function executeApprovedPreview(preview: ApprovalPreview): Promise<
   return apiRequest<ExecutionResult>(`/approvals/${preview.approval_id}/execute`, {
     method: "POST",
   });
-}
-
-export async function getBrokeredResult(workspaceId: string, resultId: string): Promise<BrokeredResult> {
-  return apiRequest<BrokeredResult>(`/workspaces/${workspaceId}/results/${resultId}`);
 }
 
 export async function rejectPreview(preview: ApprovalPreview): Promise<void> {

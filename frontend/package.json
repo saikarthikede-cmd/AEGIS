@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "e2e": "playwright test",
+    "e2e:integration": "playwright test --config playwright.integration.config.ts",
     "e2e:install": "playwright install chromium",
     "preview": "vite preview",
     "test": "vitest run",

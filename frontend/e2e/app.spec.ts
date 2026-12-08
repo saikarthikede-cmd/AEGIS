@@ -42,10 +42,6 @@ const agentItems = [
 ];
 
 async function mockApi(page: import("@playwright/test").Page) {
-  await page.addInitScript(() => {
-    // API calls are intercepted below; avoid Tauri IPC for browser E2E.
-    localStorage.setItem("aegis-test-mode", "true");
-  });
   await page.route("**/api/v1/**", async (route) => {
     const url = new URL(route.request().url());
     const path = url.pathname.replace(/^.*\/api\/v1/, "");
@@ -241,12 +237,12 @@ test("workspace delete dialog manages keyboard focus and Escape", async ({ page 
   await expect(deleteButton).toBeFocused();
 });
 
-test("primary pages have no axe WCAG 2.1 A/AA violations", async ({ page }) => {
+test("primary pages have no axe WCAG 2.1/2.2 A/AA violations", async ({ page }) => {
   for (const path of ["/", "/workspaces", "/documents", "/intelligence", "/privacy", "/agents", "/approvals", "/tasks", "/results", "/audit", "/settings"]) {
     await page.goto(`/#${path}`);
     await page.waitForLoadState("domcontentloaded");
     const results = await new AxeBuilder({ page })
-      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
       .analyze();
     expect(results.violations, `axe violations on ${path}`).toEqual([]);
   }

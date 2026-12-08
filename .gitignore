@@ -32,6 +32,7 @@ frontend/.vite/
 # --- Browser E2E artefacts ---
 frontend/playwright-report/
 frontend/test-results/
+frontend/.e2e-integration-data*/
 
 # --- Rust / Tauri ---
 frontend/src-tauri/target/

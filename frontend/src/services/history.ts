@@ -56,7 +56,15 @@ export interface ResultSummaryList {
   offset: number;
 }
 
-export interface BrokeredResult extends Omit<ResultSummary, "task_run_id"> {
+export interface BrokeredResult {
+  result_id: string;
+  task: string;
+  agent: string;
+  provider: string;
+  model: string;
+  payload_hash: string;
+  received_at: string;
+  status: string;
   leak_categories: string[];
   injection_signals: string[];
   notes: string[];

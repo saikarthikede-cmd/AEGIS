@@ -2,7 +2,7 @@
 
 **Privacy-preserving AI context orchestration platform** — local-first desktop software that lets you use external AI models without handing them unrestricted access to confidential organizational information.
 
-> **Status: Phase 5 release approval remains pending; Phase 6 UI implementation is in progress pending manual verification.** Phases 0–4 are implemented. Phase 5 has a backend E2E/security regression harness, a smoke-tested Windows x64 sidecar and NSIS installer, Rust CI checks, a host-local performance baseline, and one owner-approved synthetic live provider request (G4). G5 release approval and Windows code signing remain outstanding. All 11 frontend routes currently point to implemented pages; browser/desktop end-to-end verification has not yet been performed. External transmission remains disabled by default (`AEGIS_EXTERNAL_EGRESS_ENABLED=false`). Current verified tests: 264 backend and 19 frontend. See [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md).
+> **Status: Phase 5 release approval remains pending; Phase 6 desktop UI implemented.** Phases 0–4 are implemented. Phase 5 has a backend E2E/security regression harness, a smoke-tested Windows x64 sidecar and NSIS installer, Rust CI checks, a host-local performance baseline, and one owner-approved synthetic live provider request (G4). G5 release approval and Windows code signing remain outstanding. All 11 frontend routes point to implemented pages with browser E2E + axe checks in CI; manual desktop (Tauri) verification is still pending. External transmission remains disabled by default (`AEGIS_EXTERNAL_EGRESS_ENABLED=false`). Current verified tests: 278 backend, 22 frontend unit, 6 Playwright E2E. See [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md).
 
 ---
 
@@ -11,7 +11,7 @@
 | Capability | State |
 |---|---|
 | Tauri 2 + React 19 + TypeScript desktop shell | Implemented, builds and launches |
-| FastAPI local backend bound to `127.0.0.1` | Implemented, 264 backend tests passing |
+| FastAPI local backend bound to `127.0.0.1` | Implemented, 278 backend tests passing |
 | Workspace create / list / rename / delete | Implemented and tested |
 | Documents: upload, parse, inspect, delete | Implemented in desktop UI (manual verification pending) |
 | Intelligence: model status, index, search, context | Implemented in desktop UI (model/manual verification pending) |

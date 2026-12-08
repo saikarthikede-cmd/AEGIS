@@ -4,6 +4,26 @@ All notable changes to AEGIS. Format loosely follows Keep a Changelog.
 
 ## [Unreleased]
 
+### Fixed (release-gate recheck, 2026-12-08)
+
+- **Document upload rejected common files (P1).** The UI sent the browser-reported
+  `declared_media_type`, and the backend rejected any mismatch. Browsers report empty
+  (→ `application/octet-stream`) or alias types (`text/csv`, `text/markdown`) for
+  `.md`/`.csv`/`.txt` on Windows, causing **HTTP 415** on legitimate uploads. Fix:
+  backend normalises generic/alias claims (`_normalise_claim`) and only rejects a genuine
+  specific conflict; the UI no longer sends a declared type (bytes are authoritative).
+  Added 14 regression tests (unit + API). Verified the 415→201 change.
+- **Missing UI↔backend integration test.** The E2E suite mocks the whole API, so the
+  above bug was invisible. Added `frontend/e2e-integration/` with
+  `playwright.integration.config.ts`, which boots the **real** backend + UI and drives
+  workspace→upload→parse→scan. Wired into `scripts/test.ps1` (`npm run e2e:integration`).
+- Removed dead code: unused `PlaceholderPage.tsx`, unused `SUPPORTED_MEDIA_TYPES`/
+  `_EXTENSIONS`, and a dead `localStorage` line in the E2E spec.
+- Consolidated duplicated frontend result types (`BrokeredResult` now defined once in
+  `history.ts`); added the missing `task_id` to `ExecutionResult`.
+- Accessibility: axe now also runs the WCAG **2.2** AA tag set (was 2.1 only); passes.
+- Corrected test-count claims in README/FLOW (now 278 backend / 22 frontend / 6 E2E).
+
 ### Added (UI E2E, accessibility and lint gates)
 
 - Added ESLint with React Hooks and React Refresh rules; `npm run lint` is in CI and
