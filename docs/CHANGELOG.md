@@ -4,6 +4,26 @@ All notable changes to AEGIS. Format loosely follows Keep a Changelog.
 
 ## [Unreleased]
 
+### Added (release/deploy readiness)
+
+- `scripts/release.ps1` produces the installer plus `release/SHA256SUMS.txt` and
+  `release/release-manifest.json` (commit, size, SHA-256, `signed: false`). The pilot
+  is unsigned by decision; integrity is the published hash.
+- `docs/ROLLBACK.md` runbook + `scripts/rollback.ps1` (data leg): restore a
+  pre-upgrade backup into a fresh directory, boot it, and verify health + audit chain.
+  Covered by `backend/tests/integration/test_rollback.py`.
+
+### Added (performance evidence)
+
+- `loadtest/locustfile.py` + `scripts/loadtest.ps1`: bounded local load test with
+  error-rate and p95 thresholds. It found a real concurrency defect (HTTP 500
+  `database is locked` under sustained writes); fixed by raising the SQLite
+  `busy_timeout` to 30 s and mapping a genuine lock timeout to a retryable
+  **503 `storage_busy`** (`backend/app/core/exceptions.py`), with regression tests.
+- `frontend/lighthouserc.json` + `npm run lighthouse`: Lighthouse CI budgets on the
+  production build (Performance 100, Accessibility 100, Best practices 96; CLS ≤ 0.1
+  enforced). Evidence in `audit/21_PERFORMANCE.md`.
+
 ### Added (encrypted backup/restore and key rotation)
 
 - `app/encrypted_storage/backup.py` + `aegis-backup` CLI (Windows): passphrase-protected

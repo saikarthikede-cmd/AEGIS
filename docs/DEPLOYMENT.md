@@ -55,6 +55,18 @@ npm run dev
 powershell -ExecutionPolicy Bypass -File scripts\test.ps1
 ```
 
+Bounded local load test (isolated backend, egress off; fails on error-rate/p95 thresholds):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\loadtest.ps1
+```
+
+Frontend performance + accessibility budgets (Lighthouse CI on the production build):
+
+```powershell
+cd frontend; npm run lighthouse
+```
+
 Isolated end-to-end foundation check (own data directory, port 8766):
 
 ```powershell
@@ -108,6 +120,8 @@ powershell -ExecutionPolicy Bypass -File scripts\\package.ps1
 This builds `packaging\\dist\\aegis-backend\\` first and then invokes `npm run tauri build`. The embedding model weights are intentionally excluded and must be explicitly provisioned. Egress is forced off for packaged launches.
 
 - `scripts/package.ps1` builds the PyInstaller onedir sidecar and then the NSIS installer. `scripts/smoke_installer.ps1` installs it into an isolated per-user directory, verifies health/auth, and uninstalls it.
+- `scripts/release.ps1` builds the installer and writes `release/SHA256SUMS.txt` plus `release/release-manifest.json` (commit, size, hash, `signed: false`). Distribute the installer with its checksum; the build is **unsigned**, so Windows SmartScreen warns on first run — that is expected for this limited pilot.
+- **Rollback** is documented and tested in `docs/ROLLBACK.md` (`scripts/rollback.ps1` restores a pre-upgrade backup into a fresh directory, boots it, and verifies health + audit-chain integrity).
 
 ## 6. Configuration
 
