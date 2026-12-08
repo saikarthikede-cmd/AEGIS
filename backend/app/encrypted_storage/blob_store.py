@@ -78,9 +78,7 @@ class WorkspaceBlobStore:
             raise BlobNotFoundError(blob_id)
         envelope = path.read_bytes()
         try:
-            return decrypt(
-                self._key, envelope, aad=self._aad_prefix + blob_id.encode("utf-8")
-            )
+            return decrypt(self._key, envelope, aad=self._aad_prefix + blob_id.encode("utf-8"))
         except Exception as exc:  # noqa: BLE001 - normalise tamper signal
             raise BlobStoreError(f"blob {blob_id!r} failed authentication") from exc
 
@@ -97,6 +95,44 @@ class WorkspaceBlobStore:
                 handle.flush()
                 os.fsync(handle.fileno())
         path.unlink()
+        return True
+
+    def iter_blob_paths(self) -> list[Path]:
+        """Return every stored blob file path in this workspace.
+
+        Blob IDs cannot be recovered from file names (they are hashed), so callers
+        that need IDs (e.g. rotation, which must reproduce the GCM AAD) derive them
+        from database metadata and combine them with these paths.
+        """
+        if not self._root.exists():
+            return []
+        return sorted(path for path in self._root.rglob("*.bin"))
+
+    def relative_blob_path(self, path: str) -> str:
+        """Return a blob file's path relative to this workspace root."""
+        root = self._root.resolve()
+        return Path(path).resolve().relative_to(root).as_posix()
+
+    def path_for(self, blob_id: str) -> Path:
+        """Return the on-disk path for ``blob_id`` (deterministic, hashed name)."""
+        return self._path(blob_id)
+
+    def has(self, blob_id: str) -> bool:
+        """True if a blob file exists on disk (does not authenticate it)."""
+        return self._path(blob_id).is_file()
+
+    def copy_blob_from(self, source: WorkspaceBlobStore, blob_id: str) -> bool:
+        """Read ``blob_id`` from ``source`` and re-encrypt it into this store.
+
+        Returns ``False`` if the blob is absent in the source (a normal condition
+        for optional artifacts). Used by master-key rotation so the plaintext never
+        leaves the encrypted store layer.
+        """
+        try:
+            plaintext = source.get(blob_id)
+        except BlobNotFoundError:
+            return False
+        self.put(blob_id, plaintext)
         return True
 
     def destroy(self) -> int:

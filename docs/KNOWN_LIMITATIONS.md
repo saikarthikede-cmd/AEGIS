@@ -26,7 +26,7 @@ This file is intentionally blunt. AEGIS is a technical prototype.
 - **No OS-wide egress control.** AEGIS governs only its own integrations. Users can still send data through a browser or another tool.
 - **Secure deletion is best effort.** Overwrite-then-unlink does not guarantee removal on SSDs or copy-on-write filesystems.
 - **Single-user model.** No multi-user authentication, RBAC or tenancy isolation beyond workspace keys.
-- **No backup/restore.** No encrypted export, key rotation or recovery workflow.
+- **Backup/restore is operator-driven, not automatic.** `aegis-backup export/restore/rotate` provide passphrase-protected encrypted export, restore, and master-key rotation (Windows-only). There is no scheduled backup, no cloud sync, and no continuous replication.
 - **Dependency audit in CI is advisory for Python.** `pip-audit` runs with `continue-on-error: true`; npm audit is run locally by `scripts/test.ps1` but is not currently a CI step.
 - **Audit log has no remote anchoring.** The hash chain detects edits within the database but not a full-database rollback by an administrator.
 - **Content-Length only.** Bodies without a declared length are not stream-limited yet. Uploads enforce the cap on the read stream (read up to limit + 1), but a full streaming/chunked-upload guard remains for a later phase.

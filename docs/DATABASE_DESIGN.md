@@ -126,4 +126,14 @@ and soft-deletes the metadata row.
 
 ## Backup and recovery
 
-Not yet implemented. Planned: encrypted export of metadata + blobs with an explicit key-export step and documented DPAPI migration caveat (DPAPI blobs are user- and machine-bound).
+`aegis-backup` (Windows-only) provides:
+- `export <file.aegisbak>` — passphrase-protected AES-256-GCM archive of the SQLite
+  snapshot, encrypted workspace blobs and a backup-key-wrapped master key. Provider
+  credentials and model weights are excluded.
+- `restore <file.aegisbak> --data-dir <empty dir>` — authenticates the archive, then
+  re-wraps the master key with the current user's DPAPI. Refuses a non-empty target.
+- `rotate --backup <pre-rotation.aegisbak>` — takes a fresh backup, then re-encrypts
+  every blob under a new master key via a crash-safe staged directory swap.
+
+The DPAPI-wrapped master key alone is user/machine-bound; the passphrase-protected
+backup is what makes recovery portable. Stop AEGIS before any of these operations.

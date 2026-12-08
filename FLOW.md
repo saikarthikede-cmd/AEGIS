@@ -295,7 +295,29 @@ Default user data root on Windows:
   models\         explicitly provisioned local embedding model
 ```
 
-To remove local AEGIS data, close the application first, then remove `%LOCALAPPDATA%\AEGIS`. Deleting the master key makes remaining ciphertext unrecoverable. File deletion is best-effort on SSDs; it is not a secure-erasure guarantee.
+To remove local AEGIS data, close the application first, then remove `%LOCALAPPDATA%\AEGIS`. Deleting the master key makes remaining ciphertext unrecoverable; the encrypted backup below is the supported recovery path. File deletion is best-effort on SSDs; it is not a secure-erasure guarantee.
+
+## 12. Backup, restore and key rotation
+
+Windows-only, operator-driven, and passphrase-protected (AES-256-GCM, PBKDF2-HMAC-SHA256
+600k iterations). **Stop AEGIS before running any of these.** Keep the passphrase separate
+from the `.aegisbak` file; losing either prevents recovery.
+
+```powershell
+# Encrypted backup of metadata + encrypted blobs + wrapped master key
+.\.venv\Scripts\aegis-backup.exe export D:\aegis-backups\snapshot.aegisbak
+
+# Restore into a fresh, EMPTY data directory (refuses to overwrite existing data)
+.\.venv\Scripts\aegis-backup.exe restore D:\aegis-backups\snapshot.aegisbak --data-dir D:\restore\AEGIS
+
+# Rotate the master key: takes a fresh backup, then re-encrypts every blob
+.\.venv\Scripts\aegis-backup.exe rotate --backup D:\aegis-backups\pre-rotation.aegisbak
+```
+
+Excluded by design: provider credentials (stay in Windows Credential Manager) and the
+embedding model weights (re-provision explicitly). The DPAPI master key is user/machine
+bound; the passphrase-protected archive is what makes recovery portable to another user
+or machine.
 
 ---
 

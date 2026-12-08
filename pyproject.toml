@@ -40,6 +40,7 @@ packaging = [
 [project.scripts]
 aegis-backend = "app.__main__:main"
 aegis-provision-embedding-model = "app.local_intelligence.model_provisioning:main"
+aegis-backup = "app.encrypted_storage.backup:main"
 
 [build-system]
 requires = ["setuptools>=75"]

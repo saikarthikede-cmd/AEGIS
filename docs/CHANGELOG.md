@@ -4,6 +4,17 @@ All notable changes to AEGIS. Format loosely follows Keep a Changelog.
 
 ## [Unreleased]
 
+### Added (encrypted backup/restore and key rotation)
+
+- `app/encrypted_storage/backup.py` + `aegis-backup` CLI (Windows): passphrase-protected
+  AES-256-GCM backup of the SQLite snapshot, encrypted workspace blobs and a
+  backup-key-wrapped master key; authenticated restore into an empty data directory
+  (re-wraps the master key for the current user's DPAPI); and crash-safe master-key
+  rotation via a staged directory swap with startup recovery. Provider credentials and
+  model weights are excluded. 7 new tests (round-trip, wrong passphrase, tamper,
+  non-empty destination, backend-running guard, rotation old/new key, rotation recovery).
+  Suite now **285 backend tests**.
+
 ### Fixed (release-gate recheck, 2026-12-08)
 
 - **Document upload rejected common files (P1).** The UI sent the browser-reported

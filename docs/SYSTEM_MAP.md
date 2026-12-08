@@ -160,7 +160,7 @@ These are historical measurements, not current counts; current local run on 2026
 
 ## 6. Known gaps carried into this review (from the repo's own docs, VERIFIED)
 - SQLite not encrypted; DPAPI user-bound not hardware-bound; secure delete best-effort.
-- No backup/restore; no key rotation; no cumulative disclosure ledger.
+- Backup/restore and key rotation exist via the `aegis-backup` CLI (Windows-only, operator-driven); there is no automatic/scheduled backup or cumulative disclosure ledger.
 - Parsers run in-process (no isolated worker/OCR); embedding model English-only.
 - Detection is pattern-based, not exhaustive; approval channel per-process.
 - `pip-audit` advisory in CI; no rate limiting; no Playwright UI suite.
