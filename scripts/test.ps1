@@ -28,6 +28,13 @@ try {
     Write-Host "== Frontend production build =="
     & npm run build
     Write-Host ""
+    Write-Host "== Frontend performance + a11y budgets (Lighthouse) =="
+    if (Test-Path "node_modules\@lhci\cli") {
+        & npm run lighthouse
+    } else {
+        Write-Host "Skipped: Lighthouse CI not installed (npm ci to enable)."
+    }
+    Write-Host ""
     Write-Host "== Desktop browser E2E + axe accessibility =="
     & npx playwright install chromium
     & npm run e2e

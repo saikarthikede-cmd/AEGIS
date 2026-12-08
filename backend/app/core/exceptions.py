@@ -12,6 +12,7 @@ from http import HTTPStatus
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import OperationalError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 logger = logging.getLogger(__name__)
@@ -68,6 +69,13 @@ class PayloadTooLargeError(AegisError):
     status_code = HTTPStatus.REQUEST_ENTITY_TOO_LARGE
 
 
+class StorageBusyError(AegisError):
+    """Transient write contention (SQLite single-writer). Safe to retry."""
+
+    code = "storage_busy"
+    status_code = HTTPStatus.SERVICE_UNAVAILABLE
+
+
 def _error_body(code: str, message: str, details: dict | None = None) -> dict:
     body: dict = {"error": {"code": code, "message": message}}
     if details:
@@ -111,6 +119,24 @@ def register_exception_handlers(app: FastAPI) -> None:
         return JSONResponse(
             status_code=exc.status_code,
             content=_error_body(code, str(exc.detail)),
+        )
+
+    @app.exception_handler(OperationalError)
+    async def _handle_operational(_: Request, exc: OperationalError) -> JSONResponse:
+        # A single-writer SQLite backend can time out waiting on the write lock
+        # under a burst. That is transient and safe to retry, so return a 503
+        # with a stable code instead of a generic 500.
+        message = str(exc).lower()
+        if "database is locked" in message or "database table is locked" in message:
+            logger.warning("storage_busy: sqlite write lock timed out")
+            return JSONResponse(
+                status_code=int(HTTPStatus.SERVICE_UNAVAILABLE),
+                content=_error_body("storage_busy", "Local storage is busy; retry the request"),
+            )
+        logger.error("operational_error", exc_info=exc)
+        return JSONResponse(
+            status_code=int(HTTPStatus.INTERNAL_SERVER_ERROR),
+            content=_error_body("internal_error", "An internal error occurred"),
         )
 
     @app.exception_handler(Exception)

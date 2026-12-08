@@ -34,6 +34,10 @@ frontend/playwright-report/
 frontend/test-results/
 frontend/.e2e-integration-data*/
 
+# --- Performance evidence artefacts ---
+frontend/.lighthouseci/
+loadtest/*.csv
+
 # --- Rust / Tauri ---
 frontend/src-tauri/target/
 frontend/src-tauri/gen/

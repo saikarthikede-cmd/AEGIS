@@ -36,6 +36,9 @@ dev = [
 packaging = [
     "pyinstaller==6.17.0",
 ]
+perf = [
+    "locust==2.48.0",
+]
 
 [project.scripts]
 aegis-backend = "app.__main__:main"

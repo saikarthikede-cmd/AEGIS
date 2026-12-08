@@ -30,6 +30,14 @@ logger = logging.getLogger(__name__)
 
 REPO_ROOT = resource_root()
 
+# SQLite is a single-writer database. Writers acquire the RESERVED lock up front
+# (BEGIN IMMEDIATE below) and others wait on the busy handler. On Windows each
+# write also fsyncs the WAL, so a burst of writers can queue well past the old
+# 10s default; 30s gives the busy handler room to serialize without surfacing a
+# spurious "database is locked" to the user. The API maps a genuine timeout to a
+# retryable 503 rather than a 500 (see app.core.exceptions).
+BUSY_TIMEOUT_MS = 30_000
+
 
 class Base(DeclarativeBase):
     pass
@@ -54,7 +62,7 @@ def create_engine_for(database_path: Path) -> Engine:
         try:
             cursor.execute("PRAGMA journal_mode=WAL")
             cursor.execute("PRAGMA foreign_keys=ON")
-            cursor.execute("PRAGMA busy_timeout=10000")
+            cursor.execute(f"PRAGMA busy_timeout={BUSY_TIMEOUT_MS}")
             cursor.execute("PRAGMA synchronous=NORMAL")
         finally:
             cursor.close()
