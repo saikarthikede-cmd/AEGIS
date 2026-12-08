@@ -38,6 +38,10 @@ frontend/.e2e-integration-data*/
 frontend/.lighthouseci/
 loadtest/*.csv
 
+# --- Generated SBOMs (rebuilt in CI; the license manifest is committed) ---
+sbom-python.cdx.json
+sbom-node.cdx.json
+
 # --- Rust / Tauri ---
 frontend/src-tauri/target/
 frontend/src-tauri/gen/

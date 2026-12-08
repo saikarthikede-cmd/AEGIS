@@ -134,6 +134,9 @@ This builds `packaging\\dist\\aegis-backend\\` first and then invokes `npm run t
 | `AEGIS_API_TOKEN` | unset | Packaged Tauri launcher only: ephemeral per-launch token passed to child backend |
 | `AEGIS_MAX_UPLOAD_MB` | `50` | Pre-parse size limit |
 | `AEGIS_LOG_LEVEL` | `INFO` | Logging threshold |
+| `AEGIS_LOG_JSON` | `false` | Emit structured single-line JSON logs (local-only) |
+| `AEGIS_RATE_LIMIT_PER_MINUTE` | `1200` | Per-client request cap (0 disables) |
+| `AEGIS_RATE_LIMIT_WRITES_PER_MINUTE` | `300` | Per-client mutating-request cap (0 disables) |
 | `AEGIS_EXTRA_ORIGINS` | empty | Additional CORS origins |
 | `AEGIS_ALLOW_NON_LOOPBACK_BIND` | `false` | Testing escape hatch; required only when hosting on a non-loopback address |
 | `AEGIS_ALLOW_FILE_KEY` | `false` | Non-Windows development only: permit a plaintext file-backed keyring |

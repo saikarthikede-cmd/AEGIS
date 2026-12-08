@@ -1,0 +1,25 @@
+# gitleaks configuration for AEGIS.
+#
+# Scans the full git history plus the working tree for committed credentials. The
+# only permitted "findings" are synthetic fixtures inside tests and the policy
+# reason strings that merely contain the word "secret"; both are allowlisted
+# explicitly rather than by disabling rules.
+title = "AEGIS"
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Synthetic fixtures and policy reason strings, not real credentials"
+paths = [
+  '''backend/tests/''',
+  '''frontend/e2e/''',
+  '''frontend/e2e-integration/''',
+  '''loadtest/''',
+  '''scripts/''',
+  '''docs/manual-testing/''',
+]
+regexes = [
+  '''residual_secrets_present''',
+  '''has_residual_secrets''',
+  '''no_residual_secrets''',
+]

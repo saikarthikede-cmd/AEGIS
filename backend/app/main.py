@@ -36,6 +36,7 @@ from app.config import Settings, get_settings
 from app.core.exceptions import register_exception_handlers
 from app.core.lifecycle import lifespan
 from app.core.logging import configure_logging
+from app.core.rate_limit import RateLimiter
 
 logger = logging.getLogger(__name__)
 
@@ -47,6 +48,9 @@ _SECURITY_HEADERS = {
     "Cache-Control": "no-store",
     "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
 }
+
+# Paths exempt from rate limiting: liveness probes must always answer.
+_RATE_LIMIT_EXEMPT_PATHS = frozenset({"/api/v1/health"})
 
 
 class HostValidationMiddleware(BaseHTTPMiddleware):
@@ -103,6 +107,32 @@ class RequestSizeLimitMiddleware(BaseHTTPMiddleware):
         return await call_next(request)
 
 
+class RateLimitMiddleware(BaseHTTPMiddleware):
+    """Apply per-client sliding-window limits and return a deterministic 429."""
+
+    def __init__(self, app, limiter: RateLimiter) -> None:  # type: ignore[no-untyped-def]
+        super().__init__(app)
+        self._limiter = limiter
+
+    async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
+        if request.url.path in _RATE_LIMIT_EXEMPT_PATHS:
+            return await call_next(request)
+        token = request.headers.get("x-aegis-token") or request.headers.get("authorization")
+        peer = request.client.host if request.client else None
+        key = self._limiter.client_key(token, peer)
+        allowed, retry_after = self._limiter.check(key, request.method)
+        if not allowed:
+            response = JSONResponse(
+                status_code=429,
+                content={
+                    "error": {"code": "rate_limited", "message": "Too many requests; slow down"}
+                },
+            )
+            response.headers["Retry-After"] = str(int(retry_after) + 1)
+            return response
+        return await call_next(request)
+
+
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
         request_id = request.headers.get("x-request-id") or uuid.uuid4().hex
@@ -155,6 +185,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         RequestSizeLimitMiddleware,
         max_bytes=settings.max_upload_mb * 1024 * 1024,
     )
+    if settings.rate_limit_per_minute > 0:
+        app.state.rate_limiter = RateLimiter(
+            per_minute=settings.rate_limit_per_minute,
+            writes_per_minute=settings.rate_limit_writes_per_minute,
+        )
+        app.add_middleware(RateLimitMiddleware, limiter=app.state.rate_limiter)
     app.add_middleware(HostValidationMiddleware, allowed_hosts=allowed_hosts)
     app.add_middleware(
         CORSMiddleware,

@@ -4,6 +4,23 @@ All notable changes to AEGIS. Format loosely follows Keep a Changelog.
 
 ## [Unreleased]
 
+### Added (security hardening)
+
+- **Rate limiting** (`backend/app/core/rate_limit.py`): dependency-free, per-process
+  sliding-window limiter (all requests + a stricter write bucket), keyed by a hashed
+  token fingerprint. Returns a deterministic **429** with `Retry-After`; `/health` is
+  exempt. Configurable via `AEGIS_RATE_LIMIT_PER_MINUTE` /
+  `AEGIS_RATE_LIMIT_WRITES_PER_MINUTE` (0 disables). Tests in
+  `backend/tests/integration/test_rate_limit.py`.
+- **Secret scanning**: `.gitleaks.toml` + `scripts/secret_scan.ps1` (full-history
+  gitleaks, with a `detect-secrets` fallback). Full history is clean; only synthetic
+  test fixtures and policy reason strings are allowlisted.
+- **CI hardening**: all GitHub Actions pinned to commit SHAs; added a `secrets` job and
+  an `sbom` job (CycloneDX for Python + Node).
+- **SBOM + license manifest**: `scripts/generate_license_manifest.py` produces
+  `release/THIRD_PARTY_LICENSES.md` from the SBOMs and fails on any non-permissive or
+  unknown license. All 642 components are permissive or documented build/dev-only.
+
 ### Added (local-only observability)
 
 - Structured single-line JSON logging (`AEGIS_LOG_JSON=true`) via `JsonLogFormatter`;
