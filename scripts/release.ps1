@@ -47,9 +47,9 @@ $commit = (git rev-parse HEAD).Trim()
 # Untracked review notes/artifacts do not participate in the build. Report only
 # tracked or staged source changes as dirty, so an unrelated pre-existing user file
 # does not make a reproducible installer appear to have uncommitted build inputs.
-git diff --quiet
+git diff --quiet -- . ':(exclude)release/SHA256SUMS.txt' ':(exclude)release/release-manifest.json'
 $dirty = $LASTEXITCODE -ne 0
-git diff --cached --quiet
+git diff --cached --quiet -- . ':(exclude)release/SHA256SUMS.txt' ':(exclude)release/release-manifest.json'
 if ($LASTEXITCODE -ne 0) { $dirty = $true }
 $dirtyLabel = if ($dirty) { "true" } else { "false" }
 $manifest = [ordered]@{
