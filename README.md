@@ -136,6 +136,10 @@ Override with `AEGIS_DATA_DIR`.
 | [PHASE_PLAN](docs/PHASE_PLAN.md) | Canonical phase numbering, status and gates |
 | [DECISIONS](docs/DECISIONS) | Architecture decision records (ADR-001…008) |
 
+## Contributors
+
+- [@saikarthikede-cmd](https://github.com/saikarthikede-cmd)
+
 ## License
 
 Proprietary. All rights reserved. See `LICENSE`.
