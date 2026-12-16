@@ -41,8 +41,25 @@ files = [
 ]
 secrets = SecretsCollection()
 with default_settings():
-    secrets.scan_files(*files)
-found = secrets.json()
+    for filename in files:
+        secrets.scan_file(filename)
+# Only skip known enum labels and well-formed revision/checksum fields.
+import re
+from pathlib import Path
+patterns = {
+    "backend/app/local_intelligence/model_provisioning.py": r'MODEL_REVISION = "[a-f0-9]{40}"',
+    "backend/app/privacy_engine/contracts.py": r'(PRIVATE_KEY = "private_key"|API_KEY = "api_key"|PASSWORD_ASSIGNMENT = "password_assignment"|HIGH_ENTROPY_SECRET = "high_entropy_secret")',
+    "release/release-manifest.json": r'("sha256": *"[A-Fa-f0-9]{64}"|"commit": *"[a-f0-9]{40}"),?',
+}
+found = {}
+for name, matches in secrets.json().items():
+    path = Path(name)
+    pattern = patterns.get(path.as_posix())
+    lines = path.read_text(encoding="utf-8").splitlines() if pattern else []
+    for match in matches:
+        if pattern and re.fullmatch(pattern, lines[match["line_number"] - 1].strip()):
+            continue
+        found.setdefault(name, []).append(match)
 print(f"Scanned {len(files)} tracked files; findings: {len(found)}")
 if found:
     print(json.dumps(found, indent=1)[:2000])

@@ -8,6 +8,30 @@
 dev_token.txt
 data/
 .aegis/
+.aws/
+.codex/
+.agents/
+.envrc
+.npmrc
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.ppk
+id_rsa
+id_ed25519
+credentials.json
+service-account*.json
+secrets.*
+*.sqlite
+*.sqlite3
+*.db
+*.db-*
+*.sqlite*-wal
+*.sqlite*-shm
+*.log
+*.bak
+*.dmp
 
 # --- Python ---
 __pycache__/

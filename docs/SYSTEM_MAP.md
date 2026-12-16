@@ -20,7 +20,7 @@
   retrieval, React 19 + TypeScript + Vite UI, Tauri 2 (Rust) desktop shell, one
   OpenAI-compatible provider adapter (Groq) that is **dormant by default**.
   (VERIFIED: `pyproject.toml`, `frontend/package.json`, `frontend/src-tauri/Cargo.toml`)
-- **Repo / run:** `<repository root>`. Setup `scripts\setup.ps1`;
+- **Repo / run:** From the repository root, run `scripts\setup.ps1`;
   checks `scripts\test.ps1`; dev `scripts\dev.ps1`. (VERIFIED: `README.md`)
 - **"Production" for this system:** single-user Windows 11 desktop, loopback-only
   backend, no multi-tenancy, no SLOs stated. It is explicitly a **prototype, not a

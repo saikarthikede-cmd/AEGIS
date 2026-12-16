@@ -1,0 +1,84 @@
+# Q1 Vendor Security Review — Northwind Payments (SYNTHETIC)
+
+> DEMO DATA ONLY. Every value below is fake and was written to exercise AEGIS's
+> local privacy detectors. None of it is a real secret, credential, or person.
+
+## 1. Engagement summary
+
+Northwind Payments asked our team to review the integration between their
+checkout service and the Meridian billing platform. The engagement ran from
+2026-01-12 to 2026-02-27. The primary technical contact was Dana Whitfield,
+reachable at dana.whitfield@northwind-payments.example and by phone at
++1 415 555 0182. A secondary contact, Marco Reyes, uses the address
+marco.reyes@northwind-payments.example.
+
+All review work happened from the internal jump host 10.0.12.34 and the staging
+appliance 192.168.1.10. Notes were mirrored to 10.20.30.40 for the duration of
+the engagement.
+
+## 2. Credentials exposed during testing
+
+During the assessment the team found live credentials committed to the vendor's
+CI configuration. They have since been rotated, but they are reproduced here so
+the redaction pipeline can be demonstrated:
+
+- AWS access key: [DEMO AWS KEY]
+- GitHub personal access token: [DEMO GITHUB TOKEN]
+- Slack bot token: [DEMO SLACK TOKEN]
+- Billing provider API key: [DEMO BILLING KEY]
+- Session bearer token: [DEMO SESSION TOKEN]
+
+## 3. Configuration fragments
+
+The staging database and cache used embedded passwords. The passwords and
+sample signing key have been omitted from this shared copy.
+
+## 4. Findings
+
+### 4.1 Hardcoded secrets (High)
+
+The billing service read its provider API key directly from source control. The
+key had a production scope and would have allowed invoice creation and refunds.
+Recommendation: move all secrets to a managed secret store and add a pre-commit
+scanner that blocks high-entropy strings.
+
+### 4.2 Cardholder data in logs (High)
+
+Checkout logs recorded full card numbers. One sample captured during testing was
+4111 1111 1111 1111. Recommendation: mask all but the last four digits before
+logging, and verify no full PANs reach long-term storage.
+
+### 4.3 Weak payout account validation (Medium)
+
+Vendor payout records accepted an IBAN without checksum verification. A sample
+record used GB82 WEST 1234 5698 7654 32. Recommendation: enforce mod-97 IBAN
+validation and reject accounts that fail.
+
+### 4.4 Employee identifiers in exports (Medium)
+
+A CSV export included national identifiers such as 123-45-6789 alongside payee
+names. Recommendation: exclude direct identifiers from bulk exports and apply
+tokenization at the boundary.
+
+### 4.5 Over-broad internal network exposure (Low)
+
+The staging appliance at 192.168.1.10 exposed its admin console to the whole
+corporate VLAN. Recommendation: restrict management interfaces to the jump host.
+
+## 5. Recommended remediation order
+
+1. Rotate every credential listed in section 2 and confirm the old values are dead.
+2. Remove full card numbers from logs and purge retained log archives.
+3. Add IBAN and card checksum validation at every ingestion point.
+4. Replace direct identifiers in exports with workspace-scoped tokens.
+5. Segment the staging network and restrict the admin console.
+
+## 6. Local analysis prompts
+
+The following questions are suitable for AEGIS's local context assembly and
+should be answerable from this document alone:
+
+- Which findings are rated High, and what is the recommended fix for each?
+- Which credentials were exposed, and in what order should they be rotated?
+- What network hosts were observed, and which are internal ranges?
+- Summarize the cardholder-data logging issue for a non-technical stakeholder.
