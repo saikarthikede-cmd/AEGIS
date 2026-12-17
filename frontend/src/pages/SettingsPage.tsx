@@ -1,7 +1,13 @@
+import { useEffect, useState } from "react";
 import { Badge, Card, PageHeader } from "../components/ui";
 import { useHealth } from "../app/HealthContext";
-import { API_BASE } from "../services/api";
+import { API_BASE, apiRequest } from "../services/api";
 import { modeLabel } from "../lib/format";
+import { sendingStatus } from "../lib/approvalMessages";
+
+interface ProviderStatus {
+  egress_enabled: boolean;
+}
 
 function Row({ label, value }: { label: string; value: string }) {
   return (
@@ -14,12 +20,19 @@ function Row({ label, value }: { label: string; value: string }) {
 
 export function SettingsPage() {
   const { health } = useHealth();
+  const [provider, setProvider] = useState<ProviderStatus | null>(null);
+
+  useEffect(() => {
+    apiRequest<ProviderStatus>("/providers/groq")
+      .then(setProvider)
+      .catch(() => setProvider(null));
+  }, []);
 
   return (
     <div>
       <PageHeader
         title="Settings"
-        subtitle="Read-only foundation settings. Editing is introduced with the policy engine."
+        subtitle="Local backend and deployment status. Workspace mode and classification are edited in Workspaces."
       />
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
@@ -33,6 +46,15 @@ export function SettingsPage() {
           <Row label="Operating mode" value={modeLabel(health?.operating_mode)} />
           <Row label="Database" value={health?.checks.database ?? "unknown"} />
           <Row label="Keyring" value={health?.checks.keyring ?? "unknown"} />
+          <div className="flex items-center justify-between border-b border-edge py-2.5">
+            <span className="text-sm text-slate-400">External sending</span>
+            <Badge tone={provider?.egress_enabled ? "warn" : "accent"}>
+              {sendingStatus(provider?.egress_enabled).label}
+            </Badge>
+          </div>
+          <div className="border-b border-edge pb-2.5 text-right text-[11px] text-slate-500">
+            {sendingStatus(provider?.egress_enabled).description}
+          </div>
           <Row
             label="Uptime"
             value={health ? `${Math.floor(health.uptime_seconds)}s` : "unknown"}
@@ -54,7 +76,9 @@ export function SettingsPage() {
               Blob storage uses AES-256-GCM under a per-workspace key. SQLite holds metadata only. Document ingestion, local retrieval, privacy reports, audit review and execution history are available in the desktop UI. Task history records synchronous approved-execution attempts; it is not a live scheduler.
             </li>
             <li>
-              Strict Local Mode is the default. External transmission is disabled by default (`AEGIS_EXTERNAL_EGRESS_ENABLED`); when enabled, the gateway requires a matching signed approval bound to the exact payload.
+              Strict Local Mode is the default. External sending stays off unless an administrator
+              enables the machine policy switch; when enabled, the gateway still requires a
+              matching signed approval bound to the exact payload.
             </li>
             <li>
               Operating-system-wide network enforcement is out of scope for this prototype.

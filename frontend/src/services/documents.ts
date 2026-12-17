@@ -27,6 +27,7 @@ export function parseDocument(
   return apiRequest<DocumentSummary>(
     `/workspaces/${workspaceId}/documents/${documentId}/parse`,
     { method: "POST" },
+    120_000,
   );
 }
 

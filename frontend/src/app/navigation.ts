@@ -4,7 +4,6 @@ export interface NavItem {
   to: string;
   label: string;
   icon: IconName;
-  phase?: number;
 }
 
 export interface NavSection {
@@ -30,7 +29,7 @@ export const navigation: NavSection[] = [
     label: "External AI",
     items: [
       { to: "/agents", label: "Agent Manager", icon: "agents" },
-      { to: "/approvals", label: "Approval Center", icon: "approvals", phase: 4 },
+      { to: "/approvals", label: "Approval Center", icon: "approvals" },
       { to: "/tasks", label: "Task Monitor", icon: "tasks" },
       { to: "/results", label: "Results", icon: "results" },
     ],

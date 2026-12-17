@@ -13,7 +13,7 @@ import { getBrokeredResult } from "../services/history";
 import type { BrokeredResult } from "../services/history";
 import type { WorkspaceList } from "../types/api";
 import { Badge, Card, ErrorBanner, PageHeader, Spinner } from "../components/ui";
-import { denialGuidance } from "../lib/approvalMessages";
+import { denialGuidance, EXECUTION_TIMEOUT_MESSAGE } from "../lib/approvalMessages";
 
 interface ProviderStatus {
   name: string;
@@ -151,7 +151,9 @@ export function ApprovalPage() {
       await approveExactPreview(preview);
       setApprovedId(preview.approval_id);
       setNotice(
-        "Approval recorded for this exact payload. Egress remains disabled; no request was sent.",
+        preview.egress_enabled
+          ? "Approval recorded for this exact payload. Sending is enabled, but the request has not been sent yet. Use Send approved request only after reviewing the payload."
+          : "Approval recorded for this exact payload. Sending is disabled; no request was sent.",
       );
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Approval failed.");
@@ -171,7 +173,11 @@ export function ApprovalPage() {
       setResult(brokered);
       setNotice(`Provider response received. Validation status: ${brokered.status}. Review it as untrusted output.`);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Approved request could not be executed.");
+      if (cause instanceof ApiError && cause.code === "timeout") {
+        setError(EXECUTION_TIMEOUT_MESSAGE);
+      } else {
+        setError(cause instanceof Error ? cause.message : "Approved request could not be executed.");
+      }
     } finally {
       setBusy(false);
     }
@@ -307,12 +313,21 @@ export function ApprovalPage() {
                   {preview.source_refs.map((source, index) => <li key={`${String(source.chunk_id)}-${index}`}>{String(source.filename)} · {String(source.chunk_id)} · chars {String(source.char_start)}–{String(source.char_end)}</li>)}
                 </ul>
               </div>
+              {busy && approvedId === preview.approval_id ? (
+                <div className="mt-3 text-xs text-warn-300">
+                  <Spinner label="Sending approved request… Do not close AEGIS." />
+                </div>
+              ) : null}
               <div className="mt-4 flex flex-wrap gap-2">
                 <button disabled={busy || !preview.approval_required || !preview.approval_id || !preview.challenge_b64} onClick={() => void approve()} className="rounded-lg bg-accent-500 px-3 py-1.5 text-sm font-medium text-surface-950 disabled:cursor-not-allowed disabled:opacity-40">Approve this exact payload</button>
                 <button disabled={busy || !preview.approval_id} onClick={() => void reject()} className="rounded-lg border border-danger-400/40 px-3 py-1.5 text-sm text-danger-300 disabled:opacity-40">Reject</button>
-                <button disabled={busy || !preview.egress_enabled || approvedId !== preview.approval_id} onClick={() => void execute()} className="rounded-lg border border-warn-400/40 px-3 py-1.5 text-sm text-warn-300 disabled:cursor-not-allowed disabled:opacity-40">Send approved request</button>
+                <button disabled={busy || !preview.egress_enabled || approvedId !== preview.approval_id} onClick={() => void execute()} className="rounded-lg border border-warn-400/40 px-3 py-1.5 text-sm text-warn-300 disabled:cursor-not-allowed disabled:opacity-40">{busy && approvedId === preview.approval_id ? "Sending…" : "Send approved request"}</button>
               </div>
-              <p className="mt-3 rounded-lg border border-warn-400/30 bg-warn-400/10 px-3 py-2 text-xs text-warn-300">{preview.egress_enabled ? "Transmission is configured on. Only send after reviewing the exact payload and explicit approval." : "Approval records consent for this exact payload only. External transmission is disabled; no request will be sent."}</p>
+              <p className="mt-3 rounded-lg border border-warn-400/30 bg-warn-400/10 px-3 py-2 text-xs text-warn-300">
+                {preview.egress_enabled
+                  ? "Sending is enabled by the administrator. Only send after reviewing the exact payload and explicit approval."
+                  : "Approval records consent for this exact payload only. Sending is disabled; no request will be sent."}
+              </p>
               {result ? (
                 <div className="mt-4 rounded-lg border border-edge bg-surface-950 p-4">
                   <div className="flex items-center justify-between gap-3">

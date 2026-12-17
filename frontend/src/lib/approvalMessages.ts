@@ -110,6 +110,33 @@ const GUIDANCE: Record<string, DenialGuidance> = {
   },
 };
 
+export const EXECUTION_TIMEOUT_MESSAGE =
+  "The request may have been sent, but the response did not arrive before the UI timed out. Check Task Monitor and Results before trying again; this approval is single-use.";
+
+export function sendingStatus(enabled: boolean | null | undefined): {
+  label: string;
+  description: string;
+} {
+  if (enabled === true) {
+    return {
+      label: "Enabled",
+      description:
+        "An administrator has enabled sending; each request still needs your signed approval.",
+    };
+  }
+  if (enabled === false) {
+    return {
+      label: "Disabled",
+      description:
+        "Disabled by default. Ask an administrator to enable the machine policy switch if sending is required.",
+    };
+  }
+  return {
+    label: "Unknown",
+    description: "Could not read the current provider setting.",
+  };
+}
+
 export function denialGuidance(reason: string | undefined): DenialGuidance | null {
   if (!reason) return null;
   return GUIDANCE[reason] ?? null;

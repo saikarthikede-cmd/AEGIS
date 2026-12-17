@@ -1,0 +1,156 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+
+const apiRequest = vi.fn();
+const registerTauriApprovalKey = vi.fn().mockResolvedValue(undefined);
+const createApprovalPreview = vi.fn();
+const approveExactPreview = vi.fn().mockResolvedValue(undefined);
+const executeApprovedPreview = vi.fn();
+const rejectPreview = vi.fn().mockResolvedValue(undefined);
+const getBrokeredResult = vi.fn();
+
+vi.mock("../services/api", () => ({
+  ApiError: class ApiError extends Error {
+    code: string;
+    constructor(_status: number, code: string, message: string) {
+      super(message);
+      this.code = code;
+      this.name = "ApiError";
+    }
+  },
+  apiRequest: (...args: unknown[]) => apiRequest(...args),
+}));
+vi.mock("../services/approvals", () => ({
+  registerTauriApprovalKey: (...args: unknown[]) => registerTauriApprovalKey(...args),
+  createApprovalPreview: (...args: unknown[]) => createApprovalPreview(...args),
+  approveExactPreview: (...args: unknown[]) => approveExactPreview(...args),
+  executeApprovedPreview: (...args: unknown[]) => executeApprovedPreview(...args),
+  rejectPreview: (...args: unknown[]) => rejectPreview(...args),
+}));
+vi.mock("../services/history", () => ({
+  getBrokeredResult: (...args: unknown[]) => getBrokeredResult(...args),
+}));
+
+import { ApiError } from "../services/api";
+import { ApprovalPage } from "./ApprovalPage";
+
+function renderPage() {
+  return render(
+    <MemoryRouter>
+      <ApprovalPage />
+    </MemoryRouter>,
+  );
+}
+
+function preview(egressEnabled: boolean) {
+  return {
+    approval_id: "approval-1",
+    approval_required: true,
+    expires_at: "2026-12-17T12:00:00Z",
+    provider: "groq",
+    model: "test-model",
+    agent: "architecture_analysis",
+    task: "synthetic review",
+    payload_hash: "a".repeat(64),
+    payload: '{"messages":[]}',
+    source_refs: [],
+    policy: {
+      decision: "allow",
+      allowed: true,
+      reason: "all_checks_passed",
+      matched_rules: [],
+      policy_version: "1",
+    },
+    egress_enabled: egressEnabled,
+    challenge_b64: "challenge",
+  };
+}
+
+function setupApi(egressEnabled: boolean) {
+  apiRequest.mockImplementation((path: string) => {
+    if (path === "/workspaces") {
+      return Promise.resolve({
+        items: [
+          {
+            id: "ws-1",
+            name: "Synthetic Workspace",
+            mode: "controlled_external",
+            classification: "internal",
+          },
+        ],
+        total: 1,
+      });
+    }
+    if (path === "/providers/groq") {
+      return Promise.resolve({
+        name: "groq",
+        configured: true,
+        egress_enabled: egressEnabled,
+        endpoint: "https://api.groq.com/openai/v1",
+        model: "test-model",
+      });
+    }
+    throw new Error(`unexpected API request: ${path}`);
+  });
+  createApprovalPreview.mockResolvedValue(preview(egressEnabled));
+}
+
+afterEach(() => vi.clearAllMocks());
+
+describe("ApprovalPage sending status", () => {
+  it("keeps Send disabled when egress is off, even after approval", async () => {
+    setupApi(false);
+    renderPage();
+    await screen.findByText("Sending disabled — no network requests");
+
+    fireEvent.change(screen.getByPlaceholderText("What should the selected agent analyze?"), {
+      target: { value: "What does the synthetic document say?" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Build sanitized preview" }));
+    const approveButton = await screen.findByRole("button", { name: "Approve this exact payload" });
+    fireEvent.click(approveButton);
+    await waitFor(() => expect(approveExactPreview).toHaveBeenCalled());
+
+    expect(screen.getByRole("button", { name: "Send approved request" })).toBeDisabled();
+    expect(screen.getAllByText(/Sending is disabled/).length).toBeGreaterThan(0);
+  });
+
+  it("enables Send after approval when egress is on", async () => {
+    setupApi(true);
+    renderPage();
+    await screen.findByText("Sending enabled by administrator");
+
+    fireEvent.change(screen.getByPlaceholderText("What should the selected agent analyze?"), {
+      target: { value: "What does the synthetic document say?" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Build sanitized preview" }));
+    const approveButton = await screen.findByRole("button", { name: "Approve this exact payload" });
+    fireEvent.click(approveButton);
+    await waitFor(() => expect(approveExactPreview).toHaveBeenCalled());
+
+    expect(screen.getByRole("button", { name: "Send approved request" })).toBeEnabled();
+    expect(screen.getAllByText(/Sending is enabled/).length).toBeGreaterThan(0);
+  });
+
+  it("reports that a timed-out request may have been sent and where to check", async () => {
+    setupApi(true);
+    executeApprovedPreview.mockRejectedValue(new ApiError(0, "timeout", "timed out"));
+    renderPage();
+    await screen.findByText("Sending enabled by administrator");
+
+    fireEvent.change(screen.getByPlaceholderText("What should the selected agent analyze?"), {
+      target: { value: "What does the synthetic document say?" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Build sanitized preview" }));
+    const approveButton = await screen.findByRole("button", { name: "Approve this exact payload" });
+    fireEvent.click(approveButton);
+    await waitFor(() => expect(approveExactPreview).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole("button", { name: "Send approved request" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(/request may have been sent/i);
+    expect(alert).toHaveTextContent("Task Monitor");
+    expect(alert).toHaveTextContent("Results");
+  });
+});

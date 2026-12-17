@@ -1,5 +1,32 @@
 import { describe, expect, it } from "vitest";
-import { denialGuidance } from "./approvalMessages";
+import { denialGuidance, EXECUTION_TIMEOUT_MESSAGE, sendingStatus } from "./approvalMessages";
+
+describe("execution timeout message", () => {
+  it("warns that a request may have been sent and names the recovery pages", () => {
+    expect(EXECUTION_TIMEOUT_MESSAGE).toMatch(/may have been sent/i);
+    expect(EXECUTION_TIMEOUT_MESSAGE).toContain("Task Monitor");
+    expect(EXECUTION_TIMEOUT_MESSAGE).toContain("Results");
+  });
+});
+
+describe("sendingStatus", () => {
+  it("reports disabled egress and the administrator next step", () => {
+    const status = sendingStatus(false);
+    expect(status.label).toBe("Disabled");
+    expect(status.description).toContain("administrator");
+  });
+
+  it("reports enabled egress and still requires signed approval", () => {
+    const status = sendingStatus(true);
+    expect(status.label).toBe("Enabled");
+    expect(status.description).toContain("signed approval");
+  });
+
+  it("fails closed in wording when status is unavailable", () => {
+    expect(sendingStatus(null).label).toBe("Unknown");
+    expect(sendingStatus(undefined).description).toContain("Could not read");
+  });
+});
 
 describe("denialGuidance", () => {
   it("explains a protected classification and links to Workspaces", () => {
