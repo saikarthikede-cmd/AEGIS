@@ -74,6 +74,9 @@ frontend/src-tauri/gen/
 packaging/build/
 packaging/dist/
 
+# --- Local reference material (spec briefs, planning documents) ---
+Claude outputs/
+
 # --- OS / editor ---
 .DS_Store
 Thumbs.db
