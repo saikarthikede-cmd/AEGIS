@@ -38,6 +38,48 @@ static API_TOKEN: OnceLock<String> = OnceLock::new();
 #[cfg(not(debug_assertions))]
 static BACKEND_CHILD: OnceLock<Mutex<Option<Child>>> = OnceLock::new();
 
+/// Machine policy location for the administrator egress switch (64-bit view).
+#[cfg(all(target_os = "windows", not(debug_assertions)))]
+const EGRESS_POLICY_KEY: &str = r"SOFTWARE\Policies\AEGIS";
+#[cfg(all(target_os = "windows", not(debug_assertions)))]
+const EGRESS_POLICY_VALUE: &str = "AllowExternalEgress";
+
+/// Pure rule mapping the policy value to the backend's egress flag.
+///
+/// Sending is enabled only by a present DWORD equal to `1`. A missing value, any
+/// other value, or a read error all mean `"false"` (fail closed).
+// Only the release launcher calls this; debug builds use the dev backend.
+#[cfg_attr(debug_assertions, allow(dead_code))]
+fn egress_flag_to_env(value: Option<u32>) -> &'static str {
+    match value {
+        Some(1) => "true",
+        _ => "false",
+    }
+}
+
+/// Read the administrator egress switch from the machine policy (release only).
+///
+/// Uses the 64-bit registry view so the value is found even from a 32-bit
+/// process. The app never writes this value and never reads it from a file in
+/// the user's profile.
+#[cfg(all(target_os = "windows", not(debug_assertions)))]
+fn external_egress_enabled() -> &'static str {
+    use winreg::enums::{HKEY_LOCAL_MACHINE, KEY_READ, KEY_WOW64_64KEY};
+    use winreg::RegKey;
+
+    let value = RegKey::predef(HKEY_LOCAL_MACHINE)
+        .open_subkey_with_flags(EGRESS_POLICY_KEY, KEY_READ | KEY_WOW64_64KEY)
+        .and_then(|key| key.get_value::<u32, _>(EGRESS_POLICY_VALUE))
+        .ok();
+    egress_flag_to_env(value)
+}
+
+/// Non-Windows release builds cannot read the Windows policy; fail closed.
+#[cfg(all(not(target_os = "windows"), not(debug_assertions)))]
+fn external_egress_enabled() -> &'static str {
+    "false"
+}
+
 fn approval_signing_key() -> &'static SigningKey {
     APPROVAL_SIGNING_KEY.get_or_init(|| SigningKey::generate(&mut OsRng))
 }
@@ -199,7 +241,7 @@ fn launch_backend(app: &tauri::AppHandle) {
         .env("AEGIS_HOST", "127.0.0.1")
         .env("AEGIS_PORT", "8765")
         .env("AEGIS_OPERATING_MODE", "strict_local")
-        .env("AEGIS_EXTERNAL_EGRESS_ENABLED", "false")
+        .env("AEGIS_EXTERNAL_EGRESS_ENABLED", external_egress_enabled())
         .env("AEGIS_ALLOW_NON_LOOPBACK_BIND", "false")
         .env("AEGIS_EXTRA_ORIGINS", "");
 
@@ -298,4 +340,20 @@ pub fn run() {
                 stop_backend();
             }
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::egress_flag_to_env;
+
+    #[test]
+    fn egress_flag_requires_an_explicit_dword_of_one() {
+        // Missing value, zero, or any other value must fail closed.
+        assert_eq!(egress_flag_to_env(None), "false");
+        assert_eq!(egress_flag_to_env(Some(0)), "false");
+        assert_eq!(egress_flag_to_env(Some(2)), "false");
+        assert_eq!(egress_flag_to_env(Some(u32::MAX)), "false");
+        // Only an explicit 1 enables sending.
+        assert_eq!(egress_flag_to_env(Some(1)), "true");
+    }
 }

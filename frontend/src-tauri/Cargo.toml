@@ -21,6 +21,10 @@ ed25519-dalek = { version = "2.2.0", features = ["rand_core"] }
 rand_core = { version = "0.6.4", features = ["getrandom"] }
 base64 = "0.22.1"
 
+# Administrator egress switch: read-only access to the machine policy value.
+[target.'cfg(windows)'.dependencies]
+winreg = "0.56.0"
+
 [profile.release]
 panic = "abort"
 codegen-units = 1

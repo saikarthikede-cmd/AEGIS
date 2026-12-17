@@ -117,7 +117,19 @@ Build the packaged installer with:
 powershell -ExecutionPolicy Bypass -File scripts\\package.ps1
 ```
 
-This builds `packaging\\dist\\aegis-backend\\` first and then invokes `npm run tauri build`. The embedding model weights are intentionally excluded and must be explicitly provisioned. Egress is forced off for packaged launches.
+This builds `packaging\\dist\\aegis-backend\\` first and then invokes `npm run tauri build`. The embedding model weights are intentionally excluded and must be explicitly provisioned. Egress is forced off for packaged launches unless an administrator enables it (see §5b).
+
+### 5b. Administrator egress switch
+
+Packaged launches start the backend with external sending **off**. An administrator enables it for the whole machine with one command, run from an elevated prompt:
+
+```powershell
+reg add HKLM\SOFTWARE\Policies\AEGIS /v AllowExternalEgress /t REG_DWORD /d 1 /f /reg:64
+```
+
+The app reads this DWORD under `HKLM\SOFTWARE\Policies\AEGIS` in the 64-bit registry view on start and passes `true` to the backend only when the value exists and equals `1`. Any other value, or a read error, means `false`. The app never writes this value and never reads it from a file in the user's profile. Restart the app after changing it. To turn sending off again, set the value to `0` or delete it.
+
+This is a **deployment setting**, not protection against a user who has administrator rights or who runs the backend by hand. It stops the installed app from sending until a machine administrator opts in; it is not a defence against a privileged local user.
 
 - `scripts/package.ps1` builds the PyInstaller onedir sidecar and then the NSIS installer. `scripts/smoke_installer.ps1` installs it into an isolated per-user directory, verifies health/auth, and uninstalls it.
 - `scripts/release.ps1` builds the installer and writes `release/SHA256SUMS.txt` plus `release/release-manifest.json` (commit, size, hash, `signed: false`). Distribute the installer with its checksum; the build is **unsigned**, so Windows SmartScreen warns on first run — that is expected for this limited pilot.
