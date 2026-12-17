@@ -33,7 +33,9 @@ _CONNECTION_STRING = re.compile(
 )
 _PASSWORD_ASSIGNMENT = re.compile(
     r"(?i)\b[\"']?(?:password|passwd|pwd|secret|api[_\- ]?key|access[_\- ]?token"
-    r"|client[_\- ]?secret)[\"']?\s*[:=]\s*[\"']?([^\s\"',;}\]]{4,})"
+    r"|client[_\- ]?secret)[\"']?\s*[:=]\s*[\"']?"
+    r"(?!(?:\[REDACTED:[a-z0-9_]+\]|\[\[AEGIS:TOKEN:[0-9a-f]+\]\])(?![^\s\"',;}\].)]))"
+    r"([^\s\"',;}\]]{4,})"
 )
 _EMAIL = re.compile(
     r"(?<![A-Za-z0-9._%+\-])[A-Za-z0-9._%+\-]{1,64}@"

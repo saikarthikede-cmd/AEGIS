@@ -163,6 +163,47 @@ def test_preview_rejects_protected_workspace_without_creating_approval(
     assert response.json()["approval_id"] is None
 
 
+def test_demo_file_preview_allows_internal_controlled_external(
+    client: TestClient, app, monkeypatch
+) -> None:
+    from pathlib import Path
+
+    monkeypatch.setattr(approvals, "_get_embedder", lambda _: FakeEmbedder())
+    workspace = client.post(
+        "/api/v1/workspaces",
+        json={
+            "name": "Synthetic Vendor Review",
+            "mode": "controlled_external",
+            "classification": "internal",
+        },
+    ).json()
+    demo = Path(__file__).parents[3] / "demo" / "synthetic_vendor_review.txt"
+    _upload_parse(client, workspace["id"], demo.read_bytes())
+    session = app.state.db.session_factory()
+    build_workspace_index(
+        session, workspace["id"], blobs=app.state.blobs, embedder=FakeEmbedder()
+    )
+    session.close()
+
+    response = client.post(
+        "/api/v1/approvals/preview",
+        json={
+            "workspace_id": workspace["id"],
+            "query": "Which findings are rated High and what remediation is recommended?",
+            "provider": "groq",
+            "agent": "architecture_analysis",
+            "task": "synthetic vendor review",
+            "limit": 8,
+            "max_tokens": 512,
+        },
+    )
+    assert response.status_code == 200, response.text
+    preview = response.json()
+    assert preview["policy"]["decision"] == "allow"
+    assert preview["approval_required"] is True
+    assert preview["approval_id"] is not None
+
+
 def test_approval_signature_replacement_key_is_rejected(client: TestClient) -> None:
     first = Ed25519PrivateKey.generate().public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
     second = Ed25519PrivateKey.generate().public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
