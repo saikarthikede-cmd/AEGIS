@@ -58,4 +58,26 @@ test("workspace → upload → parse → privacy scan works against the real API
   await expect(parsedDocument).toContainText("notes.md");
   await page.getByRole("button", { name: /Scan for sensitive content/ }).click();
   await expect(page.getByText(/findings/)).toBeVisible();
+
+  // Sanitize, then download the masked copy from the REAL backend. This proves
+  // the sanitized text round-trips and the server-chosen filename is reachable
+  // by the webview (the CORS Content-Disposition exposure fix).
+  await page.getByRole("button", { name: /Sanitize/ }).first().click();
+  await expect(page.getByText("Sanitized output")).toBeVisible();
+  // The raw values from the source must not appear in the sanitized view.
+  await expect(page.getByText("alice@example.com")).toHaveCount(0);
+
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: /Download masked copy/ }).click(),
+  ]);
+  expect(download.suggestedFilename()).toBe("notes.masked.txt");
+  const stream = await download.createReadStream();
+  const chunks: Buffer[] = [];
+  for await (const chunk of stream) chunks.push(chunk as Buffer);
+  const body = Buffer.concat(chunks).toString("utf-8");
+  expect(body).toContain("[[AEGIS:TOKEN:");
+  expect(body).toContain("[REDACTED:aws_access_key]");
+  expect(body).not.toContain("alice@example.com");
+  expect(body).not.toContain("AKIAIOSFODNN7EXAMPLE");
 });

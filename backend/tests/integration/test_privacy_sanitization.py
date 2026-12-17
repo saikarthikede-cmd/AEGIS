@@ -127,6 +127,78 @@ def test_workspace_delete_removes_workspace_tokenmap(client: TestClient, app, wo
         store.get(tokenmap_blob_id())
 
 
+def test_masked_download_returns_redacted_text_as_attachment(
+    client: TestClient, workspace
+) -> None:
+    body = b"Contact jane.doe@example.com. Key AKIAIOSFODNN7EXAMPLE"
+    document_id = _upload_parse(client, workspace["id"], body)
+    client.post(
+        f"/api/v1/workspaces/{workspace['id']}/documents/{document_id}/privacy/sanitize"
+    )
+
+    response = client.get(
+        f"/api/v1/workspaces/{workspace['id']}/documents/{document_id}/privacy/masked-download"
+    )
+    assert response.status_code == 200, response.text
+    assert response.headers["content-type"].startswith("text/plain")
+    disposition = response.headers["content-disposition"]
+    assert disposition.startswith("attachment;")
+    assert "sensitive.masked.txt" in disposition
+    # The body is the masked document: markers in, raw values out.
+    text = response.content.decode("utf-8")
+    assert "[REDACTED:aws_access_key]" in text
+    assert "[[AEGIS:TOKEN:" in text
+    assert "jane.doe@example.com" not in text
+    assert "AKIAIOSFODNN7EXAMPLE" not in text
+    # The raw sensitive bytes must not appear anywhere in the response headers.
+    assert "jane.doe@example.com" not in response.headers.get("content-disposition", "")
+
+
+def test_masked_download_is_byte_identical_to_stored_sanitized_text(
+    client: TestClient, workspace
+) -> None:
+    document_id = _upload_parse(client, workspace["id"], b"email a@b.com key AKIAIOSFODNN7EXAMPLE")
+    sanitized = client.post(
+        f"/api/v1/workspaces/{workspace['id']}/documents/{document_id}/privacy/sanitize"
+    ).json()
+    download = client.get(
+        f"/api/v1/workspaces/{workspace['id']}/documents/{document_id}/privacy/masked-download"
+    )
+    assert download.content.decode("utf-8") == sanitized["text"]
+
+
+def test_masked_download_requires_sanitize_first(client: TestClient, workspace) -> None:
+    document_id = _upload_parse(client, workspace["id"], b"email a@b.com")
+    response = client.get(
+        f"/api/v1/workspaces/{workspace['id']}/documents/{document_id}/privacy/masked-download"
+    )
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "sanitized_content_not_found"
+
+
+def test_masked_download_neutralises_header_injection_in_filename(
+    client: TestClient, app, workspace
+) -> None:
+    # Upload with a hostile filename; the download header must stay safe.
+    response = client.post(
+        f"/api/v1/workspaces/{workspace['id']}/documents",
+        files={"file": ('ev"il\r\nX-Evil: 1.txt', b"email a@b.com", "text/plain")},
+    )
+    document_id = response.json()["id"]
+    client.post(f"/api/v1/workspaces/{workspace['id']}/documents/{document_id}/parse")
+    client.post(
+        f"/api/v1/workspaces/{workspace['id']}/documents/{document_id}/privacy/sanitize"
+    )
+    download = client.get(
+        f"/api/v1/workspaces/{workspace['id']}/documents/{document_id}/privacy/masked-download"
+    )
+    disposition = download.headers["content-disposition"]
+    assert "\r" not in disposition and "\n" not in disposition
+    assert disposition.endswith('.masked.txt"')
+    # No injected header leaked into the response.
+    assert "x-evil" not in {k.lower() for k in download.headers}
+
+
 def test_sanitize_requires_parsed_document(client: TestClient, workspace) -> None:
     uploaded = client.post(
         f"/api/v1/workspaces/{workspace['id']}/documents",

@@ -147,6 +147,7 @@ async function mockApi(page: import("@playwright/test").Page) {
       });
     }
     if (path === `/workspaces/${workspace.id}/documents/${document.id}/privacy/scan` ||
+        path === `/workspaces/${workspace.id}/documents/${document.id}/privacy/sanitize` ||
         path === `/workspaces/${workspace.id}/documents/${document.id}/privacy/report`) {
       return json({
         document_id: document.id,
@@ -161,6 +162,28 @@ async function mockApi(page: import("@playwright/test").Page) {
           line: 1,
         }],
         has_secrets: false,
+        ...(path.endsWith("/sanitize")
+          ? {
+              text: "Contact [[AEGIS:TOKEN:deadbeef]] and [REDACTED:aws_access_key]",
+              redacted_count: 1,
+              tokenized_count: 1,
+              replacements: [],
+            }
+          : {}),
+      });
+    }
+    if (path === `/workspaces/${workspace.id}/documents/${document.id}/privacy/masked-download`) {
+      return route.fulfill({
+        status: 200,
+        headers: {
+          "Content-Type": "text/plain; charset=utf-8",
+          "Content-Disposition": 'attachment; filename="synthetic.masked.txt"',
+          // Mirror the real backend's CORS exposure so the webview can read the
+          // server-chosen filename.
+          "Access-Control-Allow-Origin": "*",
+          "Access-Control-Expose-Headers": "Content-Disposition",
+        },
+        body: "Contact [[AEGIS:TOKEN:deadbeef]] and [REDACTED:aws_access_key]",
       });
     }
     if (path === `/workspaces/${workspace.id}/tasks`) {
@@ -265,6 +288,19 @@ test("approval center states sending is off and shows the test-build warning", a
   await page.goto("/#/approvals");
   await expect(page.getByText("Test build: use made-up data only.")).toBeVisible();
   await expect(page.getByText("Sending disabled — no network requests")).toBeVisible();
+});
+
+test("privacy center sanitizes and offers a masked download", async ({ page }) => {
+  await page.goto("/#/privacy");
+  await page.getByRole("button", { name: /Scan for sensitive content/ }).click();
+  await page.getByRole("button", { name: /Sanitize/ }).first().click();
+  await expect(page.getByText("Sanitized output")).toBeVisible();
+
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: /Download masked copy/ }).click(),
+  ]);
+  expect(download.suggestedFilename()).toBe("synthetic.masked.txt");
 });
 
 test("workspace delete dialog manages keyboard focus and Escape", async ({ page }) => {

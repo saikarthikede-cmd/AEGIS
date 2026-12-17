@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, status
+import re
+
+from fastapi import APIRouter, Depends, Response, status
 
 from app.api.dependencies import BlobFactoryDep, SessionDep, require_token
 from app.core.exceptions import AegisError
@@ -15,6 +17,16 @@ router = APIRouter(
     tags=["privacy"],
     dependencies=[Depends(require_token)],
 )
+
+# Content-Disposition needs an ASCII-safe token; anything else is dropped so a
+# crafted filename cannot inject header content. The body is still the exact
+# UTF-8 sanitized text.
+_HEADER_UNSAFE = re.compile(r"[^A-Za-z0-9._ -]")
+
+
+def _safe_header_filename(name: str) -> str:
+    cleaned = _HEADER_UNSAFE.sub("_", name).strip() or "document.masked.txt"
+    return cleaned[:120]
 
 
 def _conflict(code: str, message: str) -> AegisError:
@@ -78,6 +90,40 @@ def get_sanitized(
             ) from exc
         raise
     return SanitizedContentOut.model_validate(data)
+
+
+@router.get("/masked-download")
+def download_masked(
+    workspace_id: str,
+    document_id: str,
+    session: SessionDep,
+    blobs: BlobFactoryDep,
+) -> Response:
+    """Return the sanitized document as a downloadable masked ``.txt`` copy.
+
+    The bytes are the stored sanitized text: secrets are ``[REDACTED:…]`` and
+    reversible PII is ``[[AEGIS:TOKEN:…]]``. This is a local export; nothing is
+    transmitted. Requires the document to have been sanitized first.
+    """
+    try:
+        filename, payload = service.build_masked_download(
+            session, workspace_id, document_id, blobs=blobs
+        )
+    except ValueError as exc:
+        if str(exc) == "sanitized_content_not_found":
+            raise _conflict(
+                "sanitized_content_not_found",
+                "Document has not been sanitized; run sanitize before downloading.",
+            ) from exc
+        raise
+    return Response(
+        content=payload,
+        media_type="text/plain; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="{_safe_header_filename(filename)}"',
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
 
 
 @router.get("/report", response_model=PrivacyReportOut)

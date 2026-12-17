@@ -228,6 +228,25 @@ def test_raw_question_is_not_stored_unencrypted(
         assert RAW_AWS.encode() not in path.read_bytes()
 
 
+def test_masked_download_contains_no_raw_sensitive_values(
+    client: TestClient, app, monkeypatch
+) -> None:
+    workspace, document_id = _setup(client, app, monkeypatch)
+    client.post(
+        f"/api/v1/workspaces/{workspace['id']}/documents/{document_id}/privacy/sanitize"
+    )
+    response = client.get(
+        f"/api/v1/workspaces/{workspace['id']}/documents/{document_id}/privacy/masked-download"
+    )
+    assert response.status_code == 200, response.text
+    text = response.content.decode("utf-8")
+    for raw in (RAW_EMAIL, RAW_AWS, RAW_PHONE, RAW_DB_HOST, "s3cr3t"):
+        assert raw not in text, f"raw value leaked into masked download: {raw!r}"
+    assert "[REDACTED:aws_access_key]" in text
+    assert "[REDACTED:connection_string]" in text
+    assert "[[AEGIS:TOKEN:" in text
+
+
 def test_token_mapping_is_reversible_only_locally(
     client: TestClient, app, monkeypatch
 ) -> None:

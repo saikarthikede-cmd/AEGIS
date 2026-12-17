@@ -3,7 +3,12 @@ import { Badge, Card, EmptyState, ErrorBanner, PageHeader, Spinner } from "../co
 import { Icon } from "../components/Icon";
 import { apiRequest } from "../services/api";
 import { listDocuments } from "../services/documents";
-import { getPrivacyReport, sanitizeDocument, scanDocument } from "../services/privacy";
+import {
+  downloadMaskedDocument,
+  getPrivacyReport,
+  sanitizeDocument,
+  scanDocument,
+} from "../services/privacy";
 import type {
   DocumentSummary,
   PrivacyReport,
@@ -25,6 +30,7 @@ export function PrivacyPage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [downloading, setDownloading] = useState(false);
 
   const loadDocuments = useCallback(async (id: string) => {
     if (!id) {
@@ -109,6 +115,21 @@ export function PrivacyPage() {
       setError(cause instanceof Error ? cause.message : "Sanitization failed.");
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function handleDownloadMasked() {
+    if (!workspaceId || !documentId) return;
+    setDownloading(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await downloadMaskedDocument(workspaceId, documentId);
+      setNotice("Masked copy downloaded. It contains AEGIS markers, not the original values.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not download the masked copy.");
+    } finally {
+      setDownloading(false);
     }
   }
 
@@ -202,6 +223,15 @@ export function PrivacyPage() {
                   className="rounded-lg border border-edge px-3 py-1.5 text-sm text-slate-300 hover:bg-surface-800 disabled:opacity-50"
                 >
                   Sanitize (redact + tokenize)
+                </button>
+                <button
+                  disabled={downloading || busy || !documentId || !sanitized}
+                  onClick={() => void handleDownloadMasked()}
+                  title={sanitized ? undefined : "Sanitize the document first"}
+                  className="flex items-center gap-1.5 rounded-lg border border-edge px-3 py-1.5 text-sm text-slate-300 hover:bg-surface-800 disabled:opacity-50"
+                >
+                  <Icon name="documents" size={14} />
+                  {downloading ? "Downloading…" : "Download masked copy"}
                 </button>
               </div>
             </Card>
