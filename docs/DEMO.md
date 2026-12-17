@@ -1,6 +1,10 @@
 # AEGIS Phase 5 Demo Guide
 
-This is a local-only demonstration. It uses synthetic documents and never requires a provider key. External egress stays disabled (`AEGIS_EXTERNAL_EGRESS_ENABLED=false`). Do not enable it as part of this demo.
+This is a local-only demonstration. It uses synthetic documents and, with the
+default configuration, requires no provider key. In a packaged install, sending is
+off until an administrator enables the machine policy switch
+(`HKLM\SOFTWARE\Policies\AEGIS\AllowExternalEgress`); in development it is
+`AEGIS_EXTERNAL_EGRESS_ENABLED` (default `false`). Leave it off for this demo.
 
 ## 1. Run automated validation
 
@@ -25,7 +29,7 @@ powershell -ExecutionPolicy Bypass -File scripts\setup.ps1
 powershell -ExecutionPolicy Bypass -File scripts\dev.ps1
 ```
 
-The dev backend creates its local DPAPI-backed keys under `%LOCALAPPDATA%\AEGIS`; dev mode also writes a plaintext dev token for the webview. Do not use dev mode with shared accounts or real secrets. The Approval Center can create and inspect local previews. Approval requires the native desktop confirmation dialog. The page clearly indicates that transmission is disabled.
+The dev backend creates its local DPAPI-backed keys under `%LOCALAPPDATA%\AEGIS`; dev mode also writes a plaintext dev token for the webview. Do not use dev mode with shared accounts or real secrets. The Approval Center can create, inspect, approve and (when an administrator has enabled sending) send a preview. Approval requires the native desktop confirmation dialog, and the page always states whether sending is currently on or off.
 
 ## 3. Smoke-test the packaged backend sidecar
 
@@ -73,7 +77,7 @@ These numbers isolate API/storage/chunking/index plumbing from model inference; 
 
 - No Playwright/browser automation: Phase 5 uses backend API E2E tests for this iteration.
 - NSIS installer build + isolated installed-app smoke test are complete for this iteration. Do not treat this as release approval: G5, signing, and broader deployment validation remain outstanding.
-- The PyInstaller sidecar does not include embedding weights; provisioning remains explicit and offline at runtime.
+- The PyInstaller sidecar now bundles the hash-verified local embedding model, so an installed app can index and search offline. Provisioning remains explicit for source checkouts and offline at runtime.
 
 ## 6. Live provider smoke (G4 — optional, owner-approved)
 

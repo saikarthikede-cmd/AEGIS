@@ -1,8 +1,14 @@
 # AEGIS Demo Runbook — synthetic walkthrough
 
 A 10–15 minute, fully local demo. Uses only fake data in
-`demo/synthetic_vendor_review.txt`. External egress stays off, so nothing is
-ever sent to a provider and no API key is needed.
+`demo/synthetic_vendor_review.txt`. Sending stays **off** unless an
+administrator enables it, so by default nothing is sent to a provider and no API
+key is needed. The runbook still shows the approval path end-to-end, using a
+workspace that is *eligible* to send, and shows a Protected workspace being
+refused.
+
+> **Test build: use made-up data only.** Detection of names and Indian
+> identifiers is not yet good enough for real data (v1.2).
 
 ## 0. Before the demo
 
@@ -11,7 +17,7 @@ ever sent to a provider and no API key is needed.
 powershell -ExecutionPolicy Bypass -File .\scripts\setup.ps1
 
 # Optional, only if you want semantic search during the demo (downloads model
-# weights once, then runs offline):
+# weights once, then runs offline). A packaged install already bundles them:
 .\.venv\Scripts\aegis-provision-embedding-model.exe --download
 ```
 
@@ -24,31 +30,38 @@ powershell -ExecutionPolicy Bypass -File .\scripts\dev.ps1
 A desktop window titled "AEGIS — Context Firewall" opens. The local backend is
 at `http://127.0.0.1:8765`. Closing the window stops the backend.
 
-## 1. Suggested workspace
+## 1. Workspaces to create
 
-| Field | Value |
-|---|---|
-| Name | `Northwind Vendor Review` |
-| Description | `Synthetic Q1 vendor security review (demo data only)` |
-| Mode | `strict_local` |
+Create both of these on the **Workspaces** page. The first is used for the
+approval walkthrough; the second demonstrates that Protected content is refused.
 
-Create it on the **Workspaces** page.
+| Field | Approval workspace | Protected workspace |
+|---|---|---|
+| Name | `Northwind Vendor Review` | `Northwind Protected` |
+| Description | `Synthetic Q1 vendor security review (demo data only)` | `Protected demo` |
+| Mode | `Controlled external` | `Controlled external` |
+| Classification | `Internal` | `Protected` |
+
+Why: only a **Controlled external** workspace can be approved for sending, and
+**Protected** content is never sent whatever the mode. A `Local only` workspace
+is refused too. Changing a workspace to be less restrictive asks for
+confirmation first.
 
 ## 2. The 11 routes and what to show
 
 | Route | What to do / show |
 |---|---|
-| Dashboard | Landing state, health indicator. |
-| Workspaces | Create the workspace above; then rename it and show delete. |
-| Documents | Upload `demo/synthetic_vendor_review.txt`, then **Parse** it, then open it to show extracted text and chunks. |
-| Intelligence | Show model status. If you provisioned the model: **Build index**, then **Search** for "exposed credentials" and assemble **Context** for one of the section 6 questions. |
+| Dashboard | Landing state, health indicator, and the "External sending" status line. |
+| Workspaces | Create both workspaces above; show the mode and classification badges, then the **Edit settings** action. |
+| Documents | Upload `demo/synthetic_vendor_review.txt` into `Northwind Vendor Review`, then **Parse** it, then open it to show extracted text and chunks. |
+| Intelligence | Show model status. If the model is available: **Build index**, then **Search** for "exposed credentials" and assemble **Context** for one of the section 6 questions. |
 | Privacy | **Scan** the document — point out email, phone, private IP and payment data. Credential examples are placeholders in the shared copy. Then **Sanitize** and show identifiers replaced with `[[AEGIS:TOKEN:…]]`. |
-| Approval Center | Create an **exact outbound preview** from the sanitized text; show the payload hash and that the page states transmission is disabled. Do **not** enable egress. |
+| Approval Center | Build an **exact outbound preview** for `Northwind Vendor Review`; show the payload (the QUESTION block, then the SOURCES block), the payload hash, and the sending status. Approve it. The **Send** button is only enabled if an administrator has switched sending on. Then switch to `Northwind Protected` and show the preview is refused with a plain-language reason. |
 | Agents | Show the agent registry. |
 | Task Monitor | Show persisted synchronous execution history (not a live scheduler). |
 | Results | Open a stored result to show it is only decrypted after you select it. |
 | Audit Center | Show metadata-only events and the tamper-evident hash chain (**Verify**). |
-| Settings | Show operating mode and that egress is off. |
+| Settings | Show operating mode, external sending status, and the reason it is on or off. |
 
 ## 3. Talk track (privacy boundary)
 
@@ -59,7 +72,11 @@ Create it on the **Workspaces** page.
 4. Sanitize **irreversibly redacts** secrets and **tokenizes** reversible PII with
    an encrypted, workspace-scoped map.
 5. A disclosure preview is bound to the **exact payload bytes** and requires a
-   native approval. With egress off (the default), the execute route fails closed.
+   native approval. Sending additionally requires an administrator to enable the
+   machine policy switch; otherwise the execute route fails closed.
+6. **Protected** content is refused at preview time, with a plain sentence and a
+   next step, before any approval exists.
+
 
 ## 4. Optional: verify without the UI
 
@@ -72,10 +89,10 @@ $h = @{ Authorization = "Bearer $token" }
 # Health (no auth needed)
 Invoke-RestMethod http://127.0.0.1:8765/api/v1/health
 
-# Create workspace
+# Create workspace (Controlled external + Internal, so it is eligible to send)
 $ws = Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8765/api/v1/workspaces `
   -Headers $h -ContentType "application/json" `
-  -Body (@{ name = "Northwind Vendor Review"; description = "demo" } | ConvertTo-Json)
+  -Body (@{ name = "Northwind Vendor Review"; description = "demo"; mode = "controlled_external"; classification = "internal" } | ConvertTo-Json)
 
 # Upload the synthetic document (multipart)
 $form = @{ file = Get-Item .\demo\synthetic_vendor_review.txt }

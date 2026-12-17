@@ -224,6 +224,49 @@ test("audit page reports chain status and metadata event", async ({ page }) => {
   await expect(page.getByText("workspace.created")).toBeVisible();
 });
 
+test("workspace create form sends the chosen mode and classification", async ({ page }) => {
+  await page.goto("/#/workspaces");
+  await page.getByRole("button", { name: "New workspace" }).click();
+  await page.getByPlaceholder("e.g. Payments Platform Review").fill("UI Settings Workspace");
+
+  // Defaults are Local only + Protected; switch to Controlled external + Internal.
+  await expect(page.getByLabel("Workspace mode")).toHaveValue("strict_local");
+  await expect(page.getByLabel("Classification")).toHaveValue("protected");
+  await page.getByLabel("Workspace mode").selectOption("controlled_external");
+  await page.getByLabel("Classification").selectOption("internal");
+
+  const [request] = await Promise.all([
+    page.waitForRequest(
+      (req) => req.url().endsWith("/workspaces") && req.method() === "POST",
+    ),
+    page.getByRole("button", { name: "Create workspace" }).click(),
+  ]);
+  expect(request.postDataJSON()).toMatchObject({
+    name: "UI Settings Workspace",
+    mode: "controlled_external",
+    classification: "internal",
+  });
+});
+
+test("editing a workspace to be less restrictive asks for confirmation", async ({ page }) => {
+  await page.goto("/#/workspaces");
+  await page.getByRole("button", { name: "Edit settings" }).first().click();
+  await page.getByLabel("Workspace mode").selectOption("controlled_external");
+  await page.getByRole("button", { name: "Save settings" }).click();
+
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText("less restrictive");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toHaveCount(0);
+});
+
+test("approval center states sending is off and shows the test-build warning", async ({ page }) => {
+  await page.goto("/#/approvals");
+  await expect(page.getByText("Test build: use made-up data only.")).toBeVisible();
+  await expect(page.getByText("Sending disabled — no network requests")).toBeVisible();
+});
+
 test("workspace delete dialog manages keyboard focus and Escape", async ({ page }) => {
   await page.goto("/#/workspaces");
   const deleteButton = page.getByRole("button", { name: "Delete" }).first();
