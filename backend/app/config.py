@@ -9,6 +9,7 @@ the backend binds to loopback only.
 from __future__ import annotations
 
 import os
+import sys
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -16,7 +17,14 @@ from typing import Literal
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from app.core.paths import is_frozen
+
 OperatingMode = Literal["strict_local", "controlled_external"]
+
+# Must match app.local_intelligence.model_provisioning.MANIFEST_NAME. Kept as a
+# literal here so config import stays light (model_provisioning pulls in the
+# huggingface_hub client, which is only needed when actually provisioning).
+_MODEL_MANIFEST_NAME = "aegis-model-manifest.json"
 
 # The backend is a local component. Binding elsewhere is a deliberate opt-out,
 # not a supported deployment.
@@ -40,6 +48,19 @@ def _default_data_dir() -> Path:
     if local_appdata:
         return Path(local_appdata) / "AEGIS"
     return Path.home() / ".local" / "share" / "aegis"
+
+
+def _has_model_manifest(directory: Path) -> bool:
+    """True when ``directory`` holds a provisioned model (manifest present).
+
+    Deliberately does not verify hashes: this only selects a candidate cache
+    directory. The full hash verification happens in ``verify_model_snapshot``
+    when the model is actually loaded.
+    """
+    try:
+        return (directory / _MODEL_MANIFEST_NAME).is_file()
+    except OSError:
+        return False
 
 
 class Settings(BaseSettings):
@@ -118,7 +139,36 @@ class Settings(BaseSettings):
 
     @property
     def effective_embedding_cache(self) -> Path:
-        return self.embedding_model_cache or self.data_dir / "models" / "fastembed"
+        """Resolve the embedding-model cache directory, in priority order.
+
+        1. An explicit ``embedding_model_cache`` always wins.
+        2. A provisioned copy under the data directory (has a manifest).
+        3. The copy bundled in the installer (``sys._MEIPASS``) when frozen and
+           it has a manifest.
+        4. Otherwise the data-directory path (where provisioning will write).
+
+        Only a directory that carries the model manifest counts as provisioned,
+        so an empty or partial directory never shadows a usable copy.
+        """
+        if self.embedding_model_cache is not None:
+            return self.embedding_model_cache
+        data_cache = self.data_dir / "models" / "fastembed"
+        if _has_model_manifest(data_cache):
+            return data_cache
+        bundled = self._bundled_embedding_cache
+        if bundled is not None and _has_model_manifest(bundled):
+            return bundled
+        return data_cache
+
+    @property
+    def _bundled_embedding_cache(self) -> Path | None:
+        """The read-only model copy shipped inside the frozen installer, if any."""
+        if not is_frozen():
+            return None
+        meipass = getattr(sys, "_MEIPASS", None)
+        if not meipass:
+            return None
+        return Path(meipass) / "models" / "fastembed"
 
     @property
     def allowed_origins(self) -> list[str]:

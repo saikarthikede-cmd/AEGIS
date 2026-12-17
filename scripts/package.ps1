@@ -5,9 +5,10 @@
 #   2. Build the frontend and package the Tauri NSIS installer, which embeds the
 #      sidecar as a resource.
 #
-# The resulting installer bundles the backend, so an installed build starts the
-# backend itself with a per-launch token (see frontend/src-tauri/src/lib.rs).
-# Note: embedding model weights are NOT bundled; provision them explicitly.
+# The resulting installer bundles the backend and the local embedding model, so
+# an installed build starts the backend itself with a per-launch token (see
+# frontend/src-tauri/src/lib.rs) and can search offline. build_backend.ps1 fills
+# and hash-verifies packaging\model-cache before packaging it.
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"

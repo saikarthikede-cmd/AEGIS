@@ -94,8 +94,9 @@ cd frontend; npm audit
 
 ## 4b. Local embedding model provisioning (Phase 2+)
 
-Semantic search needs a local embedding model. AEGIS **never downloads model
-weights implicitly** — you provision them once, explicitly:
+Semantic search needs a local embedding model. In a packaged install the model is
+bundled (see §5), so search works offline with no extra step. For source
+checkouts, provision it once, explicitly:
 
 ```powershell
 .\.venv\Scripts\aegis-provision-embedding-model.exe --download
@@ -104,8 +105,15 @@ weights implicitly** — you provision them once, explicitly:
 This fetches the pinned public revision (`Qdrant/bge-small-en-v1.5-onnx-Q`,
 MIT, ~66 MB) into `<data_dir>\models\fastembed`, verifies it against a generated
 SHA-256 manifest, and writes the manifest. Runtime loads offline
-(`specific_model_path` + `local_files_only=True`). Without provisioning,
-`GET /intelligence/model` reports `available: false` and search returns `503`.
+(`specific_model_path` + `local_files_only=True`). Without provisioning and
+without a bundled copy, `GET /intelligence/model` reports `available: false` and
+search returns `503`.
+
+`config.effective_embedding_cache` resolves the cache in this order: an explicit
+`AEGIS_EMBEDDING_MODEL_CACHE`; a provisioned copy in the data directory (it has a
+manifest); the bundled copy under `sys._MEIPASS` when frozen (it has a manifest);
+otherwise the data-directory path. `model_provisioning` always writes to the data
+directory (or the explicit path), never into the install folder.
 
 ## 5. Packaging status
 
@@ -117,7 +125,7 @@ Build the packaged installer with:
 powershell -ExecutionPolicy Bypass -File scripts\\package.ps1
 ```
 
-This builds `packaging\\dist\\aegis-backend\\` first and then invokes `npm run tauri build`. The embedding model weights are intentionally excluded and must be explicitly provisioned. Egress is forced off for packaged launches unless an administrator enables it (see §5b).
+This builds `packaging\\dist\\aegis-backend\\` first and then invokes `npm run tauri build`. `scripts/build_backend.ps1` fills `packaging\\model-cache` with the pinned embedding model (one-time download) and hash-verifies it before packaging, so the installer includes search weights and an installed app can index and search with no internet. Egress is forced off for packaged launches unless an administrator enables it (see §5b).
 
 ### 5b. Administrator egress switch
 
