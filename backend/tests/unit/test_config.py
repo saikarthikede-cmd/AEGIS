@@ -49,6 +49,71 @@ def test_non_loopback_bind_requires_explicit_opt_in() -> None:
 
 def test_file_key_fallback_is_off_by_default() -> None:
     assert Settings(_env_file=None).allow_file_key is False
+    assert Settings(_env_file=None).allow_in_memory_credentials is False
+
+
+def test_in_memory_credentials_are_rejected_outside_development(settings) -> None:
+    import pytest
+    from fastapi.testclient import TestClient
+
+    from app.config import Settings
+    from app.main import create_app
+
+    insecure = Settings(
+        environment="production",
+        dev_mode=False,
+        allow_in_memory_credentials=True,
+        data_dir=settings.data_dir,
+        _env_file=None,
+    )
+    with pytest.raises(RuntimeError, match="only allowed in development mode"), TestClient(
+        create_app(insecure)
+    ):
+        pass
+
+
+def test_in_memory_credentials_can_be_enabled_for_development(settings) -> None:
+    from fastapi.testclient import TestClient
+
+    from app.config import Settings
+    from app.main import create_app
+    from app.provider_gateway.credentials import InMemoryCredentialStore
+
+    development = Settings(
+        environment="development",
+        dev_mode=True,
+        allow_file_key=True,
+        allow_in_memory_credentials=True,
+        data_dir=settings.data_dir,
+        _env_file=None,
+    )
+    with TestClient(create_app(development)) as client:
+        assert isinstance(client.app.state.credentials, InMemoryCredentialStore)
+
+
+def test_in_memory_credentials_fail_closed_when_not_enabled(settings, monkeypatch) -> None:
+    import pytest
+    from fastapi.testclient import TestClient
+
+    from app.config import Settings
+    from app.main import create_app
+    from app.provider_gateway.credentials import CredentialError
+
+    def unavailable_store():
+        raise CredentialError("No secure credential store")
+
+    monkeypatch.setattr("app.core.lifecycle.default_credential_store", unavailable_store)
+    development = Settings(
+        environment="development",
+        dev_mode=True,
+        allow_file_key=True,
+        data_dir=settings.data_dir,
+        _env_file=None,
+    )
+    with pytest.raises(CredentialError, match="No secure credential store"), TestClient(
+        create_app(development)
+    ):
+        pass
 
 
 def test_file_key_fallback_can_be_enabled_explicitly() -> None:

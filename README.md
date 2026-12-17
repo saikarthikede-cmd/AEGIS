@@ -128,6 +128,7 @@ Override with `AEGIS_DATA_DIR`.
 | [DATABASE_DESIGN](docs/DATABASE_DESIGN.md) | Schema and planned entities |
 | [TEST_STRATEGY](docs/TEST_STRATEGY.md) | Test layers and security cases |
 | [DEPLOYMENT](docs/DEPLOYMENT.md) | Windows install and build steps |
+| [DOCKER](DOCKER.md) | Development-only Docker backend setup |
 | [FLOW](FLOW.md) | Step-by-step app runbook, workflow, technologies and algorithms |
 | [DEMO](docs/DEMO.md) | Phase 5 local demo and measured baseline |
 | [KNOWN_LIMITATIONS](docs/KNOWN_LIMITATIONS.md) | Honest gaps and residual risks |

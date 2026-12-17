@@ -90,6 +90,9 @@ class Settings(BaseSettings):
     # Escape hatch for controlled testing only. Never enable for real data:
     # a non-loopback bind exposes the API to the network.
     allow_non_loopback_bind: bool = False
+    # Non-Windows development only: permit an in-memory provider credential store.
+    # Credentials are lost on restart; never enable this for production or real keys.
+    allow_in_memory_credentials: bool = False
     # Non-Windows development only: permit a plaintext file-backed keyring when
     # DPAPI is unavailable. Ignored on Windows, which always uses DPAPI.
     allow_file_key: bool = False

@@ -44,6 +44,12 @@ def _write_dev_token(settings: Settings, token: str) -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings: Settings = app.state.settings
+    if settings.allow_in_memory_credentials and (
+        settings.environment != "development" or not settings.dev_mode
+    ):
+        raise RuntimeError(
+            "In-memory provider credentials are only allowed in development mode"
+        )
     # Re-assert logging configuration: uvicorn/alembic configure logging around
     # app import, and a silenced root logger would hide request auditing.
     configure_logging(settings.log_level, json_output=settings.log_json)
@@ -79,7 +85,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.db = database
     app.state.api_token = api_token
     app.state.blobs = BlobStoreFactory(settings.blobs_dir, master_key)
-    app.state.credentials = default_credential_store()
+    if settings.allow_in_memory_credentials:
+        from app.provider_gateway.credentials import InMemoryCredentialStore
+
+        app.state.credentials = InMemoryCredentialStore()
+    else:
+        app.state.credentials = default_credential_store()
     app.state.desktop_approval_public_key = None
     app.state.started_at = time.monotonic()
 

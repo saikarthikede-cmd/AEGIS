@@ -1,0 +1,29 @@
+services:
+  aegis-backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: aegis-backend:dev
+    init: true
+    ports:
+      - "127.0.0.1:${AEGIS_PORT:-8765}:8765"
+    # Development only: Linux containers do not have Windows DPAPI or Credential Manager.
+    # Do not use this environment with real/sensitive data or external-provider credentials.
+    environment:
+      AEGIS_ENVIRONMENT: development
+      AEGIS_HOST: 0.0.0.0
+      AEGIS_ALLOW_NON_LOOPBACK_BIND: "true"
+      AEGIS_PORT: 8765
+      AEGIS_DATA_DIR: /data
+      AEGIS_DEV_MODE: "true"
+      AEGIS_ALLOW_FILE_KEY: "true"
+      AEGIS_ALLOW_IN_MEMORY_CREDENTIALS: "true"
+      AEGIS_EXTERNAL_EGRESS_ENABLED: "false"
+      AEGIS_LOG_LEVEL: ${AEGIS_LOG_LEVEL:-INFO}
+    volumes:
+      - aegis-data:/data
+    restart: unless-stopped
+
+volumes:
+  aegis-data:
+    name: aegis-docker-data
