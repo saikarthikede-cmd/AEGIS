@@ -64,5 +64,19 @@ export function useWorkspaces() {
     return updated;
   }, []);
 
-  return { ...state, reload: load, create, remove, rename };
+  const update = useCallback(async (id: string, changes: Partial<WorkspaceInput>) => {
+    const updated = await apiRequest<Workspace>(`/workspaces/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(changes),
+    });
+    setState((current) => ({
+      ...current,
+      workspaces: current.workspaces.map((workspace) =>
+        workspace.id === id ? updated : workspace,
+      ),
+    }));
+    return updated;
+  }, []);
+
+  return { ...state, reload: load, create, remove, rename, update };
 }

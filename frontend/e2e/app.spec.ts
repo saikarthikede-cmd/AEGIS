@@ -64,6 +64,9 @@ async function mockApi(page: import("@playwright/test").Page) {
     if (path === "/workspaces" && route.request().method() === "POST") {
       return json(workspace, 201);
     }
+    if (path.startsWith("/workspaces/") && route.request().method() === "PATCH") {
+      return json(workspace);
+    }
     if (path === "/agents") return json({ items: agentItems, total: agentItems.length });
     if (path === "/providers/groq") {
       return json({

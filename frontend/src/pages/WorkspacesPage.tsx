@@ -3,29 +3,139 @@ import { Badge, Card, EmptyState, ErrorBanner, PageHeader, Spinner } from "../co
 import { Icon } from "../components/Icon";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { useWorkspaces } from "../hooks/useWorkspaces";
-import { formatDate, modeLabel } from "../lib/format";
-import type { Workspace } from "../types/api";
+import {
+  classificationDescription,
+  classificationLabel,
+  formatDate,
+  isLessRestrictive,
+  modeDescription,
+  modeLabel,
+} from "../lib/format";
+import type {
+  OperatingMode,
+  Workspace,
+  WorkspaceClassification,
+} from "../types/api";
+
+const MODES: OperatingMode[] = ["strict_local", "controlled_external"];
+const CLASSIFICATIONS: WorkspaceClassification[] = ["protected", "internal", "public"];
+
+interface WorkspaceSettings {
+  mode: OperatingMode;
+  classification: WorkspaceClassification;
+}
+
+function SettingsSelectors({
+  value,
+  onChange,
+  idPrefix,
+  disabled = false,
+}: {
+  value: WorkspaceSettings;
+  onChange: (next: WorkspaceSettings) => void;
+  idPrefix: string;
+  disabled?: boolean;
+}) {
+  return (
+    <div className="grid gap-3 md:grid-cols-2">
+      <div>
+        <label
+          htmlFor={`${idPrefix}-mode`}
+          className="mb-1 block text-xs font-medium text-slate-400"
+        >
+          Workspace mode
+        </label>
+        <select
+          id={`${idPrefix}-mode`}
+          value={value.mode}
+          disabled={disabled}
+          onChange={(event) =>
+            onChange({ ...value, mode: event.target.value as OperatingMode })
+          }
+          className="w-full rounded-lg border border-edge bg-surface-950 px-3 py-2 text-sm text-slate-200 outline-none focus:border-accent-500/60 disabled:opacity-50"
+        >
+          {MODES.map((mode) => (
+            <option key={mode} value={mode}>
+              {modeLabel(mode)}
+            </option>
+          ))}
+        </select>
+        <span className="mt-1 block text-[11px] leading-snug text-slate-500">
+          {modeDescription(value.mode)}
+        </span>
+      </div>
+      <div>
+        <label
+          htmlFor={`${idPrefix}-classification`}
+          className="mb-1 block text-xs font-medium text-slate-400"
+        >
+          Classification
+        </label>
+        <select
+          id={`${idPrefix}-classification`}
+          value={value.classification}
+          disabled={disabled}
+          onChange={(event) =>
+            onChange({
+              ...value,
+              classification: event.target.value as WorkspaceClassification,
+            })
+          }
+          className="w-full rounded-lg border border-edge bg-surface-950 px-3 py-2 text-sm text-slate-200 outline-none focus:border-accent-500/60 disabled:opacity-50"
+        >
+          {CLASSIFICATIONS.map((classification) => (
+            <option key={classification} value={classification}>
+              {classificationLabel(classification)}
+            </option>
+          ))}
+        </select>
+        <span className="mt-1 block text-[11px] leading-snug text-slate-500">
+          {classificationDescription(value.classification)}
+        </span>
+      </div>
+    </div>
+  );
+}
 
 export function WorkspacesPage() {
-  const { workspaces, loading, error, create, remove, rename, reload } = useWorkspaces();
+  const { workspaces, loading, error, create, remove, rename, update, reload } =
+    useWorkspaces();
   const [showForm, setShowForm] = useState(false);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
+  const [settings, setSettings] = useState<WorkspaceSettings>({
+    mode: "strict_local",
+    classification: "protected",
+  });
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Workspace | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
+  const [settingsTarget, setSettingsTarget] = useState<Workspace | null>(null);
+  const [settingsDraft, setSettingsDraft] = useState<WorkspaceSettings>({
+    mode: "strict_local",
+    classification: "protected",
+  });
+  const [pendingConfirm, setPendingConfirm] = useState<
+    { workspace: Workspace; next: WorkspaceSettings } | null
+  >(null);
 
   async function handleCreate(event: React.FormEvent) {
     event.preventDefault();
     setSubmitting(true);
     setFormError(null);
     try {
-      await create({ name, description: description || null });
+      await create({
+        name,
+        description: description || null,
+        mode: settings.mode,
+        classification: settings.classification,
+      });
       setName("");
       setDescription("");
+      setSettings({ mode: "strict_local", classification: "protected" });
       setShowForm(false);
     } catch (cause) {
       setFormError(cause instanceof Error ? cause.message : "Could not create workspace.");
@@ -59,6 +169,31 @@ export function WorkspacesPage() {
     } catch (cause) {
       setActionError(cause instanceof Error ? cause.message : "Could not rename workspace.");
     }
+  }
+
+  async function applySettings(workspace: Workspace, next: WorkspaceSettings) {
+    setActionError(null);
+    try {
+      await update(workspace.id, {
+        mode: next.mode,
+        classification: next.classification,
+      });
+      setSettingsTarget(null);
+    } catch (cause) {
+      setActionError(cause instanceof Error ? cause.message : "Could not update settings.");
+    } finally {
+      setPendingConfirm(null);
+    }
+  }
+
+  function handleSaveSettings(workspace: Workspace, next: WorkspaceSettings) {
+    // Loosening either knob (switching to controlled external, or lowering the
+    // classification) requires an explicit confirmation before it is saved.
+    if (isLessRestrictive(workspace, next)) {
+      setPendingConfirm({ workspace, next });
+      return;
+    }
+    void applySettings(workspace, next);
   }
 
   return (
@@ -110,6 +245,12 @@ export function WorkspacesPage() {
                   />
                 </label>
               </div>
+              <SettingsSelectors
+                idPrefix="create"
+                value={settings}
+                onChange={setSettings}
+                disabled={submitting}
+              />
               {formError ? <p className="text-xs text-danger-400">{formError}</p> : null}
               <div className="flex justify-end gap-2">
                 <button
@@ -181,22 +322,81 @@ export function WorkspacesPage() {
                       {workspace.description || "No description"}
                     </p>
                   </div>
+                </div>
+
+                <div className="mt-3 flex flex-wrap items-center gap-2">
                   <Badge tone={workspace.mode === "strict_local" ? "accent" : "warn"}>
                     {modeLabel(workspace.mode)}
                   </Badge>
+                  <Badge
+                    tone={
+                      workspace.classification === "protected"
+                        ? "accent"
+                        : workspace.classification === "internal"
+                          ? "warn"
+                          : "neutral"
+                    }
+                  >
+                    {classificationLabel(workspace.classification)}
+                  </Badge>
                 </div>
+                <p className="mt-2 text-[11px] leading-snug text-slate-500">
+                  {workspace.classification === "protected"
+                    ? "Protected content is never sent, whatever the mode."
+                    : classificationDescription(workspace.classification)}
+                </p>
+
+                {settingsTarget?.id === workspace.id ? (
+                  <div className="mt-3 space-y-3 rounded-lg border border-edge bg-surface-950/60 p-3">
+                    <SettingsSelectors
+                      idPrefix={`edit-${workspace.id}`}
+                      value={settingsDraft}
+                      onChange={setSettingsDraft}
+                    />
+                    <div className="flex justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setSettingsTarget(null)}
+                        className="rounded-lg border border-edge px-3 py-1.5 text-xs text-slate-300 hover:bg-surface-800"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleSaveSettings(workspace, settingsDraft)}
+                        className="rounded-lg bg-accent-500 px-3 py-1.5 text-xs font-medium text-surface-950 hover:bg-accent-400"
+                      >
+                        Save settings
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
 
                 <div className="mt-3 flex items-center justify-between border-t border-edge pt-3">
                   <span className="text-[11px] text-slate-600">
                     Created {formatDate(workspace.created_at)}
                   </span>
-                  <button
-                    onClick={() => setDeleteTarget(workspace)}
-                    className="flex items-center gap-1.5 rounded px-2 py-1 text-[11px] text-slate-500 hover:bg-danger-400/10 hover:text-danger-400"
-                  >
-                    <Icon name="trash" size={13} />
-                    Delete
-                  </button>
+                  <div className="flex items-center gap-1">
+                    <button
+                      onClick={() => {
+                        setSettingsTarget(workspace);
+                        setSettingsDraft({
+                          mode: workspace.mode,
+                          classification: workspace.classification,
+                        });
+                      }}
+                      className="rounded px-2 py-1 text-[11px] text-slate-400 hover:bg-surface-800 hover:text-accent-400"
+                    >
+                      Edit settings
+                    </button>
+                    <button
+                      onClick={() => setDeleteTarget(workspace)}
+                      className="flex items-center gap-1.5 rounded px-2 py-1 text-[11px] text-slate-500 hover:bg-danger-400/10 hover:text-danger-400"
+                    >
+                      <Icon name="trash" size={13} />
+                      Delete
+                    </button>
+                  </div>
                 </div>
               </Card>
             ))}
@@ -212,6 +412,30 @@ export function WorkspacesPage() {
         destructive
         onConfirm={() => void handleDelete()}
         onCancel={() => setDeleteTarget(null)}
+      />
+
+      <ConfirmDialog
+        open={Boolean(pendingConfirm)}
+        title="Make this workspace less restrictive?"
+        description={
+          pendingConfirm
+            ? `“${pendingConfirm.workspace.name}” will change from ${modeLabel(
+                pendingConfirm.workspace.mode,
+              )} / ${classificationLabel(
+                pendingConfirm.workspace.classification,
+              )} to ${modeLabel(pendingConfirm.next.mode)} / ${classificationLabel(
+                pendingConfirm.next.classification,
+              )}. Existing approvals are invalidated. Sending still needs the administrator switch and your approval each time.`
+            : ""
+        }
+        confirmLabel="Save changes"
+        destructive
+        onConfirm={() => {
+          if (pendingConfirm) {
+            void applySettings(pendingConfirm.workspace, pendingConfirm.next);
+          }
+        }}
+        onCancel={() => setPendingConfirm(null)}
       />
     </div>
   );

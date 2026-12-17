@@ -10,11 +10,16 @@ test("workspace → upload → parse → privacy scan works against the real API
 }) => {
   await page.goto("/#/workspaces");
 
-  // Create a workspace through the UI.
+  // Create a workspace through the UI, choosing an internal, controlled-external
+  // workspace entirely from the screen (the v1.1 T2 flow).
   await page.getByRole("button", { name: "New workspace" }).click();
   await page.getByPlaceholder("e.g. Payments Platform Review").fill("Integration WS");
+  await page.getByLabel("Workspace mode").selectOption("controlled_external");
+  await page.getByLabel("Classification").selectOption("internal");
   await page.getByRole("button", { name: "Create workspace" }).click();
   await expect(page.getByText("Integration WS").first()).toBeVisible();
+  await expect(page.getByText("Controlled External").first()).toBeVisible();
+  await expect(page.getByText("Internal").first()).toBeVisible();
 
   // Upload a text document from the Documents screen (real multipart POST).
   // mimeType "" reproduces the browser behaviour that previously caused a 415.

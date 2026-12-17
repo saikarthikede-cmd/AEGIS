@@ -236,6 +236,81 @@ def test_approval_rejects_changed_workspace_classification() -> None:
     assert result == (False, "approval_classification_changed")
 
 
+def test_approval_rejected_after_workspace_mode_or_classification_change(
+    client, app, workspace, monkeypatch
+) -> None:
+    """An approval is bound to the workspace's mode/classification at preview time.
+
+    Changing either through PATCH invalidates any approval made before the change,
+    so an old authorization cannot be replayed under looser settings.
+    """
+    from datetime import timedelta
+
+    from app.provider_gateway.approval_service import create_approval, is_valid
+
+    session = app.state.db.session_factory()
+    ws = session.get(Workspace, workspace["id"])
+    ws.mode = "controlled_external"
+    ws.classification = "internal"
+    session.commit()
+
+    approval = create_approval(
+        session,
+        workspace_id=ws.id,
+        workspace_mode=ws.mode,
+        classification=ws.classification,
+        provider="groq",
+        agent="architecture_analysis",
+        task="review",
+        policy_version="1",
+        payload_hash="a" * 64,
+        ttl=timedelta(minutes=5),
+    )
+    approval.decision = "approved"
+    approval.proof_hash = "proof"
+    session.commit()
+
+    def check() -> tuple[bool, str]:
+        # Read the workspace through a fresh session so the PATCH committed by
+        # the API (a different session) is visible.
+        current_session = app.state.db.session_factory()
+        try:
+            current = current_session.get(Workspace, workspace["id"])
+            return is_valid(
+                approval,
+                workspace_id=current.id,
+                workspace_mode=current.mode,
+                classification=current.classification,
+                provider="groq",
+                agent="architecture_analysis",
+                task="review",
+                policy_version="1",
+                payload_hash="a" * 64,
+            )
+        finally:
+            current_session.close()
+
+    assert check() == (True, "ok")
+
+    # Loosen the mode; the approval no longer binds.
+    assert (
+        client.patch(f"/api/v1/workspaces/{ws.id}", json={"mode": "strict_local"}).status_code
+        == 200
+    )
+    assert check() == (False, "approval_workspace_mode_changed")
+
+    # Restore the mode and lower the classification; the approval is invalid again.
+    assert (
+        client.patch(
+            f"/api/v1/workspaces/{ws.id}",
+            json={"mode": "controlled_external", "classification": "public"},
+        ).status_code
+        == 200
+    )
+    assert check() == (False, "approval_classification_changed")
+    session.close()
+
+
 def test_gateway_transmits_once_only_with_all_controls(client, app, workspace) -> None:
     session = app.state.db.session_factory()
     ws = session.get(Workspace, workspace["id"])

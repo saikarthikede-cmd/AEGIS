@@ -14,6 +14,58 @@ export function modeLabel(mode: string | undefined): string {
   return "Unknown";
 }
 
+export function classificationLabel(classification: string | undefined): string {
+  switch (classification) {
+    case "protected":
+      return "Protected";
+    case "internal":
+      return "Internal";
+    case "public":
+      return "Public";
+    default:
+      return "Unknown";
+  }
+}
+
+// Mode and classification are independent knobs. Sending also requires an
+// administrator to switch external egress on, so these describe local intent.
+export function modeDescription(mode: string): string {
+  return mode === "controlled_external"
+    ? "Controlled external: sanitized excerpts may be approved and sent to the provider."
+    : "Local only: documents are processed and searched on this PC and never sent.";
+}
+
+export function classificationDescription(classification: string): string {
+  switch (classification) {
+    case "protected":
+      return "Protected: never sent, whatever the mode.";
+    case "internal":
+      return "Internal: may be sent in controlled external mode, after you approve it.";
+    case "public":
+      return "Public: lowest sensitivity; still requires approval to send.";
+    default:
+      return "";
+  }
+}
+
+const CLASSIFICATION_RANK: Record<string, number> = {
+  protected: 2,
+  internal: 1,
+  public: 0,
+};
+
+// True when moving from `before` to `after` loosens either knob: switching to
+// controlled external, or lowering the classification.
+export function isLessRestrictive(
+  before: { mode: string; classification: string },
+  after: { mode: string; classification: string },
+): boolean {
+  if (before.mode !== after.mode && after.mode === "controlled_external") return true;
+  const beforeRank = CLASSIFICATION_RANK[before.classification] ?? 2;
+  const afterRank = CLASSIFICATION_RANK[after.classification] ?? 2;
+  return afterRank < beforeRank;
+}
+
 export function formatDateTime(value: string): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
