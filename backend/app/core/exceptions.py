@@ -69,6 +69,13 @@ class PayloadTooLargeError(AegisError):
     status_code = HTTPStatus.REQUEST_ENTITY_TOO_LARGE
 
 
+class NoMatchingContentError(AegisError):
+    """Retrieval returned nothing usable; there is no payload to approve."""
+
+    code = "no_matching_content"
+    status_code = HTTPStatus.UNPROCESSABLE_ENTITY
+
+
 class StorageBusyError(AegisError):
     """Transient write contention (SQLite single-writer). Safe to retry."""
 

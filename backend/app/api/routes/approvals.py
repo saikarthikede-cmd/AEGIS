@@ -126,6 +126,7 @@ def create_approval_preview(
             embedder=embedder,
             adapter=adapter,
             egress_enabled=settings.external_egress_enabled,
+            cumulative_limit_bytes=settings.disclosure_cumulative_limit_bytes,
         )
     except IndexIntegrityError as exc:
         raise _error("workspace_index_unavailable", "Rebuild the workspace index", 409) from exc

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { ApiError, apiRequest } from "../services/api";
 import {
   approveExactPreview,
@@ -12,6 +13,7 @@ import { getBrokeredResult } from "../services/history";
 import type { BrokeredResult } from "../services/history";
 import type { WorkspaceList } from "../types/api";
 import { Badge, Card, ErrorBanner, PageHeader, Spinner } from "../components/ui";
+import { denialGuidance } from "../lib/approvalMessages";
 
 interface ProviderStatus {
   name: string;
@@ -39,6 +41,7 @@ export function ApprovalPage() {
   const [result, setResult] = useState<BrokeredResult | null>(null);
   const [credential, setCredential] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [previewErrorCode, setPreviewErrorCode] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -113,6 +116,7 @@ export function ApprovalPage() {
     if (!workspaceId || !query.trim() || !task.trim()) return;
     setBusy(true);
     setError(null);
+    setPreviewErrorCode(null);
     setNotice(null);
     setPreview(null);
     setApprovedId(null);
@@ -130,6 +134,9 @@ export function ApprovalPage() {
       });
       setPreview(result);
     } catch (cause) {
+      if (cause instanceof ApiError) {
+        setPreviewErrorCode(cause.code);
+      }
       setError(cause instanceof Error ? cause.message : "Could not build a preview.");
     } finally {
       setBusy(false);
@@ -188,17 +195,35 @@ export function ApprovalPage() {
   }
 
   const activeWorkspace = workspaces.find((item) => item.id === workspaceId);
+  const guidance = denialGuidance(previewErrorCode ?? preview?.policy?.reason);
 
   return (
     <div>
       <PageHeader
         title="Approval Center"
-        subtitle="Phase 4 gateway is dormant. This page prepares and reviews exact sanitized payloads; transmission is disabled."
+        subtitle="Prepare and review the exact sanitized payload, then approve it. Sending is controlled by the administrator switch."
         actions={<button onClick={() => void reload()} className="rounded-lg border border-edge px-3 py-1.5 text-sm text-slate-300 hover:bg-surface-800">Refresh</button>}
       />
 
       {loading ? <Spinner label="Loading local provider and workspace status…" /> : null}
       {error ? <ErrorBanner message={error} /> : null}
+      {guidance ? (
+        <div
+          role="note"
+          className="mb-4 rounded-lg border border-warn-400/30 bg-warn-400/10 px-4 py-3 text-sm text-warn-200"
+        >
+          <p className="font-medium">{guidance.sentence}</p>
+          <p className="mt-1 text-warn-300/90">{guidance.nextStep}</p>
+          {guidance.linkPath ? (
+            <Link
+              to={guidance.linkPath}
+              className="mt-1 inline-block text-xs font-medium text-accent-400 hover:underline"
+            >
+              {guidance.linkLabel ?? "Open"}
+            </Link>
+          ) : null}
+        </div>
+      ) : null}
       {notice ? <div role="status" className="mb-4 rounded-lg border border-accent-500/30 bg-accent-500/10 px-4 py-3 text-sm text-accent-300">{notice}</div> : null}
 
       {!loading ? (
@@ -210,7 +235,9 @@ export function ApprovalPage() {
                 <p className="mt-1 text-xs text-slate-500">{provider?.endpoint} · {provider?.model}</p>
               </div>
               <Badge tone={provider?.egress_enabled ? "warn" : "accent"}>
-                {provider?.egress_enabled ? "Egress enabled by configuration" : "Dormant — no network requests"}
+                {provider?.egress_enabled
+                  ? "Sending enabled by administrator"
+                  : "Sending disabled — no network requests"}
               </Badge>
             </div>
             <div className="mt-3 border-t border-edge pt-3">
