@@ -1,0 +1,14 @@
+# Known UPI handles (public, made-up-free list of provider handle suffixes).
+# These are the handles for which an "@handle" match is treated as a high-confidence
+# UPI ID without further context. Other handles are only treated as UPI when the
+# words UPI or VPA appear nearby. One handle per line; '#' starts a comment.
+okaxis
+oksbi
+okhdfcbank
+okicici
+ybl
+ibl
+axl
+paytm
+apl
+upi

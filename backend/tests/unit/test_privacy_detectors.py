@@ -188,6 +188,10 @@ _SECRET_SAMPLES: dict[Category, str] = {
     Category.CREDIT_CARD: "card 4111 1111 1111 1111",
     Category.IBAN: "IBAN GB82 WEST 1234 5698 7654 32",
     Category.SSN: "ssn 123-45-6789",
+    Category.AADHAAR: "Aadhaar number: 2345 6789 0124",
+    Category.PAN: "PAN ABCPK1234F is on file.",
+    Category.BANK_ACCOUNT: "Account number 50100234567891 for payout.",
+    Category.UPI_ID: "Pay to UPI ID asha.verma@okaxis today.",
 }
 
 
@@ -218,3 +222,103 @@ def test_sanitized_secret_is_not_re_detected(tmp_path: Path, category: Category)
         f"{category.value} left re-detectable secrets {sorted(c.value for c in residual)} "
         f"in {result.text!r}"
     )
+
+
+# --- v1.2 rules: a match test and a near miss for each ------------------------
+def test_aadhaar_requires_verhoeff_or_label() -> None:
+    assert Category.AADHAAR in _categories("Aadhaar number: 2345 6789 0124")
+    assert Category.AADHAAR in _categories("UID 2345 6789 0124 on file")
+    assert Category.AADHAAR in _categories("Aadhaar 234567890123 noted")  # labelled, bad check
+    # A 12-digit run with a failing check and no label is not reported.
+    assert Category.AADHAAR not in _categories("reference 234567890123 today")
+
+
+def test_pan_requires_shape_and_fourth_letter() -> None:
+    assert Category.PAN in _categories("PAN ABCPK1234F is on file")
+    assert Category.PAN in _categories("PAN AAACZ9876Q")  # fourth letter Z is allowed
+    # Fourth letter outside the allowed set is only reported when PAN is nearby.
+    assert Category.PAN not in _categories("code ABCDE1234F")
+    assert Category.PAN in _categories("PAN code ABCDE1234F")
+    assert Category.PAN not in _categories("ORDER 12345ABCDE")
+
+
+def test_gstin_requires_checksum() -> None:
+    assert Category.GSTIN in _categories("GSTIN: 29ABCPK1234F1Z1")
+    assert Category.GSTIN not in _categories("GSTIN: 29ABCPK1234F1Z2")
+
+
+def test_ifsc_shape() -> None:
+    assert Category.IFSC in _categories("IFSC HDFC0001234 used")
+    assert Category.IFSC not in _categories("code HDFC1001234 used")
+
+
+def test_upi_needs_known_handle_or_label() -> None:
+    assert Category.UPI_ID in _categories("Pay to UPI ID asha.verma@okaxis today")
+    assert Category.UPI_ID in _categories("UPI 9988776655@randombank now")
+    # An ordinary email (dotted domain) is an email, not a UPI ID.
+    categories = _categories("write to asha.verma@example.com")
+    assert Category.EMAIL in categories and Category.UPI_ID not in categories
+    # An unknown handle with no UPI/VPA context is not a UPI ID.
+    assert Category.UPI_ID not in _categories("handle asha@randombank here")
+
+
+def test_bank_account_needs_keyword_context() -> None:
+    assert Category.BANK_ACCOUNT in _categories("Account number 50100234567891")
+    assert Category.BANK_ACCOUNT in _categories("A/c 912010045678901 for NEFT")
+    assert Category.BANK_ACCOUNT not in _categories("reference 50100234567891")
+
+
+def test_indian_mobile_prefix_and_bare() -> None:
+    assert Category.PHONE in _categories("Call +91 98765 43210")
+    assert Category.PHONE in _categories("Call 98451-23456")
+    assert Category.PHONE in _categories("WhatsApp 9812345678 now")
+    # A bare 10-digit number is still caught by the retained US-style phone rule;
+    # the Indian-specific rule only adds confidence for prefixed/separated forms.
+    assert Category.PHONE in _categories("order 9812345678 shipped")
+
+
+def test_amex_and_issuer_cards() -> None:
+    assert Category.CREDIT_CARD in _categories("Amex 3782 822463 10005")
+    assert Category.CREDIT_CARD in _categories("card 4111 1111 1111 1111")
+    # 15 digits with a non-Amex prefix are not cards.
+    assert Category.CREDIT_CARD not in _categories("id 1234 567890 12345")
+
+
+def test_public_ipv4_excludes_private_and_version() -> None:
+    assert Category.IPV4_PUBLIC in _categories("gateway 203.0.113.45")
+    assert Category.IPV4_PUBLIC in _categories("client 8.8.4.4 today")
+    assert Category.IPV4_PUBLIC not in _categories("host 10.0.0.5")
+    assert Category.IPV4_PUBLIC not in _categories("host 127.0.0.1")
+    assert Category.IPV4_PUBLIC not in _categories("version 1.2.3.4 released")
+    assert Category.IPV4_PUBLIC not in _categories("bad address 999.1.1.1")
+
+
+def test_password_setting_matches_whole_identifier() -> None:
+    for text in (
+        "DB_PASSWORD=Sup3rSecret!",
+        "JWT_SECRET=k9fQ2mZx81LpWq",
+        "export SMTP_PASS=mailer-Pa55",
+        '"smtpPass": "Harbour-Lights-9"',
+        "client_secret = 'Zebra!Passw0rd'",
+    ):
+        assert Category.PASSWORD_ASSIGNMENT in _categories(text), text
+
+
+def test_password_setting_ignores_placeholders_and_refs() -> None:
+    for text in (
+        "password: ${DB_PASSWORD}",
+        "SECRET=os.environ['SECRET']",
+        "api_key = <your-key>",
+        "enable_password = true",
+        "password_version = 3",
+        'token = "changeme"',
+    ):
+        assert Category.PASSWORD_ASSIGNMENT not in _categories(text), text
+
+
+def test_password_in_prose() -> None:
+    assert Category.PASSWORD_ASSIGNMENT in _categories("The admin password is Monsoon#2026")
+    assert Category.PASSWORD_ASSIGNMENT in _categories("the passcode was Tundra#771")
+    assert Category.PASSWORD_ASSIGNMENT in _categories("login password CyanFox42 used")
+    # The word 'password' with no actual value nearby is not a finding.
+    assert Category.PASSWORD_ASSIGNMENT not in _categories("the password policy is strict")

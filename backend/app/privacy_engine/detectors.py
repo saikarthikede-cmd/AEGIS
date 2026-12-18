@@ -1,8 +1,13 @@
 """Deterministic local detectors.
 
 Each recognizer returns candidate spans; category-specific validators (Luhn for
-cards, mod-97 for IBAN, entropy for secrets) reduce false positives. No detector
-performs network I/O or executes document content.
+cards, mod-97 for IBAN, Verhoeff for Aadhaar, a base-36 checksum for GSTIN,
+entropy for secrets) reduce false positives. No detector performs network I/O or
+executes document content.
+
+The rules are written from the *formats* of the identifiers, not from any sample
+sentence. Detection is linear in the input length: every regex uses bounded
+quantifiers and the only multi-pass work is over a bounded candidate window.
 """
 
 from __future__ import annotations
@@ -10,6 +15,7 @@ from __future__ import annotations
 import math
 import re
 from collections import Counter
+from pathlib import Path
 
 from app.privacy_engine.contracts import Category, Finding
 
@@ -31,13 +37,46 @@ _CONNECTION_STRING = re.compile(
     r"[^\s:@/]+:[^\s@/]+@[^\s]+",
     re.IGNORECASE,
 )
-_PASSWORD_ASSIGNMENT = re.compile(
-    r"(?i)\b[\"']?(?:password|passwd|pwd|secret|api[_\- ]?key|access[_\- ]?token"
-    r"|client[_\- ]?secret)[\"']?\s*[:=]\s*[\"']?"
-    r"(?!(?:\[REDACTED:[a-z0-9_]+\]|\[\[AEGIS:TOKEN:[0-9a-f]+\]\])(?![^\s\"',;}\].)]))"
-    r"(\[DEMO[ \t]+[^\]\r\n]{1,100}\]|[^\s\"',;}\]]{4,})"
+# A complete AEGIS marker/token must never be re-detected as a secret, or a
+# sanitized payload would keep matching its own placeholder (v1.1 invariant).
+_MARKER_OR_TOKEN = r"(?:\[REDACTED:[a-z0-9_]+\]|\[\[AEGIS:TOKEN:[0-9a-f]+\]\])"
+# Skip a value only when a *complete* marker/token is present and not followed by
+# more value characters. A partial marker (marker followed by more value text) is
+# still detected, exactly as in v1.1.
+_AEGIS_MARKER_SKIP = rf"(?!(?:{_MARKER_OR_TOKEN})(?![^\s\"',;}}\].)]))"
+
+# Passwords assigned in config-style text. Unlike v1.1 this no longer starts with
+# ``\b`` (``_`` is a word character, so ``DB_PASSWORD=`` never matched). The whole
+# identifier is captured so it can be normalised and its last word inspected.
+_SETTING_IDENTIFIER = r"[\"']?(?P<ident>[A-Za-z_][A-Za-z0-9_.]*)[\"']?"
+_SETTING_SEP = r"\s*[:=]\s*"
+_SETTING_VALUE = (
+    rf"[\"']?{_AEGIS_MARKER_SKIP}(?P<value>"
+    r"\[DEMO[ \t]+[^\]\r\n]{1,100}\]"
+    r"|[^\s\"',;}\]]{4,}"
+    r")"
+)
+_PASSWORD_SETTING = re.compile(
+    rf"(?i){_SETTING_IDENTIFIER}{_SETTING_SEP}{_SETTING_VALUE}"
 )
 _DEMO_CREDENTIAL = re.compile(r"(?i)\[DEMO[ \t]+[a-z0-9_ -]{1,80} (?:key|token|password|secret)\]")
+# Password stated in prose: "password is X", "pwd: X", "the passcode was X".
+_PASSWORD_PROSE = re.compile(
+    r"(?i)\b(?:password|passwd|pwd|passcode|pass phrase|passphrase)"
+    r"\s*(?:is|was|:|=)\s*"
+    rf"[\"']?{_AEGIS_MARKER_SKIP}"
+    r"(?P<value>[^\s\"',;}\]]{4,})"
+)
+# "login password X" style, where a qualifier word names the credential and no
+# connector verb is present. The qualifier set is narrow to avoid flagging prose
+# such as "the password policy".
+_PASSWORD_PROSE_QUALIFIED = re.compile(
+    r"(?i)\b(?:login|admin|user|root|master|service|app|db|database|smtp|wifi|"
+    r"redis|mysql|postgres|router|vpn)\s+"
+    r"(?:password|passwd|pwd|passcode|pass ?phrase)\s+"
+    rf"[\"']?{_AEGIS_MARKER_SKIP}"
+    r"(?P<value>[^\s\"',;}\]]{4,})"
+)
 # Restrict names to explicit contact and business contexts to avoid masking headings.
 _NAME_PART = r"[A-Z][a-zA-Z'’-]{1,48}"
 _CONTACT = re.compile(
@@ -55,23 +94,115 @@ _EMAIL = re.compile(
     r"(?:[A-Za-z0-9](?:[A-Za-z0-9\-]{0,61}[A-Za-z0-9])?\.)+"
     r"[A-Za-z]{2,63}(?![A-Za-z0-9\-])"
 )
+# US-style phone: optional country code, then 3+3+4 with separators.
 _PHONE = re.compile(r"(?<!\d)(?:\+?\d{1,3}[ .\-]?)?(?:\(?\d{3}\)?[ .\-]?)\d{3}[ .\-]?\d{4}(?!\d)")
-_IPV4 = re.compile(
+_IPV4_PRIVATE = re.compile(
     r"\b(?:10(?:\.\d{1,3}){3}|192\.168(?:\.\d{1,3}){2}|"
     r"172\.(?:1[6-9]|2\d|3[01])(?:\.\d{1,3}){2})\b"
 )
-_CARD = re.compile(r"(?<!\d)(?:\d[ -]?){15}\d(?!\d)")
-_IBAN = re.compile(r"\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]{2,4}){3,8}\b")
+# Any dotted quad; validity (0-255, no leading zeros) and the public/private split
+# are decided in code so the regex stays a cheap prefilter.
+_IPV4_CANDIDATE = re.compile(
+    r"(?<![\w.])(?P<ip>\d{1,3}(?:\.\d{1,3}){3})(?!\d)(?!\.\d)"
+)
+_IPV4_VERSION_PREFIX = re.compile(r"(?i)\b(?:version|ver|v)\s*$")
+
+# Aadhaar: 12 digits, first digit 2-9, optional single space or dash every 4.
+_AADHAAR = re.compile(r"(?<!\d)([2-9]\d{3}[ -]?\d{4}[ -]?\d{4})(?!\d)")
+# Aadhaar/UIN mention label; a 12-digit group nearby is masked even if the check
+# fails (owner rule). The window is bounded to keep this linear.
+_AADHAAR_LABEL = re.compile(r"(?i)\b(?:aadhaar|aadhar|uid)\b")
+# PAN: five letters, four digits, one letter (fourth letter in a fixed set).
+_PAN_LABEL = re.compile(r"(?i)\bpan\b")
+_PAN_CANDIDATE = re.compile(r"(?<![A-Za-z0-9])[A-Z]{5}[0-9]{4}[A-Z](?![A-Za-z0-9])")
+
+_GSTIN = re.compile(r"(?<![A-Za-z0-9])(\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z])(?![A-Za-z0-9])")
+_IFSC = re.compile(r"(?<![A-Za-z0-9])([A-Z]{4}0[A-Z0-9]{6})(?![A-Za-z0-9])")
+# UPI: local part then @handle. The handle has letters only and no dot, so an
+# ordinary email (a dot after the @) never matches.
+_UPI = re.compile(r"(?<![A-Za-z0-9._%+\-])([A-Za-z0-9._\-]{2,64}@[A-Za-z]{2,64})(?![A-Za-z0-9.\-])")
+# UPI mentioned explicitly, then a looser candidate nearby.
+_UPI_LABEL = re.compile(r"(?i)\b(?:upi|vpa)\b")
+# Bank account: 9-18 digits, only near an account keyword (bounded window).
+_BANK_ACCOUNT = re.compile(r"(?<!\d)(\d{9,18})(?!\d)")
+_BANK_LABEL = re.compile(
+    r"(?i)\b(?:account|a/c|acct|savings|current|beneficiary|ifsc)\b"
+)
+# Indian mobile: optional +91/91/0 prefix, then a 6-9 leading digit and 9 more
+# digits, with an optional single separator after the prefix and after the first
+# five digits. The retained US-style rule already catches bare 10-digit runs; this
+# rule adds the prefixed/separated Indian forms with higher confidence.
+_INDIAN_MOBILE_STRONG = re.compile(
+    r"(?<!\d)(?P<mobile>"
+    r"(?:\+91|91|0)[ -]?[6-9]\d{4}[ -]?\d{5}"
+    r"|[6-9]\d{4}[ -]\d{5}"
+    r")(?!\d)"
+)
+# Cards: 13-19 digits with separators; issuer prefix and Luhn are checked in code.
+_CARD = re.compile(r"(?<!\d)(?:\d[ -]?){12,18}\d(?!\d)")
 _SSN = re.compile(r"\b\d{3}-\d{2}-\d{4}\b")
+_IBAN = re.compile(r"\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]{2,4}){3,8}\b")
 # Entropy candidates: long base64/hex-ish tokens not already covered above.
 _ENTROPY_CANDIDATE = re.compile(r"\b[A-Za-z0-9+/=_\-]{24,}\b")
 # AEGIS's own sanitization placeholders are safe by construction; never re-flag
 # them as secrets/PII (doing so would make every sanitized payload fail policy).
 _AEGIS_TOKEN = re.compile(r"\[\[AEGIS:TOKEN:[0-9a-f]{32}\]\]")
 
-_LUHN_MIN = 13
+_LUHM_MIN = 13
+
+# --- category sets -----------------------------------------------------------
+_WEAK_PASSWORD_WORDS = frozenset({"pass", "token", "key"})
+_STRONG_PASSWORD_WORDS = frozenset(
+    {"password", "passwd", "pwd", "passphrase", "secret", "apikey"}
+)
+_PASSWORD_TAIL_WORDS = _WEAK_PASSWORD_WORDS | _STRONG_PASSWORD_WORDS
+_VERHOEFF_D = (
+    (0, 1, 2, 3, 4, 5, 6, 7, 8, 9),
+    (1, 2, 3, 4, 0, 6, 7, 8, 9, 5),
+    (2, 3, 4, 0, 1, 7, 8, 9, 5, 6),
+    (3, 4, 0, 1, 2, 8, 9, 5, 6, 7),
+    (4, 0, 1, 2, 3, 9, 5, 6, 7, 8),
+    (5, 9, 8, 7, 6, 0, 4, 3, 2, 1),
+    (6, 5, 9, 8, 7, 1, 0, 4, 3, 2),
+    (7, 6, 5, 9, 8, 2, 1, 0, 4, 3),
+    (8, 7, 6, 5, 9, 3, 2, 1, 0, 4),
+    (9, 8, 7, 6, 5, 4, 3, 2, 1, 0),
+)
+_VERHOEFF_P = (
+    (0, 1, 2, 3, 4, 5, 6, 7, 8, 9),
+    (1, 5, 7, 6, 2, 8, 3, 0, 9, 4),
+    (5, 8, 0, 3, 7, 9, 6, 1, 4, 2),
+    (8, 9, 1, 6, 0, 4, 3, 5, 2, 7),
+    (9, 4, 5, 3, 1, 2, 6, 8, 7, 0),
+    (4, 2, 8, 6, 5, 7, 3, 9, 0, 1),
+    (2, 7, 9, 3, 8, 0, 6, 4, 1, 5),
+    (7, 0, 4, 6, 9, 1, 3, 2, 5, 8),
+)
+_GSTIN_ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+_PAN_FOURTH_LETTERS = frozenset("ABCFGHLJPT")
+_MOBILE_PREFIXES = ("+91", "91", "0")
+_PLACEHOLDER_WORDS = ("your", "xxx", "changeme", "example", "placeholder")
+_ENV_REFERENCES = ("${", "process.env", "os.environ", "getenv(", "%env")
+
+_UPI_HANDLES_PATH = Path(__file__).with_name("data") / "upi_handles.txt"
 
 
+def _load_upi_handles() -> frozenset[str]:
+    try:
+        lines = _UPI_HANDLES_PATH.read_text(encoding="utf-8").splitlines()
+    except OSError:  # pragma: no cover - data file ships alongside the module
+        return frozenset()
+    return frozenset(
+        line.strip().lower()
+        for line in lines
+        if line.strip() and not line.lstrip().startswith("#")
+    )
+
+
+_KNOWN_UPI_HANDLES = _load_upi_handles()
+
+
+# --- helpers -----------------------------------------------------------------
 def _find_private_keys(text: str) -> list[Finding]:
     """Find complete private-key blocks in linear time.
 
@@ -143,6 +274,119 @@ def _iban_valid(value: str) -> bool:
         return False
 
 
+def _verhoeff_valid(digits: str) -> bool:
+    if not digits.isdigit():
+        return False
+    check = 0
+    for index, char in enumerate(reversed(digits)):
+        check = _VERHOEFF_D[check][_VERHOEFF_P[index % 8][int(char)]]
+    return check == 0
+
+
+def _gstin_valid(value: str) -> bool:
+    if len(value) != 15:
+        return False
+    total = 0
+    for index, char in enumerate(value[:14]):
+        try:
+            value_index = _GSTIN_ALPHABET.index(char)
+        except ValueError:
+            return False
+        product = value_index * (2 if index % 2 else 1)
+        quotient, remainder = divmod(product, 36)
+        total += quotient + remainder
+    expected = (36 - total % 36) % 36
+    return _GSTIN_ALPHABET[expected] == value[14]
+
+
+def _card_issuer_ok(digits: str) -> bool:
+    if digits.startswith("4"):
+        return len(digits) in (13, 16, 19)
+    if digits.startswith(("34", "37")):
+        return len(digits) == 15
+    if 51 <= int(digits[:2]) <= 55:
+        return len(digits) == 16
+    if 2221 <= int(digits[:4]) <= 2720:
+        return len(digits) == 16
+    if digits.startswith(("60", "65", "81", "82")):
+        return len(digits) in (16, 19)
+    if digits.startswith("508"):
+        return len(digits) in (16, 19)
+    if digits.startswith("6011"):
+        return len(digits) in (16, 19)
+    if digits.startswith(("30", "36", "38")):
+        return len(digits) == 14
+    return False
+
+
+def _valid_ipv4(value: str) -> bool:
+    parts = value.split(".")
+    if len(parts) != 4:
+        return False
+    for part in parts:
+        if not part.isdigit() or (len(part) > 1 and part[0] == "0"):
+            return False
+        if int(part) > 255:
+            return False
+    return True
+
+
+def _is_private_ipv4(value: str) -> bool:
+    parts = [int(p) for p in value.split(".")]
+    if parts[0] == 10:
+        return True
+    if parts[0] == 192 and parts[1] == 168:
+        return True
+    return parts[0] == 172 and 16 <= parts[1] <= 31
+
+
+def _is_loopback_ipv4(value: str) -> bool:
+    parts = [int(p) for p in value.split(".")]
+    return parts[0] == 127
+
+
+def _looks_like_value(value: str) -> bool:
+    """Reject obvious non-secrets for a labelled password value."""
+    lowered = value.lower()
+    if lowered in {"true", "false", "null", "none"}:
+        return False
+    if any(reference in value for reference in _ENV_REFERENCES):
+        return False
+    if value.startswith("<") or value.endswith(">"):
+        return False
+    if lowered.startswith("your-") or lowered.startswith("your_"):
+        return False
+    if lowered in {"xxx", "xxxx", "xxxxx"}:
+        return False
+    return not (_AEGIS_TOKEN.fullmatch(value) or re.fullmatch(_MARKER_OR_TOKEN, value))
+
+
+def _identifier_tail_word(identifier: str) -> str:
+    """Last meaningful word of a config identifier, camelCase-aware."""
+    parts: list[str] = []
+    for chunk in re.split(r"[_\-.]", identifier):
+        for piece in re.findall(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|[0-9]+|[A-Z]+", chunk):
+            parts.append(piece)
+    return parts[-1].lower() if parts else identifier.lower()
+
+
+def _weak_value_ok(value: str) -> bool:
+    classes = sum(
+        (
+            any(c.islower() for c in value),
+            any(c.isupper() for c in value),
+            any(c.isdigit() for c in value),
+        )
+    )
+    return len(value) >= 8 and classes >= 2
+
+
+def _label_near(text: str, position: int, label: re.Pattern[str], *, window: int) -> bool:
+    """True when ``label`` occurs within ``window`` characters before ``position``."""
+    start = max(0, position - window)
+    return label.search(text, start, position) is not None
+
+
 def _find_all(
     pattern: re.Pattern[str],
     text: str,
@@ -185,31 +429,181 @@ def detect(text: str) -> list[Finding]:
     findings += _find_all(
         _CONNECTION_STRING, text, Category.CONNECTION_STRING, "connection_string", 0.9
     )
-    assignments = _find_all(
-        _PASSWORD_ASSIGNMENT, text, Category.PASSWORD_ASSIGNMENT, "password_assignment", 0.8,
-        group=1,
-    )
-    findings += assignments
-    assigned = {f.start for f in assignments}
+
+    # Passwords: config-style identifiers plus prose. The identifier's last word is
+    # inspected; weak words (pass/token/key) need a stronger-looking value.
+    for match in _PASSWORD_SETTING.finditer(text):
+        identifier = match.group("ident")
+        value = match.group("value")
+        tail = _identifier_tail_word(identifier)
+        if tail not in _PASSWORD_TAIL_WORDS:
+            continue
+        if any(word in identifier.lower() for word in _PLACEHOLDER_WORDS):
+            # A placeholder identifier is not a real credential.
+            continue
+        if not _looks_like_value(value):
+            continue
+        if tail in _WEAK_PASSWORD_WORDS and not _weak_value_ok(value):
+            # pass/token/key are common words; require a value that looks secret.
+            continue
+        if tail in _STRONG_PASSWORD_WORDS and len(value) < 4:
+            continue
+        start, end = match.span("value")
+        findings.append(
+            Finding(
+                category=Category.PASSWORD_ASSIGNMENT,
+                start=start,
+                end=end,
+                detector="password_setting",
+                confidence=0.85,
+                line=_line_of(text, start),
+                match=text[start:end],
+            )
+        )
+
+    prose_spans = {(f.start, f.end) for f in findings}
+    for pattern, detector, confidence in (
+        (_PASSWORD_PROSE, "password_prose", 0.7),
+        (_PASSWORD_PROSE_QUALIFIED, "password_prose_qualified", 0.65),
+    ):
+        for match in pattern.finditer(text):
+            if any(start <= match.start() < end for start, end in prose_spans):
+                continue
+            start, end = match.span("value")
+            value = text[start:end]
+            if not _looks_like_value(value):
+                continue
+            prose_spans.add((start, end))
+            findings.append(
+                Finding(
+                    category=Category.PASSWORD_ASSIGNMENT,
+                    start=start,
+                    end=end,
+                    detector=detector,
+                    confidence=confidence,
+                    line=_line_of(text, start),
+                    match=value,
+                )
+            )
+
+    assigned = {f.start for f in findings if f.category is Category.PASSWORD_ASSIGNMENT}
     findings.extend(
         f for f in _find_all(
             _DEMO_CREDENTIAL, text, Category.PASSWORD_ASSIGNMENT, "demo_credential", 0.9
         ) if f.start not in assigned
     )
+
     findings += _find_all(_CONTACT, text, Category.PERSON, "contact_name", 0.7, group=1)
     findings += _find_all(_ORGANIZATION, text, Category.ORGANIZATION, "organization", 0.6)
     findings += _find_all(_ISO_DATE, text, Category.DATE, "iso_date", 0.9)
     findings += _find_all(_EMAIL, text, Category.EMAIL, "email", 0.6)
     findings += _find_all(_SSN, text, Category.SSN, "ssn", 0.7)
-    findings += _find_all(_IPV4, text, Category.IPV4_PRIVATE, "ipv4_private", 0.7)
+    findings += _find_all(_IPV4_PRIVATE, text, Category.IPV4_PRIVATE, "ipv4_private", 0.7)
 
-    # Phone numbers are low-confidence; skip any span already claimed by a
-    # stronger detector (e.g. the digit run inside a Slack or bearer token).
+    # Aadhaar: a valid 12-digit number (Verhoeff), or a 12-digit group within 40
+    # characters after the words Aadhaar/UID even if the check fails.
+    for match in _AADHAAR.finditer(text):
+        compact = re.sub(r"[ -]", "", match.group(1))
+        labelled = _label_near(text, match.start(), _AADHAAR_LABEL, window=40)
+        if not (_verhoeff_valid(compact) or labelled):
+            continue
+        start, end = match.span(1)
+        findings.append(
+            Finding(
+                category=Category.AADHAAR,
+                start=start,
+                end=end,
+                detector="aadhaar_verhoeff" if _verhoeff_valid(compact) else "aadhaar_labelled",
+                confidence=0.9 if _verhoeff_valid(compact) else 0.75,
+                line=_line_of(text, start),
+                match=text[start:end],
+            )
+        )
+
+    # PAN: the standard shape with a restricted fourth letter, or any PAN-shaped
+    # token within 30 characters after the word PAN.
+    for match in _PAN_CANDIDATE.finditer(text):
+        value = match.group(0)
+        labelled = _label_near(text, match.start(), _PAN_LABEL, window=30)
+        if not (value[3] in _PAN_FOURTH_LETTERS or labelled):
+            continue
+        findings.append(
+            Finding(
+                category=Category.PAN,
+                start=match.start(),
+                end=match.end(),
+                detector="pan" if value[3] in _PAN_FOURTH_LETTERS else "pan_labelled",
+                confidence=0.85 if value[3] in _PAN_FOURTH_LETTERS else 0.7,
+                line=_line_of(text, match.start()),
+                match=value,
+            )
+        )
+
+    # GSTIN: 15 characters with a valid base-36 check character.
+    for match in _GSTIN.finditer(text):
+        value = match.group(1)
+        if _gstin_valid(value):
+            findings.append(
+                Finding(
+                    category=Category.GSTIN,
+                    start=match.start(1),
+                    end=match.end(1),
+                    detector="gstin_checksum",
+                    confidence=0.9,
+                    line=_line_of(text, match.start(1)),
+                    match=value,
+                )
+            )
+
+    # IFSC: four letters, a zero, then six letters/digits.
+    findings += _find_all(_IFSC, text, Category.IFSC, "ifsc", 0.8, group=1)
+
+    # UPI ID: a known handle is high-confidence; other handles need a nearby UPI/VPA.
+    # Email-shaped values (with a dotted domain) are already claimed by _EMAIL, so
+    # this only sees no-dot handles or explicitly-labelled UPI IDs.
+    strong_spans = [(f.start, f.end) for f in findings]
+    for match in _UPI.finditer(text):
+        if any(start <= match.start() < end for start, end in strong_spans):
+            continue
+        _local, _, handle = match.group(1).partition("@")
+        known = handle.lower() in _KNOWN_UPI_HANDLES
+        labelled = _label_near(text, match.start(), _UPI_LABEL, window=30)
+        if not (known or labelled):
+            continue
+        findings.append(
+            Finding(
+                category=Category.UPI_ID,
+                start=match.start(1),
+                end=match.end(1),
+                detector="upi_known_handle" if known else "upi_labelled",
+                confidence=0.9 if known else 0.75,
+                line=_line_of(text, match.start(1)),
+                match=match.group(1),
+            )
+        )
+
+    # Bank account: 9-18 digits near an account keyword.
+    for match in _BANK_ACCOUNT.finditer(text):
+        if not _label_near(text, match.start(), _BANK_LABEL, window=40):
+            continue
+        findings.append(
+            Finding(
+                category=Category.BANK_ACCOUNT,
+                start=match.start(1),
+                end=match.end(1),
+                detector="bank_account",
+                confidence=0.8,
+                line=_line_of(text, match.start(1)),
+                match=match.group(1),
+            )
+        )
+
+    # Phone numbers: keep the US-style rule, add Indian mobiles.
     strong_spans = [(f.start, f.end) for f in findings]
     for match in _PHONE.finditer(text):
         if not _plausible_phone(match.group(0)):
             continue
-        if any(start <= match.start() and match.start() < end for start, end in strong_spans):
+        if any(start <= match.start() < end for start, end in strong_spans):
             continue
         findings.append(
             Finding(
@@ -223,21 +617,38 @@ def detect(text: str) -> list[Finding]:
             )
         )
 
-    # Validated detectors.
+    for match in _INDIAN_MOBILE_STRONG.finditer(text):
+        raw = match.group("mobile")
+        if any(start <= match.start("mobile") < end for start, end in strong_spans):
+            continue
+        findings.append(
+            Finding(
+                category=Category.PHONE,
+                start=match.start("mobile"),
+                end=match.end("mobile"),
+                detector="indian_mobile",
+                confidence=0.8,
+                line=_line_of(text, match.start("mobile")),
+                match=raw,
+            )
+        )
+
+    # Validated card detectors (issuer prefix + Luhn).
     for match in _CARD.finditer(text):
         digits = re.sub(r"[ -]", "", match.group(0))
-        if len(digits) >= _LUHN_MIN and _luhn_valid(digits):
-            findings.append(
-                Finding(
-                    category=Category.CREDIT_CARD,
-                    start=match.start(),
-                    end=match.end(),
-                    detector="credit_card_luhn",
-                    confidence=0.9,
-                    line=_line_of(text, match.start()),
-                    match=match.group(0),
-                )
+        if len(digits) < _LUHM_MIN or not _card_issuer_ok(digits) or not _luhn_valid(digits):
+            continue
+        findings.append(
+            Finding(
+                category=Category.CREDIT_CARD,
+                start=match.start(),
+                end=match.end(),
+                detector="credit_card_luhn",
+                confidence=0.9,
+                line=_line_of(text, match.start()),
+                match=match.group(0),
             )
+        )
 
     for match in _IBAN.finditer(text):
         if _iban_valid(match.group(0)):
@@ -252,6 +663,35 @@ def detect(text: str) -> list[Finding]:
                     match=match.group(0),
                 )
             )
+
+    # Application-scoped company / project word list (masked when registered).
+    from app.privacy_engine.company_terms import detect_company_terms
+
+    findings += detect_company_terms(text)
+
+    # IPv4: a valid dotted quad that is neither private, loopback, 0.0.0.0 nor
+    # preceded by a version word, is a *public* IP.
+    for match in _IPV4_CANDIDATE.finditer(text):
+        value = match.group("ip")
+        if not _valid_ipv4(value):
+            continue
+        if any(start <= match.start("ip") < end for start, end in strong_spans):
+            continue
+        if _is_private_ipv4(value) or _is_loopback_ipv4(value) or value == "0.0.0.0":
+            continue
+        if _IPV4_VERSION_PREFIX.search(text, max(0, match.start("ip") - 10), match.start("ip")):
+            continue
+        findings.append(
+            Finding(
+                category=Category.IPV4_PUBLIC,
+                start=match.start("ip"),
+                end=match.end("ip"),
+                detector="ipv4_public",
+                confidence=0.7,
+                line=_line_of(text, match.start("ip")),
+                match=value,
+            )
+        )
 
     # High-entropy secrets: long tokens with no spaces and high Shannon entropy,
     # excluding spans already claimed by a stronger detector, AEGIS's own

@@ -92,6 +92,79 @@ def test_overlapping_findings_are_not_applied_twice(tmp_path: Path) -> None:
     assert result.text.count("[REDACTED:") == 1
 
 
+def test_overlap_merge_masks_strongest_and_leaves_no_part_visible(tmp_path: Path) -> None:
+    from app.privacy_engine.contracts import DetectionReport, Finding
+
+    text = "ABCDEFGHIJ"
+    secret = Finding(
+        category=Category.AWS_ACCESS_KEY,
+        start=2,
+        end=6,
+        detector="t",
+        confidence=0.9,
+        line=1,
+        match="CDEF",
+    )
+    reversible = Finding(
+        category=Category.PERSON,
+        start=4,
+        end=9,
+        detector="t",
+        confidence=0.7,
+        line=1,
+        match="EFGHI",
+    )
+    report = DetectionReport(findings=(secret, reversible), by_category={})
+    result = sanitize(text, report, vault=_vault(tmp_path, "ws"))
+    # The union (2..9) is one span, masked with the secret category.
+    assert result.text == "AB[REDACTED:aws_access_key]J"
+    assert result.redacted_count == 1
+    assert result.tokenized_count == 0
+
+
+def test_connected_findings_are_masked_once(tmp_path: Path) -> None:
+    from app.privacy_engine.contracts import DetectionReport, Finding
+
+    text = "xAKIAIOSFODNN7EXAMPLEy"
+    a = Finding(
+        category=Category.PERSON,
+        start=0,
+        end=5,
+        detector="t",
+        confidence=0.7,
+        line=1,
+        match="xAKIA",
+    )
+    b = Finding(
+        category=Category.AWS_ACCESS_KEY,
+        start=1,
+        end=21,
+        detector="t",
+        confidence=0.9,
+        line=1,
+        match="AKIAIOSFODNN7EXAMPLE",
+    )
+    report = DetectionReport(findings=(a, b), by_category={})
+    result = sanitize(text, report, vault=_vault(tmp_path, "ws"))
+    assert result.text == "[REDACTED:aws_access_key]y"
+    assert result.redacted_count == 1
+
+
+def test_touching_findings_are_kept_separate(tmp_path: Path) -> None:
+    from app.privacy_engine.contracts import DetectionReport, Finding
+
+    text = "abCDef"
+    first = Finding(
+        category=Category.PERSON, start=0, end=2, detector="t", confidence=0.7, line=1, match="ab"
+    )
+    second = Finding(
+        category=Category.PERSON, start=2, end=6, detector="t", confidence=0.7, line=1, match="CDef"
+    )
+    report = DetectionReport(findings=(first, second), by_category={})
+    result = sanitize(text, report, vault=_vault(tmp_path, "ws"))
+    assert result.tokenized_count == 2
+
+
 def test_tokenmap_rejects_malformed_decrypted_entries(tmp_path: Path) -> None:
     blobs = BlobStoreFactory(tmp_path / "blobs", b"K" * 32)
     store = blobs.for_workspace("ws")

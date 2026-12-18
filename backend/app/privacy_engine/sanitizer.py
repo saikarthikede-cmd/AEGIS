@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from app.privacy_engine.contracts import (
     REVERSIBLE_CATEGORIES,
     SECRET_CATEGORIES,
+    Category,
     DetectionReport,
     Finding,
 )
@@ -37,13 +38,44 @@ class SanitizedResult:
     replacements: tuple[dict[str, int | float | str], ...]
 
 
-def _replacement_for(finding: Finding, vault: TokenVault) -> str:
-    if finding.category in SECRET_CATEGORIES:
-        return f"[REDACTED:{finding.category.value}]"
-    if finding.category in REVERSIBLE_CATEGORIES:
-        return vault.token_for(finding.category, finding.match)
+def _replacement_for(category: Category, value: str, vault: TokenVault) -> str:
+    if category in SECRET_CATEGORIES:
+        return f"[REDACTED:{category.value}]"
+    if category in REVERSIBLE_CATEGORIES:
+        return vault.token_for(category, value)
     # Defensive: a category that is neither a secret nor reversible is redacted.
-    return f"[REDACTED:{finding.category.value}]"
+    return f"[REDACTED:{category.value}]"
+
+
+def _strength(finding: Finding) -> tuple[int, int]:
+    """Rank a finding for choosing the mask of a merged overlap.
+
+    Secrets rank above reversible PII; within the same tier the longer span
+    wins. Ties fall back to the earliest start so the choice is deterministic.
+    """
+    secret_rank = 0 if finding.category in SECRET_CATEGORIES else 1
+    return (secret_rank, -(finding.end - finding.start))
+
+
+def _merge_overlaps(findings: tuple[Finding, ...]) -> list[tuple[int, int, Finding]]:
+    """Merge overlapping findings into one span each.
+
+    Overlapping spans are unioned and masked with the strongest finding
+    (secret beats reversible, then the longer span), so no part of any finding
+    is left visible. Findings that merely touch are kept separate.
+    """
+    ordered = sorted(findings, key=lambda f: (f.start, -(f.end - f.start), f.end))
+    merged: list[tuple[int, int, Finding]] = []
+    for finding in ordered:
+        if merged and finding.start < merged[-1][1]:
+            start, end, strongest = merged[-1]
+            end = max(end, finding.end)
+            if _strength(finding) < _strength(strongest):
+                strongest = finding
+            merged[-1] = (start, end, strongest)
+        else:
+            merged.append((finding.start, finding.end, finding))
+    return merged
 
 
 def sanitize(
@@ -54,29 +86,21 @@ def sanitize(
 ) -> SanitizedResult:
     """Apply redaction/tokenization for all findings in ``report``.
 
-    Overlapping findings are resolved deterministically: earliest start wins; for
-    findings sharing a start, the longest span wins. This avoids double-masking
-    nested detectors (for example, an IP inside a connection string).
+    Overlapping findings are resolved deterministically by merging them into a
+    single span: the union is masked with the strongest category (secret beats
+    reversible, then the longer finding). This prevents a weaker overlapping
+    finding from leaving part of a stronger value visible.
     """
-    # Resolve overlaps deterministically: sort by start, then by longest span.
-    ordered = sorted(report.findings, key=lambda f: (f.start, -(f.end - f.start)))
-    accepted: list[Finding] = []
-    cursor = 0
-    for finding in ordered:
-        if finding.start < cursor:
-            continue
-        accepted.append(finding)
-        cursor = finding.end
-
     pieces: list[str] = []
     replacements: list[dict[str, int | float | str]] = []
     redacted = tokenized = 0
     last = 0
-    for finding in accepted:
-        pieces.append(text[last : finding.start])
-        replacement = _replacement_for(finding, vault)
+    for start, end, representative in _merge_overlaps(report.findings):
+        value = text[start:end]
+        pieces.append(text[last:start])
+        replacement = _replacement_for(representative.category, value, vault)
         pieces.append(replacement)
-        if finding.category in SECRET_CATEGORIES:
+        if representative.category in SECRET_CATEGORIES:
             redacted += 1
             action = "redacted"
         else:
@@ -84,16 +108,16 @@ def sanitize(
             action = "tokenized"
         replacements.append(
             {
-                "category": finding.category.value,
+                "category": representative.category.value,
                 "action": action,
-                "start": finding.start,
-                "end": finding.end,
-                "line": finding.line,
-                "detector": finding.detector,
-                "confidence": finding.confidence,
+                "start": start,
+                "end": end,
+                "line": representative.line,
+                "detector": representative.detector,
+                "confidence": representative.confidence,
             }
         )
-        last = finding.end
+        last = end
     pieces.append(text[last:])
 
     return SanitizedResult(

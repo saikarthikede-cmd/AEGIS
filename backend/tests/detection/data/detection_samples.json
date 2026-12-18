@@ -1,0 +1,382 @@
+{
+ "note": "All values are made up. Do not add real data.",
+ "company_terms": ["Zentrix Logistics", "Project Kestrel", "Bluepeak Insurance"],
+ "samples": [
+  {
+   "id": "person-1",
+   "kind": "person",
+   "text": "The review was led by Asha Verma.",
+   "must_mask": ["Asha Verma"]
+  },
+  {
+   "id": "person-2",
+   "kind": "person",
+   "text": "Please send the report to Rohit Iyer before Friday.",
+   "must_mask": ["Rohit Iyer"]
+  },
+  {
+   "id": "person-3",
+   "kind": "person",
+   "text": "Meera Nair owns the payment service.",
+   "must_mask": ["Meera Nair"]
+  },
+  {
+   "id": "person-4",
+   "kind": "person",
+   "text": "Escalate outages to Farhan Qureshi.",
+   "must_mask": ["Farhan Qureshi"]
+  },
+  {
+   "id": "person-5",
+   "kind": "person",
+   "text": "Meeting notes by Priya Raghunathan, platform team.",
+   "must_mask": ["Priya Raghunathan"]
+  },
+  {
+   "id": "person-6",
+   "kind": "person",
+   "text": "Approved by Mr. John Mathew.",
+   "must_mask": ["John Mathew"]
+  },
+  {
+   "id": "company_term-1",
+   "kind": "company_term",
+   "text": "The client, Zentrix Logistics, expects delivery in March.",
+   "must_mask": ["Zentrix Logistics"]
+  },
+  {
+   "id": "company_term-2",
+   "kind": "company_term",
+   "text": "Project Kestrel moves billing to the new platform.",
+   "must_mask": ["Project Kestrel"]
+  },
+  {
+   "id": "company_term-3",
+   "kind": "company_term",
+   "text": "Contract with Bluepeak Insurance renews yearly.",
+   "must_mask": ["Bluepeak Insurance"]
+  },
+  {
+   "id": "indian_mobile-1",
+   "kind": "indian_mobile",
+   "text": "Call +91 98765 43210 for support.",
+   "must_mask": ["+91 98765 43210"]
+  },
+  {
+   "id": "indian_mobile-2",
+   "kind": "indian_mobile",
+   "text": "Call +919812345678 for support.",
+   "must_mask": ["+919812345678"]
+  },
+  {
+   "id": "indian_mobile-3",
+   "kind": "indian_mobile",
+   "text": "Call 98451-23456 for support.",
+   "must_mask": ["98451-23456"]
+  },
+  {
+   "id": "aadhaar-1",
+   "kind": "aadhaar",
+   "text": "Aadhaar number: 2345 6789 0124",
+   "must_mask": ["2345 6789 0124"]
+  },
+  {
+   "id": "aadhaar-2",
+   "kind": "aadhaar",
+   "text": "Aadhaar number: 4938 2716 0545",
+   "must_mask": ["4938 2716 0545"]
+  },
+  {
+   "id": "aadhaar-3",
+   "kind": "aadhaar",
+   "text": "Aadhaar number: 8123 4567 8900",
+   "must_mask": ["8123 4567 8900"]
+  },
+  {
+   "id": "pan-1",
+   "kind": "pan",
+   "text": "PAN ABCPK1234F is on file.",
+   "must_mask": ["ABCPK1234F"]
+  },
+  {
+   "id": "pan-2",
+   "kind": "pan",
+   "text": "PAN AAACZ9876Q is on file.",
+   "must_mask": ["AAACZ9876Q"]
+  },
+  {
+   "id": "pan-3",
+   "kind": "pan",
+   "text": "PAN BNZPM2501R is on file.",
+   "must_mask": ["BNZPM2501R"]
+  },
+  {
+   "id": "gstin-1",
+   "kind": "gstin",
+   "text": "GSTIN: 29ABCPK1234F1Z1",
+   "must_mask": ["29ABCPK1234F1Z1"]
+  },
+  {
+   "id": "gstin-2",
+   "kind": "gstin",
+   "text": "GSTIN: 27AAACZ9876Q1Z2",
+   "must_mask": ["27AAACZ9876Q1Z2"]
+  },
+  {
+   "id": "upi-1",
+   "kind": "upi",
+   "text": "Pay to UPI ID asha.verma@okaxis today.",
+   "must_mask": ["asha.verma@okaxis"]
+  },
+  {
+   "id": "upi-2",
+   "kind": "upi",
+   "text": "Pay to UPI ID 9876543210@ybl today.",
+   "must_mask": ["9876543210@ybl"]
+  },
+  {
+   "id": "bank-1",
+   "kind": "bank",
+   "text": "Account number 50100234567891, IFSC HDFC0001234.",
+   "must_mask": ["50100234567891", "HDFC0001234"]
+  },
+  {
+   "id": "bank-2",
+   "kind": "bank",
+   "text": "NEFT to A/c 912010045678901 (IFSC: UTIB0000456).",
+   "must_mask": ["912010045678901", "UTIB0000456"]
+  },
+  {
+   "id": "card-1",
+   "kind": "card",
+   "text": "Corporate card 3782 822463 10005 was used.",
+   "must_mask": ["3782 822463 10005"]
+  },
+  {
+   "id": "card-2",
+   "kind": "card",
+   "text": "Card 4111 1111 1111 1111 expires soon.",
+   "must_mask": ["4111 1111 1111 1111"]
+  },
+  {
+   "id": "public_ip-1",
+   "kind": "public_ip",
+   "text": "The gateway listens on 203.0.113.45.",
+   "must_mask": ["203.0.113.45"]
+  },
+  {
+   "id": "public_ip-2",
+   "kind": "public_ip",
+   "text": "Traffic came from 198.51.100.7 overnight.",
+   "must_mask": ["198.51.100.7"]
+  },
+  {
+   "id": "private_ip-1",
+   "kind": "private_ip",
+   "text": "Database host is 10.20.30.40.",
+   "must_mask": ["10.20.30.40"]
+  },
+  {
+   "id": "email-1",
+   "kind": "email",
+   "text": "Write to asha.verma@example.com.",
+   "must_mask": ["asha.verma@example.com"]
+  },
+  {
+   "id": "password-1",
+   "kind": "password",
+   "text": "DB_PASSWORD=\"Sup3rSecret!\"",
+   "must_mask": ["Sup3rSecret!"]
+  },
+  {
+   "id": "password-2",
+   "kind": "password",
+   "text": "The admin password is Monsoon#2026 for now.",
+   "must_mask": ["Monsoon#2026"]
+  },
+  {
+   "id": "password-3",
+   "kind": "password",
+   "text": "password: Winter@2026",
+   "must_mask": ["Winter@2026"]
+  },
+  {
+   "id": "password-4",
+   "kind": "password",
+   "text": "JWT_SECRET=k9fQ2mZx81LpWq",
+   "must_mask": ["k9fQ2mZx81LpWq"]
+  },
+  {
+   "id": "password-5",
+   "kind": "password",
+   "text": "export SMTP_PASS=mailer-Pa55",
+   "must_mask": ["mailer-Pa55"]
+  },
+  {
+   "id": "api_key-1",
+   "kind": "api_key",
+   "text": "key = sk-test_4eC39HqLyjWZpT7abcd1234XyZ",
+   "must_mask": ["sk-test_4eC39HqLyjWZpT7abcd1234XyZ"]
+  },
+  {
+   "id": "api_key-2",
+   "kind": "api_key",
+   "text": "AWS id AKIAIOSFODNN7EXAMPLE is in the script.",
+   "must_mask": ["AKIAIOSFODNN7EXAMPLE"]
+  },
+  {
+   "id": "connection_string-1",
+   "kind": "connection_string",
+   "text": "postgres://app:s3cretPw@db.internal:5432/billing",
+   "must_mask": ["s3cretPw"]
+  },
+  {
+   "id": "clean-1",
+   "kind": "clean",
+   "text": "The service uses a message queue with stateless workers.",
+   "must_mask": []
+  },
+  {
+   "id": "clean-2",
+   "kind": "clean",
+   "text": "Version 3.13.1 was released in sprint 42.",
+   "must_mask": []
+  },
+  {
+   "id": "clean-3",
+   "kind": "clean",
+   "text": "Order 100200300400 shipped from the Pune warehouse.",
+   "must_mask": []
+  },
+  {
+   "id": "clean-4",
+   "kind": "clean",
+   "text": "Response time improved from 450 ms to 120 ms.",
+   "must_mask": []
+  },
+  {
+   "id": "clean-5",
+   "kind": "clean",
+   "text": "Section 4.2 covers backup and restore.",
+   "must_mask": []
+  },
+  {
+   "id": "clean-6",
+   "kind": "clean",
+   "text": "Set timeout_seconds = 30 in the config file.",
+   "must_mask": []
+  },
+
+  {"id": "person-7", "kind": "person", "text": "Kavya Menon approved the change request.", "must_mask": ["Kavya Menon"]},
+  {"id": "person-8", "kind": "person", "text": "Please cc Arjun Deshpande on the thread.", "must_mask": ["Arjun Deshpande"]},
+  {"id": "person-9", "kind": "person", "text": "The vendor contact was Lakshmi Rao.", "must_mask": ["Lakshmi Rao"]},
+  {"id": "person-10", "kind": "person", "text": "Assigned to Naveen Kulkarni for triage.", "must_mask": ["Naveen Kulkarni"]},
+  {"id": "person-11", "kind": "person", "text": "Signed off by Anita Bhattacharya today.", "must_mask": ["Anita Bhattacharya"]},
+  {"id": "person-12", "kind": "person", "text": "Interview panel: Suresh Menon and Rahul Nanda.", "must_mask": ["Suresh Menon", "Rahul Nanda"]},
+  {"id": "person-13", "kind": "person", "text": "Escalation owner was Vikram Sethi.", "must_mask": ["Vikram Sethi"]},
+  {"id": "person-14", "kind": "person", "text": "Please thank Imran Sheikh in the summary.", "must_mask": ["Imran Sheikh"]},
+  {"id": "person-15", "kind": "person", "text": "The docket names Deepa Krishnan as reviewer.", "must_mask": ["Deepa Krishnan"]},
+  {"id": "person-16", "kind": "person", "text": "Ping Sanjay Pillai when the build is green.", "must_mask": ["Sanjay Pillai"]},
+  {"id": "person-17", "kind": "person", "text": "Report drafted by Gita Subramanian.", "must_mask": ["Gita Subramanian"]},
+  {"id": "person-18", "kind": "person", "text": "Compliance sign-off: Harish Varma.", "must_mask": ["Harish Varma"]},
+
+  {"id": "company_term-4", "kind": "company_term", "text": "Renewal talks with Zentrix Logistics continue.", "must_mask": ["Zentrix Logistics"]},
+  {"id": "company_term-5", "kind": "company_term", "text": "The Project Kestrel budget was approved.", "must_mask": ["Project Kestrel"]},
+  {"id": "company_term-6", "kind": "company_term", "text": "Bluepeak Insurance raised the premium.", "must_mask": ["Bluepeak Insurance"]},
+  {"id": "company_term-7", "kind": "company_term", "text": "Add Zentrix Logistics to the partner list.", "must_mask": ["Zentrix Logistics"]},
+  {"id": "company_term-8", "kind": "company_term", "text": "Escalate Bluepeak Insurance to legal.", "must_mask": ["Bluepeak Insurance"]},
+
+  {"id": "indian_mobile-4", "kind": "indian_mobile", "text": "Reach the desk at 98200 11223.", "must_mask": ["98200 11223"]},
+  {"id": "indian_mobile-5", "kind": "indian_mobile", "text": "WhatsApp 9812345678 for onboarding.", "must_mask": ["9812345678"]},
+  {"id": "indian_mobile-6", "kind": "indian_mobile", "text": "Dial +91-98765-43210 during hours.", "must_mask": ["+91-98765-43210"]},
+  {"id": "indian_mobile-7", "kind": "indian_mobile", "text": "Call 9880011234 to confirm.", "must_mask": ["9880011234"]},
+
+  {"id": "aadhaar-4", "kind": "aadhaar", "text": "The UID 3456 7890 1238 was verified.", "must_mask": ["3456 7890 1238"]},
+  {"id": "aadhaar-5", "kind": "aadhaar", "text": "Aadhaar 234567890124 on record.", "must_mask": ["234567890124"]},
+  {"id": "aadhaar-6", "kind": "aadhaar", "text": "Provide Aadhaar 987654321096 at the counter.", "must_mask": ["987654321096"]},
+  {"id": "aadhaar-7", "kind": "aadhaar", "text": "KYC reference uid 654321098763 filed.", "must_mask": ["654321098763"]},
+
+  {"id": "pan-4", "kind": "pan", "text": "Verify PAN CQRPA1234B before filing.", "must_mask": ["CQRPA1234B"]},
+  {"id": "pan-5", "kind": "pan", "text": "GST invoice lists PAN AAACZ9876Q.", "must_mask": ["AAACZ9876Q"]},
+  {"id": "pan-6", "kind": "pan", "text": "PAN FGHPL5678M shown on the form.", "must_mask": ["FGHPL5678M"]},
+
+  {"id": "gstin-3", "kind": "gstin", "text": "Bill to GSTIN 07AAACZ9876Q1Z4.", "must_mask": ["07AAACZ9876Q1Z4"]},
+  {"id": "gstin-4", "kind": "gstin", "text": "Registered GSTIN 19ABCPK1234F1Z2 on file.", "must_mask": ["19ABCPK1234F1Z2"]},
+
+  {"id": "upi-3", "kind": "upi", "text": "Share the UPI asha.verma@oksbi with billing.", "must_mask": ["asha.verma@oksbi"]},
+  {"id": "upi-4", "kind": "upi", "text": "Pay VPA 9812345678@paytm today.", "must_mask": ["9812345678@paytm"]},
+  {"id": "upi-5", "kind": "upi", "text": "Refund via UPI kavya.menon@ybl please.", "must_mask": ["kavya.menon@ybl"]},
+
+  {"id": "bank-3", "kind": "bank", "text": "Beneficiary account 123456789012 was added.", "must_mask": ["123456789012"]},
+  {"id": "bank-4", "kind": "bank", "text": "Savings 98765432109 opened today.", "must_mask": ["98765432109"]},
+  {"id": "bank-5", "kind": "bank", "text": "IFSC ICIC0001234 used for the transfer.", "must_mask": ["ICIC0001234"]},
+  {"id": "bank-6", "kind": "bank", "text": "Acct 100200300456 is the payout account.", "must_mask": ["100200300456"]},
+
+  {"id": "card-3", "kind": "card", "text": "Amex 3782 822463 10005 on file.", "must_mask": ["3782 822463 10005"]},
+  {"id": "card-4", "kind": "card", "text": "Mastercard 5100 0000 0000 0008 saved.", "must_mask": ["5100 0000 0000 0008"]},
+  {"id": "card-5", "kind": "card", "text": "RuPay 6521 0000 0000 0007 used.", "must_mask": ["6521 0000 0000 0007"]},
+  {"id": "card-6", "kind": "card", "text": "Discover 6011 0000 0000 0004 declined.", "must_mask": ["6011 0000 0000 0004"]},
+
+  {"id": "public_ip-3", "kind": "public_ip", "text": "Client connected from 8.8.4.4 last night.", "must_mask": ["8.8.4.4"]},
+  {"id": "public_ip-4", "kind": "public_ip", "text": "Proxy egress was 1.1.1.1 today.", "must_mask": ["1.1.1.1"]},
+
+  {"id": "email-2", "kind": "email", "text": "Mail rohit.iyer@example.org the summary.", "must_mask": ["rohit.iyer@example.org"]},
+  {"id": "email-3", "kind": "email", "text": "Reply to ops.team@example.net soon.", "must_mask": ["ops.team@example.net"]},
+
+  {"id": "password-6", "kind": "password", "text": "STAGING_DB_PASSWORD=GreatLake#2026", "must_mask": ["GreatLake#2026"]},
+  {"id": "password-7", "kind": "password", "text": "client_secret = 'Zebra!Passw0rd'", "must_mask": ["Zebra!Passw0rd"]},
+  {"id": "password-8", "kind": "password", "text": "\"smtpPass\": \"Harbour-Lights-9\"", "must_mask": ["Harbour-Lights-9"]},
+  {"id": "password-9", "kind": "password", "text": "The passcode was Tundra#771.", "must_mask": ["Tundra#771"]},
+  {"id": "password-10", "kind": "password", "text": "login password CyanFox42 used today.", "must_mask": ["CyanFox42"]},
+  {"id": "password-11", "kind": "password", "text": "REDIS_TOKEN=zzZW4yYt9Q", "must_mask": ["zzZW4yYt9Q"]},
+  {"id": "password-12", "kind": "password", "text": "APIKEY: Vb7Nk2Qp9Rt4", "must_mask": ["Vb7Nk2Qp9Rt4"]},
+
+  {"id": "private_ip-2", "kind": "private_ip", "text": "Jump host 172.16.5.9 is internal.", "must_mask": ["172.16.5.9"]},
+  {"id": "private_ip-3", "kind": "private_ip", "text": "Staging appliance 192.168.10.20 patched.", "must_mask": ["192.168.10.20"]},
+
+  {"id": "clean-7", "kind": "clean", "text": "primary_key = user_id in the schema.", "must_mask": []},
+  {"id": "clean-8", "kind": "clean", "text": "token_count = 42 in the report.", "must_mask": []},
+  {"id": "clean-9", "kind": "clean", "text": "set max_retries = 5 for the client.", "must_mask": []},
+  {"id": "clean-10", "kind": "clean", "text": "The build ran for 3.5 hours overnight.", "must_mask": []},
+  {"id": "clean-11", "kind": "clean", "text": "Order 10023456789001 was delivered.", "must_mask": []},
+  {"id": "clean-12", "kind": "clean", "text": "Latency dropped to 85 ms at peak.", "must_mask": []},
+  {"id": "clean-13", "kind": "clean", "text": "Please read section 12 of the runbook.", "must_mask": []},
+  {"id": "clean-14", "kind": "clean", "text": "The cache holds 4096 entries by default.", "must_mask": []},
+  {"id": "clean-15", "kind": "clean", "text": "Release 2.4.0 shipped on Tuesday.", "must_mask": []},
+  {"id": "clean-16", "kind": "clean", "text": "Set visible = true in the toggles.", "must_mask": []},
+  {"id": "clean-17", "kind": "clean", "text": "password: ${DB_PASSWORD} is a reference.", "must_mask": []},
+  {"id": "clean-18", "kind": "clean", "text": "SECRET=os.environ['SECRET'] loads it.", "must_mask": []},
+  {"id": "clean-19", "kind": "clean", "text": "Set api_key = <your-key> as a placeholder.", "must_mask": []},
+  {"id": "clean-20", "kind": "clean", "text": "The migration adds a NOT NULL column.", "must_mask": []},
+  {"id": "clean-21", "kind": "clean", "text": "Config key password_version = 3 present.", "must_mask": []},
+  {"id": "clean-22", "kind": "clean", "text": "The graph has 4 nodes and 6 edges.", "must_mask": []},
+  {"id": "clean-23", "kind": "clean", "text": "Uptime is 99.98 percent this quarter.", "must_mask": []},
+  {"id": "clean-24", "kind": "clean", "text": "Invoice 2026 describes a credit note.", "must_mask": []},
+  {"id": "clean-25", "kind": "clean", "text": "The gateway listens on port 8765 only.", "must_mask": []},
+  {"id": "clean-26", "kind": "clean", "text": "count_users returns a single number.", "must_mask": []},
+  {"id": "clean-27", "kind": "clean", "text": "Schema version 11 is the latest.", "must_mask": []},
+  {"id": "clean-28", "kind": "clean", "text": "The team shipped a small refactor.", "must_mask": []},
+  {"id": "clean-29", "kind": "clean", "text": "Retries use exponential backoff here.", "must_mask": []},
+  {"id": "clean-30", "kind": "clean", "text": "Sort the list by created_at then id.", "must_mask": []},
+  {"id": "clean-31", "kind": "clean", "text": "The queue depth stayed under 100.", "must_mask": []},
+  {"id": "clean-32", "kind": "clean", "text": "Feature flag dark_mode is disabled.", "must_mask": []},
+  {"id": "clean-33", "kind": "clean", "text": "We generated 512 test fixtures.", "must_mask": []},
+  {"id": "clean-34", "kind": "clean", "text": "The rollback finished in seconds.", "must_mask": []},
+  {"id": "clean-35", "kind": "clean", "text": "Config sample_set = alpha for the run.", "must_mask": []},
+  {"id": "clean-36", "kind": "clean", "text": "The diagram is in figure 4.2.", "must_mask": []},
+  {"id": "clean-37", "kind": "clean", "text": "Worker pool size is four threads.", "must_mask": []},
+  {"id": "clean-38", "kind": "clean", "text": "The digest matched the expected value.", "must_mask": []},
+  {"id": "clean-39", "kind": "clean", "text": "Total runtime was 1m 40s.", "must_mask": []},
+  {"id": "clean-40", "kind": "clean", "text": "Token budget is 4000 for the call.", "must_mask": []},
+  {"id": "clean-41", "kind": "clean", "text": "The audit chain verified cleanly.", "must_mask": []},
+  {"id": "clean-42", "kind": "clean", "text": "Space used grew to 12 MB.", "must_mask": []},
+  {"id": "clean-43", "kind": "clean", "text": "The parser handled three formats.", "must_mask": []},
+  {"id": "clean-44", "kind": "clean", "text": "Index build took 41 ms in the benchmark.", "must_mask": []},
+  {"id": "clean-45", "kind": "clean", "text": "The sandbox blocks outbound sockets.", "must_mask": []},
+  {"id": "clean-46", "kind": "clean", "text": "Set log_level = INFO for the service.", "must_mask": []},
+  {"id": "clean-47", "kind": "clean", "text": "The sum of the parts equals the total.", "must_mask": []},
+  {"id": "clean-48", "kind": "clean", "text": "Both reviewers agreed on the plan.", "must_mask": []},
+  {"id": "clean-49", "kind": "clean", "text": "The changelog lists seven entries.", "must_mask": []},
+  {"id": "clean-50", "kind": "clean", "text": "A single gateway handles all egress.", "must_mask": []}
+ ]
+}

@@ -33,6 +33,16 @@ class Category(str, Enum):
     IBAN = "iban"
     SSN = "ssn"
     HIGH_ENTROPY_SECRET = "high_entropy_secret"
+    # Indian identifiers and the application-scoped company word list (v1.2).
+    AADHAAR = "aadhaar"
+    PAN = "pan"
+    BANK_ACCOUNT = "bank_account"
+    UPI_ID = "upi_id"
+    GSTIN = "gstin"
+    IFSC = "ifsc"
+    IPV4_PUBLIC = "ipv4_public"
+    COMPANY_TERM = "company_term"
+    USER_MARKED = "user_marked"
 
 
 # Categories that must never be transmitted in any form.
@@ -51,6 +61,11 @@ SECRET_CATEGORIES: frozenset[Category] = frozenset(
         Category.CREDIT_CARD,
         Category.IBAN,
         Category.SSN,
+        # v1.2: Indian identifiers that must never be transmitted in any form.
+        Category.AADHAAR,
+        Category.PAN,
+        Category.BANK_ACCOUNT,
+        Category.UPI_ID,
     }
 )
 
@@ -65,6 +80,12 @@ REVERSIBLE_CATEGORIES: frozenset[Category] = frozenset(
         Category.PERSON,
         Category.ORGANIZATION,
         Category.DATE,
+        # v1.2: reversible by owner decision (masked/tokenized, never sent raw).
+        Category.GSTIN,
+        Category.IFSC,
+        Category.IPV4_PUBLIC,
+        Category.COMPANY_TERM,
+        Category.USER_MARKED,
     }
 )
 
