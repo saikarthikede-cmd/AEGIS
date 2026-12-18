@@ -152,5 +152,28 @@ describe("ApprovalPage sending status", () => {
     expect(alert).toHaveTextContent(/request may have been sent/i);
     expect(alert).toHaveTextContent("Task Monitor");
     expect(alert).toHaveTextContent("Results");
+    expect(screen.getByRole("button", { name: "Send approved request" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Reject" })).toBeDisabled();
+  });
+
+  it.each([
+    ["Question", "A different question"],
+    ["Task purpose", "Another task"],
+    ["Agent", "security_analysis"],
+  ])("discards the approval when %s changes", async (label, value) => {
+    setupApi(true);
+    renderPage();
+    fireEvent.change(await screen.findByLabelText("Question"), { target: { value: "Review this" } });
+    fireEvent.click(screen.getByRole("button", { name: "Build sanitized preview" }));
+    const approve = await screen.findByRole("button", { name: "Approve this exact payload" });
+    fireEvent.click(approve);
+    const send = screen.getByRole("button", { name: "Send approved request" });
+    await waitFor(() => expect(send).toBeEnabled());
+    expect(approve).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Reject" })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    expect(send).not.toBeInTheDocument();
+    expect(screen.queryByText(/Approval recorded/)).not.toBeInTheDocument();
+    expect(executeApprovedPreview).not.toHaveBeenCalled();
   });
 });

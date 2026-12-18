@@ -2,7 +2,7 @@
 
 **Privacy-preserving AI context orchestration platform** — local-first desktop software that lets you use external AI models without handing them unrestricted access to confidential organizational information.
 
-> **Status: limited pilot, unsigned; v1.1 main flow.** The full local flow works: create a workspace, upload a document, build the index, ask a question, review the masked payload, approve it, send it, and read the answer. Sending is off by default and is enabled only by one administrator command (a machine policy value); until then the execute route fails closed. v1.1 is for made-up data only — name and Indian-identifier detection is not good enough yet. Manual desktop (Tauri) verification remains pending; no certification or independent pen test is claimed. Current verified tests: **339 backend, 47 frontend unit, 6 mocked Playwright E2E, 1 real-backend UI integration E2E**. See [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md).
+> **Status: limited pilot, unsigned; v1.1 main flow.** The full local flow works: create a workspace, upload a document, build the index, ask a question, review the masked payload, approve it, send it, and read the answer. Sending is off by default and is enabled only by one administrator command (a machine policy value); until then the execute route fails closed. v1.1 is for made-up data only — name and Indian-identifier detection is not good enough yet. Manual desktop (Tauri) verification remains pending; no certification or independent pen test is claimed. Current verified tests: **339 backend, 51 frontend unit, 9 mocked Playwright E2E, 1 real-backend UI integration E2E**. See [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md).
 
 ---
 

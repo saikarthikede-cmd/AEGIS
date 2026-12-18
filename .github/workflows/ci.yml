@@ -47,8 +47,7 @@ jobs:
           # data directory and does not touch %LOCALAPPDATA%\AEGIS.
           AEGIS_ENVIRONMENT: test
         run: |
-          python -m pytest -q --cov=backend/app --cov-report=term-missing \
-            --cov-fail-under=85
+          python -m pytest -q --cov=backend/app --cov-report=term-missing --cov-fail-under=85
 
       - name: Dependency audit
         run: |
@@ -103,6 +102,21 @@ jobs:
       - name: Browser E2E + axe accessibility checks
         working-directory: frontend
         run: npm run e2e
+
+      - name: Set up Python for integration tests
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.13"
+
+      - name: Install the local backend for Playwright
+        run: |
+          python -m venv .venv
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          .venv/Scripts/python.exe -m pip install -e .
+
+      - name: Browser integration with local backend
+        working-directory: frontend
+        run: npm run e2e:integration
 
   desktop:
     name: Desktop shell (Rust)

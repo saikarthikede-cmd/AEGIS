@@ -22,15 +22,6 @@ export function sanitizeDocument(
   );
 }
 
-export function getSanitized(
-  workspaceId: string,
-  documentId: string,
-): Promise<SanitizedContent> {
-  return apiRequest<SanitizedContent>(
-    `/workspaces/${workspaceId}/documents/${documentId}/privacy/sanitized`,
-  );
-}
-
 export function getPrivacyReport(
   workspaceId: string,
   documentId: string,

@@ -30,7 +30,7 @@ AEGIS is a local-first desktop application that organizes workspace documents an
 - An external request, when deliberately enabled, must pass through one gateway and require approval bound to the exact payload bytes.
 - Provider responses are untrusted, inspected, and stored encrypted. They are suggestions, not verified facts or executable instructions.
 
-**Default behavior:** external egress is off (`AEGIS_EXTERNAL_EGRESS_ENABLED=false`). No request is sent to Groq unless an operator deliberately enables it and all gateway checks succeed.
+**Default behavior:** external egress is off (`AEGIS_EXTERNAL_EGRESS_ENABLED=false`). The packaged app reads the administrator policy at startup. Sending requires Controlled external mode, a non-Protected workspace, a fresh signed approval and a separate send action. Use synthetic data only.
 
 ## 2. Prerequisites
 
@@ -60,17 +60,17 @@ Setup creates `.venv`, installs the Python and frontend dependencies, and genera
 powershell -ExecutionPolicy Bypass -File scripts\test.ps1
 ```
 
-Current verified test baseline: **303 backend tests** and **22 frontend unit tests**, plus **6 mocked Playwright E2E and 1 real-backend UI integration E2E** (axe accessibility on all 11 routes); Ruff, ESLint, TypeScript check and production build pass. The full `scripts/test.ps1` also checks Rust and dependency audits. A Starlette/httpx deprecation warning may appear; it is not a test failure.
+Current verified test baseline: **339 backend tests** and **51 frontend unit tests**, plus **9 mocked Playwright E2E and 1 real-backend UI integration E2E** (axe accessibility on all 11 routes); Ruff, ESLint, TypeScript check and production build pass. The full `scripts/test.ps1` also checks Rust and dependency audits. A Starlette/httpx deprecation warning may appear; it is not a test failure.
 
 ### Optional: provision the local embedding model
 
-Semantic search requires the pinned FastEmbed model. AEGIS does not download model weights implicitly at runtime. Provision them explicitly:
+Semantic search requires the pinned FastEmbed model. AEGIS does not download model weights implicitly at runtime. For a source checkout, provision the model before indexing.
 
 ```powershell
 .\.venv\Scripts\aegis-provision-embedding-model.exe --download
 ```
 
-The model is stored below the AEGIS data directory, hash-verified, and loaded offline afterward. Without it, local APIs that require embeddings report that the model is unavailable. The weights are **not** bundled in the NSIS installer.
+The model is stored below the AEGIS data directory, hash-verified, and loaded offline afterward. Without it, local APIs that require embeddings report that the model is unavailable. The packaging script verifies the model snapshot and bundles it with the desktop installer for offline use.
 
 ## 4. Run AEGIS in development
 
@@ -134,7 +134,7 @@ Validate bytes/type/size and encrypt original
       ↓
 Parse locally → retain provenance → create hierarchical chunks
       ↓
-Explicitly provision model → build local encrypted FAISS index
+Use bundled model or provision it for development → build local encrypted FAISS index
       ↓
 Search locally → assemble task-scoped context with source references
       ↓
@@ -142,7 +142,7 @@ Detect sensitive spans → redact secrets / tokenize selected PII
       ↓
 Evaluate deterministic default-deny disclosure policy
       ↓
-Create exact outbound preview and hash; inspect locally
+Review the sanitized question, SOURCES block and exact payload hash locally
       ↓
 Tauri native approval signs the challenge for that exact payload
       ↓
@@ -151,7 +151,9 @@ If egress is explicitly enabled: gateway rechecks policy/hash/approval
 Provider response → validation → encrypted result broker → local review
 ```
 
-The backend E2E workflow (synthetic data, deterministic fake embedder, no network) exercises the path through approval and confirms execution is blocked when egress is off:
+Changing the workspace, agent, task or question clears the review. After a send attempt, check Task Monitor and Results before creating a new preview. A timeout can occur after transmission.
+
+The backend workflow tests use synthetic data and a fake embedder. They check that disabled egress blocks execution and that a mock provider receives the approved bytes only once.
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest backend\tests\integration\test_e2e_workflow.py -q

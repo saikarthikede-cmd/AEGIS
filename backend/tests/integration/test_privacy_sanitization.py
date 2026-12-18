@@ -209,3 +209,22 @@ def test_sanitize_requires_parsed_document(client: TestClient, workspace) -> Non
     )
     assert response.status_code == 409
     assert response.json()["error"]["code"] == "document_not_parsed"
+
+
+def test_masked_download_covers_vendor_review_fields(client: TestClient, workspace) -> None:
+    body = (
+        b"Atlas Payments uses the Orion billing platform. Contact was Jane Smith, "
+        b"secondary contact, Joe Brown, from 2026-01-12 to 2026-02-27.\n"
+        b"API key: [DEMO BILLING KEY]\nSlack: [DEMO SLACK TOKEN]"
+    )
+    doc = _upload_parse(client, workspace["id"], body)
+    base = f"/api/v1/workspaces/{workspace['id']}/documents/{doc}/privacy"
+    sanitized = client.post(base + "/sanitize")
+    assert sanitized.status_code == 200
+    download = client.get(base + "/masked-download")
+    assert download.status_code == 200
+    assert download.text == sanitized.json()["text"]
+    assert download.text.count("[[AEGIS:TOKEN:") == 6
+    assert download.text.count("[REDACTED:password_assignment]") == 2
+    for value in ("Atlas", "Orion", "Smith", "Brown", "2026", "DEMO", "KEY]", "TOKEN]"):
+        assert value not in download.text

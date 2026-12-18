@@ -2,8 +2,8 @@
 
 Last updated: 2026-12-17 (v1.1 main-flow release candidate, verified in this workspace)
 This file reflects **tested** reality, not intent. Latest verification: 339 backend tests;
-coverage 87.05%; 47 frontend unit tests; Ruff/ESLint clean; frontend typecheck/build clean.
-Six mocked Playwright tests and one real-backend UI integration test pass. Lighthouse CI
+coverage 87.05%; 51 frontend unit tests; Ruff/ESLint clean; frontend typecheck/build clean.
+Nine mocked Playwright tests and one real-backend UI integration test pass. Lighthouse CI
 budgets pass. The packaged sidecar was rebuilt with the bundled, hash-verified search
 model and passed the isolated smoke test; manual desktop UI verification and
 certification/independent pen-test work remain out of scope/pending.
@@ -51,7 +51,7 @@ certification/independent pen-test work remain out of scope/pending.
 | 15 | React app shell, navigation, dashboard, workspaces, settings | `npm run build` succeeds |
 | 16 | Current desktop workflows | All 11 navigation routes render implemented pages; Playwright E2E + axe pass; manual desktop verification pending |
 | 17 | Tauri 2 shell configuration and icons | `cargo check` exit 0; `npm run tauri dev` launched a responding window |
-| 18 | Automated test suite + CI | 339 backend tests + 47 frontend unit tests; ESLint, Playwright mocked + real-backend E2E, Lighthouse, backend/frontend/Rust checks in CI |
+| 18 | Automated test suite + CI | 339 backend tests + 51 frontend unit tests; ESLint, Playwright mocked + real-backend E2E, Lighthouse, backend/frontend/Rust checks in CI |
 
 ## Post-foundation hardening (2026-12-03)
 
@@ -130,8 +130,8 @@ verification remains pending.
 | Results: metadata index + encrypted detail view | Implemented; endpoint tests cover encrypted result registration/list metadata |
 | Execution recording | Implemented; records blocked/completed/failed with safe codes |
 | Backend checks | Passing | 339 backend tests; coverage 87.05% (gate 85%); Ruff clean |
-| Frontend checks | Passing | ESLint clean; `tsc --noEmit` + `vite build` clean; 47 frontend unit tests passing |
-| Browser UI / accessibility checks | Passing locally | 6 mocked Playwright tests + 1 real-backend integration; axe WCAG 2.1+2.2 AA on all 11 routes |
+| Frontend checks | Passing | ESLint clean; `tsc --noEmit` + `vite build` clean; 51 frontend unit tests passing |
+| Browser UI / accessibility checks | Passing locally | 9 mocked Playwright tests + 1 real-backend integration; axe WCAG 2.1+2.2 AA on all 11 routes |
 
 Task history is created only when an approved execution is attempted. Preview creation
 alone creates no task. With external egress disabled, execution is rejected and recorded
@@ -227,14 +227,14 @@ separate from the context budget; the repeated live request then returned the an
 | Sidecar smoke test | ✅ Passed | isolated temp data, health/auth, no dev token file; `scripts/smoke_sidecar.ps1` |
 | Tauri release sidecar launch + authenticated readiness | ✅ Implemented | `frontend/src-tauri/src/lib.rs`; release compile check |
 | Tauri installer build + installed-app smoke | ✅ Passed (rebuilt after reasoning-effort fix) | NSIS x64 63.49 MiB; isolated install health `ok`, unauthenticated API `401`, uninstaller completed; install/data dirs absent afterward |
-| Playwright desktop UI suite | ⏭ Deferred by scope decision | backend E2E used; no Playwright/browser installation |
+| Playwright browser suite | Passed locally | Nine mocked tests and one real-backend integration test. Native Tauri verification remains pending. |
 | Local pipeline performance baseline | ✅ Measured | `scripts/benchmark.py`; stub embedder, 3.2 KB synthetic input; see `docs/DEMO.md` |
 | Live provider request (G4) | ✅ Passed (one synthetic request) | `scripts/smoke_live_provider.py`; real HTTPS to Groq, policy allow, signed approval, credential from Credential Manager, brokered result, metadata-only audit; raw values absent from payload |
 
 ### Phase 5 verification snapshot (2026-12-04; historical)
 
 This section records the count at the time of the Phase 5 run. Current suite counts are
-339 backend tests and 47 frontend unit tests, verified 2026-12-17.
+339 backend tests and 51 frontend unit tests, verified 2026-12-17.
 
 - Historical backend tests: 236 passing (219 prior + 17 new Phase 5 tests).
 - Frontend tests: 12 passing (9 prior + 3 token retry tests).

@@ -11,15 +11,6 @@ export function listDocuments(workspaceId: string): Promise<DocumentList> {
   return apiRequest<DocumentList>(`/workspaces/${workspaceId}/documents`);
 }
 
-export function getDocument(
-  workspaceId: string,
-  documentId: string,
-): Promise<DocumentSummary> {
-  return apiRequest<DocumentSummary>(
-    `/workspaces/${workspaceId}/documents/${documentId}`,
-  );
-}
-
 export function parseDocument(
   workspaceId: string,
   documentId: string,

@@ -15,10 +15,19 @@ beforeEach(() => {
 
 afterEach(() => {
   clearCachedToken();
+  vi.unstubAllEnvs();
   vi.useRealTimers();
 });
 
 describe("getApiToken", () => {
+  it("ignores development tokens in packaged builds", async () => {
+    vi.stubEnv("DEV", false);
+    vi.stubEnv("VITE_AEGIS_TOKEN", "development-only");
+    invokeMock.mockResolvedValue("shell-token");
+    expect(await getApiToken()).toBe("shell-token");
+    expect(invokeMock).toHaveBeenCalledWith("get_api_token");
+  });
+
   it("returns the token from the Tauri shell and caches it", async () => {
     invokeMock.mockResolvedValue("shell-token");
     expect(await getApiToken()).toBe("shell-token");

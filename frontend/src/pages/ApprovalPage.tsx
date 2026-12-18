@@ -37,7 +37,7 @@ export function ApprovalPage() {
     "architecture_analysis",
   );
   const [preview, setPreview] = useState<ApprovalPreview | null>(null);
-  const [approvedId, setApprovedId] = useState<string | null>(null);
+  const [stage, setStage] = useState<"pending" | "approved" | "sending" | "attempted">("pending");
   const [result, setResult] = useState<BrokeredResult | null>(null);
   const [credential, setCredential] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -45,9 +45,18 @@ export function ApprovalPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  function clearReview() {
+    setPreview(null);
+    setStage("pending");
+    setResult(null);
+    setPreviewErrorCode(null);
+    setNotice(null);
+    setError(null);
+  }
+
   const reload = useCallback(async () => {
     setLoading(true);
-    setError(null);
+    clearReview();
     try {
       const [workspaceResult, providerResult] = await Promise.all([
         apiRequest<WorkspaceList>("/workspaces"),
@@ -55,7 +64,7 @@ export function ApprovalPage() {
       ]);
       setWorkspaces(workspaceResult.items);
       setProvider(providerResult);
-      setWorkspaceId((current) => current || workspaceResult.items[0]?.id || "");
+      setWorkspaceId((current) => workspaceResult.items.some((item) => item.id === current) ? current : workspaceResult.items[0]?.id || "");
       // Register the per-process Tauri public key. The private key stays in Rust.
       await registerTauriApprovalKey();
     } catch (cause) {
@@ -85,6 +94,7 @@ export function ApprovalPage() {
         method: "PUT",
         body: JSON.stringify({ api_key: credential.trim() }),
       });
+      clearReview();
       setCredential("");
       setNotice("Credential stored in Windows Credential Manager. It will not be shown again.");
       const updated = await apiRequest<ProviderStatus>("/providers/groq");
@@ -102,6 +112,7 @@ export function ApprovalPage() {
     setNotice(null);
     try {
       await apiRequest<void>("/providers/groq/credential", { method: "DELETE" });
+      clearReview();
       const updated = await apiRequest<ProviderStatus>("/providers/groq");
       setProvider(updated);
       setNotice("Groq credential removed from Windows Credential Manager.");
@@ -115,12 +126,7 @@ export function ApprovalPage() {
   async function makePreview() {
     if (!workspaceId || !query.trim() || !task.trim()) return;
     setBusy(true);
-    setError(null);
-    setPreviewErrorCode(null);
-    setNotice(null);
-    setPreview(null);
-    setApprovedId(null);
-    setResult(null);
+    clearReview();
     try {
       const result = await createApprovalPreview({
         workspace_id: workspaceId,
@@ -149,7 +155,7 @@ export function ApprovalPage() {
     setError(null);
     try {
       await approveExactPreview(preview);
-      setApprovedId(preview.approval_id);
+      setStage("approved");
       setNotice(
         preview.egress_enabled
           ? "Approval recorded for this exact payload. Sending is enabled, but the request has not been sent yet. Use Send approved request only after reviewing the payload."
@@ -163,10 +169,11 @@ export function ApprovalPage() {
   }
 
   async function execute() {
-    if (!preview?.approval_id || approvedId !== preview.approval_id) return;
+    if (!preview?.approval_id || stage !== "approved") return;
     setBusy(true);
     setError(null);
     setNotice(null);
+    setStage("sending");
     try {
       const execution = await executeApprovedPreview(preview);
       const brokered = await getBrokeredResult(workspaceId, execution.result_id);
@@ -179,6 +186,7 @@ export function ApprovalPage() {
         setError(cause instanceof Error ? cause.message : "Approved request could not be executed.");
       }
     } finally {
+      setStage("attempted");
       setBusy(false);
     }
   }
@@ -189,9 +197,7 @@ export function ApprovalPage() {
     setError(null);
     try {
       await rejectPreview(preview);
-      setPreview(null);
-      setApprovedId(null);
-      setResult(null);
+      clearReview();
       setNotice("Preview rejected. No request was sent.");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Rejection failed.");
@@ -208,7 +214,7 @@ export function ApprovalPage() {
       <PageHeader
         title="Approval Center"
         subtitle="Prepare and review the exact sanitized payload, then approve it. Sending is controlled by the administrator switch."
-        actions={<button onClick={() => void reload()} className="rounded-lg border border-edge px-3 py-1.5 text-sm text-slate-300 hover:bg-surface-800">Refresh</button>}
+        actions={<button disabled={busy || loading} onClick={() => void reload()} className="rounded-lg border border-edge px-3 py-1.5 text-sm text-slate-300 hover:bg-surface-800">Refresh</button>}
       />
 
       {loading ? <Spinner label="Loading local provider and workspace status…" /> : null}
@@ -256,7 +262,7 @@ export function ApprovalPage() {
                 <div>
                   <label className="mb-2 block text-xs text-slate-400" htmlFor="groq-key">Groq API key (optional; stored locally, never sent until approved)</label>
                   <div className="flex gap-2">
-                    <input id="groq-key" type="password" autoComplete="new-password" value={credential} onChange={(event) => setCredential(event.target.value)} placeholder="Enter a newly rotated key" className={inputClass} />
+                    <input id="groq-key" type="password" autoComplete="new-password" disabled={busy} value={credential} onChange={(event) => setCredential(event.target.value)} placeholder="Enter a newly rotated key" className={inputClass} />
                     <button disabled={busy || !credential.trim()} onClick={() => void saveCredential()} className="shrink-0 rounded-lg bg-accent-500 px-3 py-1.5 text-sm font-medium text-surface-950 disabled:opacity-50">Store securely</button>
                   </div>
                   <p className="mt-2 text-[11px] text-warn-400">If a key was pasted into a chat or committed, revoke it first. Never paste secrets into source files.</p>
@@ -270,21 +276,21 @@ export function ApprovalPage() {
             <p className="mt-1 text-xs text-slate-500">Preview creation runs local retrieval and sanitization. It never contacts Groq.</p>
             <div className="mt-4 grid gap-3 md:grid-cols-2">
               <label className="block text-xs text-slate-400">Workspace
-                <select value={workspaceId} onChange={(event) => { setWorkspaceId(event.target.value); setPreview(null); }} className={`${inputClass} mt-1`}>
+                <select disabled={busy} value={workspaceId} onChange={(event) => { setWorkspaceId(event.target.value); clearReview(); }} className={`${inputClass} mt-1`}>
                   {workspaces.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.classification} · {item.mode}</option>)}
                 </select>
               </label>
               <label className="block text-xs text-slate-400">Agent
-                <select value={agent} onChange={(event) => setAgent(event.target.value as typeof agent)} className={`${inputClass} mt-1`}>
+                <select disabled={busy} value={agent} onChange={(event) => { setAgent(event.target.value as typeof agent); clearReview(); }} className={`${inputClass} mt-1`}>
                   <option value="architecture_analysis">Architecture &amp; Technical Analysis</option>
                   <option value="security_analysis">Security Analysis</option>
                 </select>
               </label>
               <label className="block text-xs text-slate-400 md:col-span-2">Task purpose
-                <input value={task} onChange={(event) => setTask(event.target.value)} maxLength={120} className={`${inputClass} mt-1`} />
+                <input disabled={busy} value={task} onChange={(event) => { setTask(event.target.value); clearReview(); }} maxLength={120} className={`${inputClass} mt-1`} />
               </label>
               <label className="block text-xs text-slate-400 md:col-span-2">Question
-                <textarea value={query} onChange={(event) => setQuery(event.target.value)} rows={3} maxLength={8000} placeholder="What should the selected agent analyze?" className={`${inputClass} mt-1`} />
+                <textarea disabled={busy} value={query} onChange={(event) => { setQuery(event.target.value); clearReview(); }} rows={3} maxLength={8000} placeholder="What should the selected agent analyze?" className={`${inputClass} mt-1`} />
               </label>
             </div>
             {activeWorkspace ? <p className="mt-2 text-[11px] text-slate-500">Current policy context: {activeWorkspace.classification} · {activeWorkspace.mode}</p> : null}
@@ -313,18 +319,20 @@ export function ApprovalPage() {
                   {preview.source_refs.map((source, index) => <li key={`${String(source.chunk_id)}-${index}`}>{String(source.filename)} · {String(source.chunk_id)} · chars {String(source.char_start)}–{String(source.char_end)}</li>)}
                 </ul>
               </div>
-              {busy && approvedId === preview.approval_id ? (
+              {stage === "sending" ? (
                 <div className="mt-3 text-xs text-warn-300">
                   <Spinner label="Sending approved request… Do not close AEGIS." />
                 </div>
               ) : null}
               <div className="mt-4 flex flex-wrap gap-2">
-                <button disabled={busy || !preview.approval_required || !preview.approval_id || !preview.challenge_b64} onClick={() => void approve()} className="rounded-lg bg-accent-500 px-3 py-1.5 text-sm font-medium text-surface-950 disabled:cursor-not-allowed disabled:opacity-40">Approve this exact payload</button>
-                <button disabled={busy || !preview.approval_id} onClick={() => void reject()} className="rounded-lg border border-danger-400/40 px-3 py-1.5 text-sm text-danger-300 disabled:opacity-40">Reject</button>
-                <button disabled={busy || !preview.egress_enabled || approvedId !== preview.approval_id} onClick={() => void execute()} className="rounded-lg border border-warn-400/40 px-3 py-1.5 text-sm text-warn-300 disabled:cursor-not-allowed disabled:opacity-40">{busy && approvedId === preview.approval_id ? "Sending…" : "Send approved request"}</button>
+                <button disabled={busy || stage !== "pending" || !preview.approval_required || !preview.approval_id || !preview.challenge_b64} onClick={() => void approve()} className="rounded-lg bg-accent-500 px-3 py-1.5 text-sm font-medium text-surface-950 disabled:cursor-not-allowed disabled:opacity-40">Approve this exact payload</button>
+                <button disabled={busy || stage !== "pending" || !preview.approval_id} onClick={() => void reject()} className="rounded-lg border border-danger-400/40 px-3 py-1.5 text-sm text-danger-300 disabled:opacity-40">Reject</button>
+                <button disabled={busy || !preview.egress_enabled || stage !== "approved"} onClick={() => void execute()} className="rounded-lg border border-warn-400/40 px-3 py-1.5 text-sm text-warn-300 disabled:cursor-not-allowed disabled:opacity-40">{stage === "sending" ? "Sending…" : "Send approved request"}</button>
               </div>
               <p className="mt-3 rounded-lg border border-warn-400/30 bg-warn-400/10 px-3 py-2 text-xs text-warn-300">
-                {preview.egress_enabled
+                {stage === "attempted"
+                  ? "Build and approve a new preview before sending another request."
+                  : preview.egress_enabled
                   ? "Sending is enabled by the administrator. Only send after reviewing the exact payload and explicit approval."
                   : "Approval records consent for this exact payload only. Sending is disabled; no request will be sent."}
               </p>
