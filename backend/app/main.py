@@ -197,7 +197,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_credentials=False,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=["Content-Type", "X-AEGIS-Token", "Authorization", "X-Request-ID"],
-        expose_headers=["X-Request-ID"],
+        # Content-Disposition must be readable by the webview so the masked
+        # download can use the server-chosen filename; it is not CORS-safelisted.
+        expose_headers=["X-Request-ID", "Content-Disposition"],
         max_age=600,
     )
 
