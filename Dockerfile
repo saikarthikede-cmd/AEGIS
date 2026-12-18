@@ -1,5 +1,12 @@
-# Development-only Linux container for the AEGIS backend.
+# Development-only Linux container for the AEGIS browser UI and backend.
 # The Windows desktop release remains the supported production deployment.
+FROM node:22-bookworm-slim AS web
+WORKDIR /web
+COPY frontend/package*.json ./
+RUN npm ci --no-audit --no-fund
+COPY frontend/ ./
+RUN VITE_AEGIS_WEB=true VITE_API_BASE=/api/v1 npm run build
+
 FROM python:3.13-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -20,6 +27,8 @@ RUN apt-get update \
     && chown aegis:aegis /data
 
 COPY alembic.ini ./alembic.ini
+COPY --from=web /web/dist /app/web
+ENV AEGIS_SERVE_WEB=true
 
 USER aegis
 EXPOSE 8765

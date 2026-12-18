@@ -31,6 +31,10 @@ async function fetchTokenFromShell(): Promise<string> {
   throw lastError instanceof Error ? lastError : new Error("AEGIS API token unavailable");
 }
 
+export function setBrowserToken(token: string): void {
+  if (import.meta.env.VITE_AEGIS_WEB === "true") cachedToken = token;
+}
+
 export async function getApiToken(): Promise<string> {
   if (cachedToken) return cachedToken;
 

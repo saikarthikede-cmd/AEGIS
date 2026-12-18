@@ -1,6 +1,6 @@
 # Docker setup (development only)
 
-This runs the **AEGIS FastAPI backend** in a Linux Docker container. It is a convenience for development and evaluation—not the supported production deployment, not the Windows desktop app, and not a replacement for its Windows DPAPI/Credential Manager protections.
+One Linux container serves the React UI and FastAPI on the same local port. The native Tauri shell and its signed approval controls require the Windows desktop app.
 
 > **Do not use this Docker setup with real or sensitive documents, real provider credentials, or production workloads.** Linux Docker has no access to the Windows DPAPI-protected keyring or Windows Credential Manager used by the supported Windows app. The container uses an explicitly enabled development file key and in-memory provider credential store. Provider egress is explicitly disabled.
 
@@ -14,10 +14,18 @@ This runs the **AEGIS FastAPI backend** in a Linux Docker container. It is a con
 From the repository root:
 
 ```sh
-docker compose up --build
+docker compose -p aegis up -d --build --wait
 ```
 
-The API is published only on the host loopback interface at `http://127.0.0.1:8765`. To use another **local** port, create a `.env` file at the repository root containing, for example:
+Open http://127.0.0.1:8765/ and enter the local token from the command below. Run it in the project folder and keep its output private.
+
+```sh
+docker compose -p aegis exec -T aegis-backend cat /data/secrets/dev_token.txt
+```
+
+The browser holds the token in memory. Reloading the page disconnects you. Retrieve a fresh token after restarting the container.
+
+The UI and API are published only on the host loopback interface at `http://127.0.0.1:8765`. To use another **local** port, create a `.env` file at the repository root containing, for example:
 
 ```dotenv
 AEGIS_PORT=8766
@@ -37,23 +45,11 @@ On PowerShell:
 Invoke-RestMethod http://127.0.0.1:8765/api/v1/health
 ```
 
-The API requires an authentication token for all routes except health. In development mode the container writes a plaintext token inside its persistent data volume at `/data/secrets/dev_token.txt`. Retrieve it with:
+The API requires an authentication token for all routes except health. In development mode the container writes a plaintext token inside its persistent data volume at `/data/secrets/dev_token.txt`. Send it as `X-AEGIS-Token` when calling authenticated API routes. The development token is intentionally not served through an API endpoint. Treat it as a secret; do not put it in source control, logs, URLs, or screenshots.
 
-```sh
-docker compose exec aegis-backend sh -lc 'cat /data/secrets/dev_token.txt'
-```
+## Optional frontend development with hot reload
 
-PowerShell equivalent:
-
-```powershell
-docker compose exec aegis-backend sh -lc 'cat /data/secrets/dev_token.txt'
-```
-
-Send it as `X-AEGIS-Token` when calling authenticated API routes. The development token is intentionally not served through an API endpoint. Treat it as a secret; do not put it in source control, logs, URLs, or screenshots.
-
-## Browser UI (optional)
-
-The container runs only the backend. The React UI can be run on the host, with Node.js installed. Start the backend first, then from another terminal:
+For live frontend changes, run Vite separately with Node.js on the host. Start the backend first, then from another terminal:
 
 ```sh
 cd frontend
@@ -65,14 +61,14 @@ Set the frontend API base and token in the same terminal before starting Vite:
 ```sh
 # macOS/Linux
 export VITE_API_BASE=http://127.0.0.1:8765/api/v1
-export VITE_AEGIS_TOKEN="$(docker compose exec -T aegis-backend sh -lc 'cat /data/secrets/dev_token.txt')"
+export VITE_AEGIS_TOKEN="$(docker compose -p aegis exec -T aegis-backend sh -lc 'cat /data/secrets/dev_token.txt')"
 npm run dev -- --host 127.0.0.1
 ```
 
 ```powershell
 # Windows PowerShell
 $env:VITE_API_BASE = "http://127.0.0.1:8765/api/v1"
-$env:VITE_AEGIS_TOKEN = (docker compose exec -T aegis-backend sh -lc 'cat /data/secrets/dev_token.txt').Trim()
+$env:VITE_AEGIS_TOKEN = (docker compose -p aegis exec -T aegis-backend sh -lc 'cat /data/secrets/dev_token.txt').Trim()
 npm run dev -- --host 127.0.0.1
 ```
 
@@ -80,18 +76,18 @@ Open the Vite URL printed in the terminal. The frontend in a regular browser nee
 
 ## Data and cleanup
 
-SQLite metadata, encrypted blobs, and development keys live in the named Docker volume `aegis-docker-data`. The volume persists across container rebuilds and `docker compose down`.
+SQLite metadata, encrypted blobs, and development keys live in the named Docker volume `aegis-docker-data`. The volume persists across container rebuilds and `docker compose -p aegis down`.
 
 Stop the service but preserve data:
 
 ```sh
-docker compose down
+docker compose -p aegis down
 ```
 
 Stop it and permanently delete the database, blobs, and development keys:
 
 ```sh
-docker compose down --volumes
+docker compose -p aegis down --volumes
 ```
 
 The second command is destructive and cannot be undone. The Docker volume is not a backup; back up only synthetic development data you can afford to lose.
@@ -103,9 +99,9 @@ Semantic search is unavailable until a local embedding model is provisioned. AEG
 ## Troubleshooting
 
 - **Docker can't start / port is busy:** set `AEGIS_PORT` in the root `.env` file (for example `8766`) and retry.
-- **Health says database/keyring failed:** inspect container logs with `docker compose logs --tail=100 aegis-backend`. Do not delete the volume if you need its data.
+- **Health says database/keyring failed:** inspect container logs with `docker compose -p aegis logs --tail=100 aegis-backend`. Do not delete the volume if you need its data.
 - **Authentication fails:** retrieve the current development token from the container volume and use it in `X-AEGIS-Token`.
-- **Reset to a clean development install:** stop AEGIS, then run `docker compose down --volumes`. This deletes all state and keys in the Docker volume.
+- **Reset to a clean development install:** stop AEGIS, then run `docker compose -p aegis down --volumes`. This deletes all state and keys in the Docker volume.
 
 ## Security boundary and limitations
 
