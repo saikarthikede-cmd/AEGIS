@@ -10,11 +10,16 @@ test("workspace → upload → parse → privacy scan works against the real API
 }) => {
   await page.goto("/#/workspaces");
 
-  // Create a workspace through the UI.
+  // Create a workspace through the UI, choosing an internal, controlled-external
+  // workspace entirely from the screen (the v1.1 T2 flow).
   await page.getByRole("button", { name: "New workspace" }).click();
   await page.getByPlaceholder("e.g. Payments Platform Review").fill("Integration WS");
+  await page.getByLabel("Workspace mode").selectOption("controlled_external");
+  await page.getByLabel("Classification").selectOption("internal");
   await page.getByRole("button", { name: "Create workspace" }).click();
   await expect(page.getByText("Integration WS").first()).toBeVisible();
+  await expect(page.getByText("Controlled External").first()).toBeVisible();
+  await expect(page.getByText("Internal").first()).toBeVisible();
 
   // Upload a text document from the Documents screen (real multipart POST).
   // mimeType "" reproduces the browser behaviour that previously caused a 415.
@@ -53,4 +58,26 @@ test("workspace → upload → parse → privacy scan works against the real API
   await expect(parsedDocument).toContainText("notes.md");
   await page.getByRole("button", { name: /Scan for sensitive content/ }).click();
   await expect(page.getByText(/findings/)).toBeVisible();
+
+  // Sanitize, then download the masked copy from the REAL backend. This proves
+  // the sanitized text round-trips and the server-chosen filename is reachable
+  // by the webview (the CORS Content-Disposition exposure fix).
+  await page.getByRole("button", { name: /Sanitize/ }).first().click();
+  await expect(page.getByText("Sanitized output")).toBeVisible();
+  // The raw values from the source must not appear in the sanitized view.
+  await expect(page.getByText("alice@example.com")).toHaveCount(0);
+
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: /Download masked copy/ }).click(),
+  ]);
+  expect(download.suggestedFilename()).toBe("notes.masked.txt");
+  const stream = await download.createReadStream();
+  const chunks: Buffer[] = [];
+  for await (const chunk of stream) chunks.push(chunk as Buffer);
+  const body = Buffer.concat(chunks).toString("utf-8");
+  expect(body).toContain("[[AEGIS:TOKEN:");
+  expect(body).toContain("[REDACTED:aws_access_key]");
+  expect(body).not.toContain("alice@example.com");
+  expect(body).not.toContain("AKIAIOSFODNN7EXAMPLE");
 });

@@ -11,10 +11,11 @@
  * never persisted by the frontend and never placed in URLs.
  */
 
+import { invoke } from "@tauri-apps/api/core";
+
 let cachedToken: string | null = null;
 
 async function fetchTokenFromShell(): Promise<string> {
-  const { invoke } = await import("@tauri-apps/api/core");
   let lastError: unknown;
   // The shell starts the backend sidecar and only exposes the token after an
   // authenticated readiness check (up to ~20s). Retry across that window so a
@@ -30,10 +31,14 @@ async function fetchTokenFromShell(): Promise<string> {
   throw lastError instanceof Error ? lastError : new Error("AEGIS API token unavailable");
 }
 
+export function setBrowserToken(token: string): void {
+  if (import.meta.env.VITE_AEGIS_WEB === "true") cachedToken = token;
+}
+
 export async function getApiToken(): Promise<string> {
   if (cachedToken) return cachedToken;
 
-  const envToken = import.meta.env.VITE_AEGIS_TOKEN as string | undefined;
+  const envToken = import.meta.env.DEV ? import.meta.env.VITE_AEGIS_TOKEN : undefined;
   if (envToken) {
     cachedToken = envToken;
     return cachedToken;

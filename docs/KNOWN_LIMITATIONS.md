@@ -36,13 +36,16 @@ This file is intentionally blunt. AEGIS is a technical prototype.
 - **Embedding model is English-only** (`bge-small-en-v1.5`). Non-English retrieval quality is not measured.
 - **Index is rebuilt, not incrementally updated.** Adding/changing a document marks the workspace index stale; search fails closed (`409`) until `/intelligence/index` is called again.
 - **No retrieval-quality benchmark yet.** Correctness of ranking is not yet measured against a labelled question set, so relevance is unquantified.
-- **Embedding model weights are a separate, explicit download.** The first run without provisioning reports the model unavailable; AEGIS never fetches weights implicitly at runtime.
+- **Embedding model weights are bundled in the installer.** `scripts/build_backend.ps1` provisions the pinned public snapshot into the ignored `packaging/model-cache` and hash-verifies it before packaging, so an installed app can index and search with no internet. Source checkouts still provision explicitly; AEGIS never fetches weights implicitly at runtime.
+- **Sending is off by default and any user can switch it on.** The user toggles it in Settings after a native confirmation; the choice is stored locally and governs sending. This is not protection against another user of the same Windows account, and there is no company-wide lock yet.
+- **v1.1 is for made-up data only.** Detection of personal names and Indian identifiers is not good enough yet; that work is planned for v1.2. Do not put real confidential data through this build.
+- **Detection of names and Indian identifiers is not implemented.** The detector covers labelled credentials, common token formats, and a few structured identifiers (email, phone, private IP, card, IBAN, SSN), not free-text names or Aadhaar/PAN-style IDs.
 - **Detection is not exhaustive.** Pattern/validator/entropy detectors will miss secrets that do not match known formats, and can flag benign high-entropy strings. Precision/recall are measured only on a small built-in corpus; real-world rates are unknown.
 - **Detection has no context understanding.** It cannot tell that a value is public, test-only, or already-rotated; human review remains required.
 - **Tokenization is not anonymization.** Tokens are only as safe as the local encrypted map; if the map and key are both compromised, values are recoverable. Tokens preserve within-workspace correlation by design.
 - **Token map is process-serialized, not multi-process.** Concurrent updates are locked within one backend process; running multiple backend processes against the same data directory is not supported.
 - **Sanitization is regex/validator-based.** Values that evade detection are neither redacted nor tokenized.
-- **External egress is disabled by default.** `AEGIS_EXTERNAL_EGRESS_ENABLED=false`; enabling it is a deliberate operator action (G4). A single owner-approved synthetic live request was made for validation (G4); the committed default remains OFF.
+- **External egress is off by default and user-controlled.** Any user of the app can switch sending on in Settings after a native confirmation; the choice is stored in SQLite and governs the gateway. In development the config flag `AEGIS_EXTERNAL_EGRESS_ENABLED` applies unless `AEGIS_EGRESS_USER_CONTROLLED` is set. There is no company-wide lock (planned for v3.0), so this does not stop another user of the same Windows account.
 - **Groq free tier is rate-limited and its terms can change.** Free-tier limits apply per model/day; it is unsuitable for high-volume automation, and data is retained only for abuse/monitoring unless Zero Data Retention is set in Groq's Data Controls. AEGIS cannot make a provider's retention policy safe. The one live smoke request (G4) used synthetic content and counted against the free-tier daily allowance.
 - **Reasoning models can starve the answer.** `openai/gpt-oss-20b` spends completion tokens on hidden reasoning; AEGIS bounds this with `AEGIS_GROQ_REASONING_EFFORT` (`low` by default) and a separate completion-token budget. Other reasoning models or settings may still return empty content at the budget ceiling; this is mitigated, not eliminated.
 - **Approval channel is per-process.** The desktop approval key is ephemeral; a backend restart invalidates pending approvals and they must be regenerated.
@@ -58,3 +61,17 @@ This file is intentionally blunt. AEGIS is a technical prototype.
 ## Out of scope for the January prototype
 
 Enterprise identity, organization-wide policy administration, OS-wide traffic enforcement, knowledge graphs, additional providers, distributed deployment, independent certification, advanced re-identification risk analysis.
+
+## For later (not in v1.1)
+
+Deliberately not built in v1.1. Noted here so they are not silently forgotten:
+
+- **Name and Indian-identifier detection** (personal names, Aadhaar/PAN-style IDs). The current detector is not good enough; planned for v1.2.
+- **Microsoft Presidio** (or another ML/NER detector) and a company word list.
+- **Restoring real values in answers** — the model sees tokens; mapping answers back to the original values is not implemented.
+- **One-screen redesign** of the UI.
+- **Code-file or repository support** as a document source.
+- **Local AI models** for generation (only the local embedding model is used; generation is Groq only).
+- **OCR** for scanned/image-only PDFs.
+- **Audit signing** (the hash chain is not cryptographically signed or remotely anchored) and **login/roles**.
+- **Incremental index updates** (the index is rebuilt per workspace).

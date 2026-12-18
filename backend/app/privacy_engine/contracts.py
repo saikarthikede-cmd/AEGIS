@@ -26,6 +26,9 @@ class Category(str, Enum):
     EMAIL = "email"
     PHONE = "phone"
     IPV4_PRIVATE = "ipv4_private"
+    PERSON = "person"
+    ORGANIZATION = "organization"
+    DATE = "date"
     CREDIT_CARD = "credit_card"
     IBAN = "iban"
     SSN = "ssn"
@@ -59,6 +62,9 @@ REVERSIBLE_CATEGORIES: frozenset[Category] = frozenset(
         Category.EMAIL,
         Category.PHONE,
         Category.IPV4_PRIVATE,
+        Category.PERSON,
+        Category.ORGANIZATION,
+        Category.DATE,
     }
 )
 

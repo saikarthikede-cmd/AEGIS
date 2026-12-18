@@ -118,3 +118,61 @@ def test_in_memory_credentials_fail_closed_when_not_enabled(settings, monkeypatc
 
 def test_file_key_fallback_can_be_enabled_explicitly() -> None:
     assert Settings(_env_file=None, allow_file_key=True).allow_file_key is True
+
+
+def _provision_marker(directory) -> None:
+    """Create the minimal provisioned marker config looks for (a manifest file)."""
+    from app.local_intelligence.model_provisioning import MANIFEST_NAME
+
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / MANIFEST_NAME).write_text("{}", encoding="utf-8")
+
+
+def test_effective_embedding_cache_prefers_explicit_path(tmp_path) -> None:
+    explicit = tmp_path / "explicit-model"
+    settings = Settings(
+        _env_file=None,
+        data_dir=tmp_path / "data",
+        embedding_model_cache=explicit,
+    )
+    assert settings.effective_embedding_cache == explicit
+
+
+def test_effective_embedding_cache_prefers_provisioned_data_copy(tmp_path, monkeypatch) -> None:
+    data_cache = tmp_path / "data" / "models" / "fastembed"
+    _provision_marker(data_cache)
+    # A bundled copy also exists, but the data-directory copy must win.
+    bundled = tmp_path / "meipass" / "models" / "fastembed"
+    _provision_marker(bundled)
+    monkeypatch.setattr("app.config.is_frozen", lambda: True)
+    monkeypatch.setattr("app.config.sys._MEIPASS", str(tmp_path / "meipass"), raising=False)
+
+    settings = Settings(_env_file=None, data_dir=tmp_path / "data")
+    assert settings.effective_embedding_cache == data_cache
+
+
+def test_effective_embedding_cache_uses_bundled_copy_when_frozen(tmp_path, monkeypatch) -> None:
+    bundled = tmp_path / "meipass" / "models" / "fastembed"
+    _provision_marker(bundled)
+    monkeypatch.setattr("app.config.is_frozen", lambda: True)
+    monkeypatch.setattr("app.config.sys._MEIPASS", str(tmp_path / "meipass"), raising=False)
+
+    settings = Settings(_env_file=None, data_dir=tmp_path / "data")
+    assert settings.effective_embedding_cache == bundled
+
+
+def test_effective_embedding_cache_falls_back_to_data_dir(tmp_path, monkeypatch) -> None:
+    # Not frozen, and nothing provisioned: return the data-directory path where
+    # provisioning will write.
+    monkeypatch.setattr("app.config.is_frozen", lambda: False)
+    settings = Settings(_env_file=None, data_dir=tmp_path / "data")
+    assert settings.effective_embedding_cache == tmp_path / "data" / "models" / "fastembed"
+
+
+def test_effective_embedding_cache_ignores_unprovisioned_directories(tmp_path, monkeypatch) -> None:
+    # An empty data-directory cache and a frozen-but-unprovisioned bundled cache
+    # must both be ignored in favour of the data-directory path.
+    monkeypatch.setattr("app.config.is_frozen", lambda: True)
+    monkeypatch.setattr("app.config.sys._MEIPASS", str(tmp_path / "meipass"), raising=False)
+    settings = Settings(_env_file=None, data_dir=tmp_path / "data")
+    assert settings.effective_embedding_cache == tmp_path / "data" / "models" / "fastembed"

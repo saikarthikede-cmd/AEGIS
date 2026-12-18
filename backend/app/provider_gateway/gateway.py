@@ -198,8 +198,14 @@ def transmit(
     credentials: CredentialStore,
     credential_name: str,
     settings: Settings,
+    egress_enabled: bool | None = None,
 ) -> ProviderResponse:
-    """Authorize then transmit the exact approved bytes. Single-use approval."""
+    """Authorize then transmit the exact approved bytes. Single-use approval.
+
+    ``egress_enabled`` is the already-resolved effective value (config or the
+    user's stored choice). When omitted it falls back to the config value; routes
+    should pass the effective value from :func:`app.core.app_settings.effective_egress_enabled`.
+    """
     context = DisclosureContext(
         workspace_id=context.workspace_id,
         mode=context.mode,
@@ -210,7 +216,9 @@ def transmit(
         policy_version=context.policy_version,
         sanitized=context.sanitized,
         residual_secrets=context.residual_secrets,
-        egress_enabled=settings.external_egress_enabled,
+        egress_enabled=(
+            settings.external_egress_enabled if egress_enabled is None else egress_enabled
+        ),
         cumulative_limit_bytes=settings.disclosure_cumulative_limit_bytes,
     )
     digest, resolved_id, payload_bytes = authorize(

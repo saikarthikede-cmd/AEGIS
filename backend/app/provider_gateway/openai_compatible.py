@@ -1,8 +1,9 @@
-"""OpenAI-compatible provider adapter (default: Groq, free tier).
+"""OpenAI-compatible provider adapter.
 
-A single, explicit HTTPS client. The base URL is fixed to the allowlisted host;
-the adapter never reads arbitrary URLs from the caller. Provider quirks are
-normalised into :class:`ProviderResponse`.
+A single, explicit HTTPS client. The base URL is fixed per provider from the
+closed catalog; the adapter never reads arbitrary URLs from the caller. Provider
+quirks (completion-token field name, reasoning effort) are normalised into
+:class:`ProviderResponse`.
 """
 
 from __future__ import annotations
@@ -11,6 +12,7 @@ import json
 
 import httpx
 
+from app.provider_gateway.catalog import PROVIDERS, get_spec
 from app.provider_gateway.contracts import (
     ProviderRequest,
     ProviderResponse,
@@ -18,9 +20,8 @@ from app.provider_gateway.contracts import (
 )
 
 DEFAULT_TIMEOUT_SECONDS = 60.0
-ALLOWED_PROVIDER_BASE_URLS = {
-    "groq": "https://api.groq.com/openai/v1",
-}
+# Backwards-compatible alias: provider name -> fixed base URL.
+ALLOWED_PROVIDER_BASE_URLS = {name: spec.base_url for name, spec in PROVIDERS.items()}
 
 
 class OpenAICompatibleProvider:
@@ -33,11 +34,12 @@ class OpenAICompatibleProvider:
         timeout: float = DEFAULT_TIMEOUT_SECONDS,
         transport: httpx.BaseTransport | None = None,
     ) -> None:
-        base_url = ALLOWED_PROVIDER_BASE_URLS.get(name)
-        if base_url is None:
+        spec = get_spec(name)
+        if spec is None:
             raise ValueError("provider_not_allowlisted")
         self.name = name
-        self._base_url = base_url.rstrip("/")
+        self._spec = spec
+        self._base_url = spec.base_url.rstrip("/")
         self._timeout = timeout
         self._transport = transport
 
@@ -50,10 +52,10 @@ class OpenAICompatibleProvider:
                 {"role": "system", "content": request.system_prompt},
                 {"role": "user", "content": request.user_content},
             ],
-            "max_completion_tokens": request.max_tokens,
+            self._spec.max_tokens_field: request.max_tokens,
             "temperature": request.temperature,
         }
-        if request.reasoning_effort:
+        if request.reasoning_effort and self._spec.supports_reasoning_effort:
             payload["reasoning_effort"] = request.reasoning_effort
         return payload
 

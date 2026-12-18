@@ -8,9 +8,12 @@
 # Build with:
 #   .\.venv\Scripts\python.exe -m PyInstaller --noconfirm packaging\aegis_backend.spec
 #
-# The embedding model weights are NOT bundled. They are provisioned explicitly at
-# runtime (ADR-002/006); the backend starts and reports the model as unavailable
-# until the operator runs `aegis-provision-embedding-model`.
+# The embedding model weights are bundled so an installed app can build an index
+# and search on a machine with no internet. `scripts/build_backend.ps1` fills
+# `packaging/model-cache` (via aegis-provision-embedding-model) and hash-verifies
+# it before this spec runs; the folder is added to `datas` under `models/fastembed`.
+# Runtime never downloads weights; `model_provisioning` remains the only download
+# path and always targets the data directory, never this install folder.
 
 import sys
 from pathlib import Path
@@ -23,6 +26,18 @@ datas = [
     (str(ROOT / "alembic.ini"), "."),
     (str(ROOT / "backend" / "migrations"), "migrations"),
 ]
+
+# Bundle the provisioned model snapshot (config.effective_embedding_cache finds
+# it under sys._MEIPASS/models/fastembed in frozen builds).
+MODEL_CACHE = ROOT / "packaging" / "model-cache"
+if (MODEL_CACHE / "aegis-model-manifest.json").is_file():
+    datas.append((str(MODEL_CACHE), "models/fastembed"))
+else:
+    print(
+        "WARNING: packaging/model-cache has no model manifest; the installer "
+        "will not include search weights. Run scripts/build_backend.ps1.",
+        file=sys.stderr,
+    )
 
 hiddenimports = list(collect_submodules("app"))
 hiddenimports += [

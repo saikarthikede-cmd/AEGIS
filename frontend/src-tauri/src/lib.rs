@@ -127,6 +127,31 @@ fn get_approval_public_key() -> String {
     BASE64.encode(approval_signing_key().verifying_key().to_bytes())
 }
 
+/// Sign the server-provided egress-control challenge after a native confirmation.
+///
+/// Used when the user switches external sending on in Settings. The same
+/// ephemeral key as the disclosure approval is used; the confirmation text is
+/// shown through the native Windows box before signing.
+#[tauri::command]
+fn sign_egress_challenge(challenge_b64: String) -> Result<String, String> {
+    let message = BASE64
+        .decode(challenge_b64)
+        .map_err(|_| "Invalid egress challenge".to_string())?;
+    if message.len() > 4096 {
+        return Err("Egress challenge is too large".to_string());
+    }
+    let summary = "Turn on external sending?\n\n\
+        AEGIS will be allowed to send approved, masked content to the AI provider \
+        you configure.\n\
+        Sending still needs your explicit approval for each request.\n\n\
+        Only enable this for made-up data in this build.";
+    if !confirm_approval_native(summary)? {
+        return Err("Egress change cancelled by user".to_string());
+    }
+    let signature = approval_signing_key().sign(&message);
+    Ok(BASE64.encode(signature.to_bytes()))
+}
+
 /// Return the local API token to the webview.
 ///
 /// Packaged builds launch the backend sidecar with a token generated for this
@@ -199,6 +224,10 @@ fn launch_backend(app: &tauri::AppHandle) {
         .env("AEGIS_HOST", "127.0.0.1")
         .env("AEGIS_PORT", "8765")
         .env("AEGIS_OPERATING_MODE", "strict_local")
+        // Sending is user-controlled: the user switches it on in Settings after a
+        // native confirmation. The backend starts with the stored choice (off on a
+        // fresh install). No registry is read.
+        .env("AEGIS_EGRESS_USER_CONTROLLED", "true")
         .env("AEGIS_EXTERNAL_EGRESS_ENABLED", "false")
         .env("AEGIS_ALLOW_NON_LOOPBACK_BIND", "false")
         .env("AEGIS_EXTRA_ORIGINS", "");
@@ -289,7 +318,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             get_api_token,
             get_approval_public_key,
-            sign_disclosure_approval
+            sign_disclosure_approval,
+            sign_egress_challenge
         ])
         .build(tauri::generate_context!())
         .expect("error while building AEGIS")

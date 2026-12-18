@@ -131,7 +131,10 @@ def main() -> int:
                 violations.append(f"{name}@{version}: missing license")
             continue
         allowed = any(
-            any(part.strip() in PERMISSIVE for part in lic.replace("(", "").replace(")", "").split())
+            any(
+                part.strip() in PERMISSIVE
+                for part in lic.replace("(", "").replace(")", "").split()
+            )
             for lic in normalised
         )
         if not allowed:
@@ -144,6 +147,15 @@ def main() -> int:
         "Generated from `sbom-python.cdx.json` and `sbom-node.cdx.json` by",
         "`scripts/generate_license_manifest.py`. Only permissive licenses are allowed.",
         "Components marked *build/dev only* are not distributed inside the app.",
+        "",
+        "## Bundled model weights",
+        "",
+        "The installer bundles the local embedding model snapshot (see "
+        "`scripts/build_backend.ps1`). It is not an SBOM component, so it is recorded here:",
+        "",
+        "| Model | Revision | License |",
+        "|---|---|---|",
+        "| Qdrant/bge-small-en-v1.5-onnx-Q | aa8f8b060edb00e03bfdd08813a2949946c8ba55 | MIT |",
         "",
         f"Components: {len(rows)}  ·  build/dev-only: {len(build_only)}",
         "",

@@ -1,5 +1,7 @@
 export type OperatingMode = "strict_local" | "controlled_external";
 
+export type WorkspaceClassification = "protected" | "internal" | "public";
+
 export interface HealthChecks {
   database: "ok" | "failed";
   keyring: "ok" | "failed";
@@ -19,7 +21,7 @@ export interface Workspace {
   name: string;
   description: string | null;
   mode: OperatingMode;
-  classification: "protected" | "internal" | "public";
+  classification: WorkspaceClassification;
   created_at: string;
   updated_at: string;
 }
@@ -32,6 +34,8 @@ export interface WorkspaceList {
 export interface WorkspaceInput {
   name: string;
   description?: string | null;
+  mode?: OperatingMode;
+  classification?: WorkspaceClassification;
 }
 
 export interface ApiErrorBody {

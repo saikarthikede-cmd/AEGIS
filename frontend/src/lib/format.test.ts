@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  classificationLabel,
   documentStatusLabel,
   formatBytes,
   formatDate,
   formatDateTime,
+  isLessRestrictive,
   modeLabel,
 } from "./format";
 
@@ -58,5 +60,61 @@ describe("documentStatusLabel", () => {
     expect(documentStatusLabel("parsed")).toBe("Parsed");
     expect(documentStatusLabel("failed")).toBe("Failed");
     expect(documentStatusLabel("other")).toBe("Unknown");
+  });
+});
+
+describe("classificationLabel", () => {
+  it("maps classifications to display labels", () => {
+    expect(classificationLabel("protected")).toBe("Protected");
+    expect(classificationLabel("internal")).toBe("Internal");
+    expect(classificationLabel("public")).toBe("Public");
+    expect(classificationLabel(undefined)).toBe("Unknown");
+  });
+});
+
+describe("isLessRestrictive", () => {
+  it("flags switching to controlled external as less restrictive", () => {
+    expect(
+      isLessRestrictive(
+        { mode: "strict_local", classification: "protected" },
+        { mode: "controlled_external", classification: "protected" },
+      ),
+    ).toBe(true);
+  });
+
+  it("flags lowering the classification as less restrictive", () => {
+    expect(
+      isLessRestrictive(
+        { mode: "strict_local", classification: "protected" },
+        { mode: "strict_local", classification: "internal" },
+      ),
+    ).toBe(true);
+    expect(
+      isLessRestrictive(
+        { mode: "strict_local", classification: "internal" },
+        { mode: "strict_local", classification: "public" },
+      ),
+    ).toBe(true);
+  });
+
+  it("does not flag tightening or no-op changes", () => {
+    expect(
+      isLessRestrictive(
+        { mode: "controlled_external", classification: "public" },
+        { mode: "strict_local", classification: "protected" },
+      ),
+    ).toBe(false);
+    expect(
+      isLessRestrictive(
+        { mode: "strict_local", classification: "internal" },
+        { mode: "strict_local", classification: "protected" },
+      ),
+    ).toBe(false);
+    expect(
+      isLessRestrictive(
+        { mode: "strict_local", classification: "internal" },
+        { mode: "strict_local", classification: "internal" },
+      ),
+    ).toBe(false);
   });
 });

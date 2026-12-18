@@ -8,12 +8,14 @@ security headers, and request IDs for correlation.
 from __future__ import annotations
 
 import logging
+import os
 import time
 import uuid
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.responses import Response
 
@@ -23,6 +25,7 @@ from app.api.routes import (
     audit,
     diagnostics,
     documents,
+    egress,
     health,
     intelligence,
     policy,
@@ -197,7 +200,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_credentials=False,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=["Content-Type", "X-AEGIS-Token", "Authorization", "X-Request-ID"],
-        expose_headers=["X-Request-ID"],
+        # Content-Disposition must be readable by the webview so the masked
+        # download can use the server-chosen filename; it is not CORS-safelisted.
+        expose_headers=["X-Request-ID", "Content-Disposition"],
         max_age=600,
     )
 
@@ -215,7 +220,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(policy.router, prefix="/api/v1")
     app.include_router(approvals.router, prefix="/api/v1")
     app.include_router(providers.router, prefix="/api/v1")
+    app.include_router(egress.router, prefix="/api/v1")
     app.include_router(results.router, prefix="/api/v1")
+    if os.getenv("AEGIS_SERVE_WEB") == "true" and settings.dev_mode:
+        app.mount("/assets", StaticFiles(directory="/app/web/assets"), name="web-assets")
+
+        @app.get("/", include_in_schema=False)
+        def web_index() -> FileResponse:
+            return FileResponse("/app/web/index.html", headers={
+                "Content-Security-Policy": (
+                    "default-src 'none'; script-src 'self'; style-src 'self'; "
+                    "img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; "
+                    "form-action 'none'; base-uri 'none'"
+                )
+            })
+
     return app
 
 

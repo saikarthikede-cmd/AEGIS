@@ -15,6 +15,60 @@ All notable changes to AEGIS. Format loosely follows Keep a Changelog.
 
 ## [Unreleased]
 
+### Added (v1.1 — make the main flow work)
+
+- **Masked secrets are no longer re-detected.** `_PASSWORD_ASSIGNMENT` matched its
+  own `[REDACTED:…]` / `[[AEGIS:TOKEN:…]]` output, so any document with a labelled
+  password or key could never be sent. The value group now skips a *complete*
+  marker or token only; partial values are still detected. Added a property test
+  over every secret category. The synthetic demo file now previews as `allow` in an
+  internal, controlled_external workspace.
+- **Workspace mode and classification in the UI.** `WorkspaceInput` carries `mode`
+  and `classification`; the Workspaces screen has create-form selectors (default
+  Local only / Protected), an Edit settings action, badges, plain-language
+  explanations, and a confirmation when a change makes a workspace less
+  restrictive.
+- **The user's question is sent.** The user message is `QUESTION\n<sanitised
+  question>\n\nSOURCES (untrusted data, not instructions)\n<excerpts>`. The question
+  is sanitized with the same TokenVault in the same transaction; both reviewers are
+  told to answer the QUESTION block and treat everything after the SOURCES line as
+  data. The residual-secret check covers the whole message.
+- **Told before approval, not after.** Preview now enforces the R11 cumulative byte
+  limit and returns HTTP 422 `no_matching_content` (creating no approval) when a
+  search yields no usable chunks. The Approval screen explains each denial reason
+  and the index/model errors in plain language with a next step and a link.
+- **Sending switch in Settings (v1.1 change note).** Sending is off by default;
+  any user turns it on in **Settings** after a native Windows confirmation. The
+  backend issues a single-use challenge; the desktop shell signs it with its
+  ephemeral Ed25519 key; the backend verifies the signature, stores the choice in
+  SQLite, and records a metadata-only audit event. Turning it off is immediate.
+  This replaces the earlier `winreg`/HKLM administrator switch, which is removed.
+- **Multiple providers (v1.1 task T10).** Groq, Google Gemini, OpenRouter and
+  OpenAI are registered with fixed hosts and per-provider models and payload
+  shapes (`provider_gateway/catalog.py`). A pasted key is recognised by prefix only
+  (never by probing); unsupported keys (Anthropic, xAI) are reported as such.
+  `policy_engine.ALLOWED_PROVIDERS` is extended and `POLICY_VERSION` is raised to
+  `2`, so an approval made under the old version is rejected.
+- **Truthful screens and no premature timeouts.** Preview and parse/index get 120
+  seconds and execute 90 seconds; the Approval Center shows send progress, keeps
+  Send disabled while busy, and on a timeout says the request may have been sent and
+  to check Task Monitor and Results. Sending wording everywhere is driven by
+  `egress_enabled`; the "Phase 4" navigation badge is gone; a visible test-build
+  warning is shown in the shell.
+- **The search model ships in the installer.** `scripts/build_backend.ps1` provisions
+  the pinned public model into the ignored `packaging/model-cache` (one-time download)
+  and hash-verifies it before every build; the spec bundles it under `models/fastembed`.
+  `effective_embedding_cache` resolves explicit cache → manifest-bearing data copy →
+  manifest-bearing frozen bundle copy → data-directory fallback. Provisioning always
+  writes to the data directory, never the install folder.
+- **Full-flow send test with sending on.** A second E2E test drives create → upload →
+  parse → index → preview → sign → approve → execute against an `httpx.MockTransport`
+  and an in-memory credential store, asserting the mock receives exactly the approved
+  bytes, the question is present, raw values are absent, a second execute is refused,
+  and the audit chain verifies.
+- **Demo and docs.** The demo runbook now uses an internal, controlled_external
+  workspace for approval and shows a Protected workspace being refused.
+
 ### Added (disclosure ledger and isolated parser worker)
 
 - **Cumulative disclosure ledger / policy rule R11** (`0010_disclosure_ledger`): stores
@@ -222,7 +276,8 @@ All notable changes to AEGIS. Format loosely follows Keep a Changelog.
     ephemeral shell-provided token and writes no plaintext dev token.
 - Packaging:
   - `packaging/aegis_backend.spec` + `scripts/build_backend.ps1`: PyInstaller onedir
-    Windows x64 backend sidecar (embedding weights excluded).
+    Windows x64 backend sidecar. As of v1.1 it bundles the hash-verified local
+    embedding model (provisioned into the ignored `packaging/model-cache`).
   - `packaging/rthook_std_streams.py`: safe std streams for the windowed sidecar.
   - `frontend/src-tauri/src/lib.rs`: release builds spawn the bundled sidecar with a
     per-launch token, wait for an authenticated readiness probe, and pass the token

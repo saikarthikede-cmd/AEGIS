@@ -1,8 +1,11 @@
 import { Link } from "react-router-dom";
+import { useEffect, useState } from "react";
 import { Badge, Card, EmptyState, ErrorBanner, PageHeader, Spinner } from "../components/ui";
 import { Icon } from "../components/Icon";
 import { useHealth } from "../app/HealthContext";
 import { useWorkspaces } from "../hooks/useWorkspaces";
+import { getEgressStatus } from "../services/egress";
+import { sendingStatus } from "../lib/approvalMessages";
 import { formatDate, modeLabel } from "../lib/format";
 
 function Stat({
@@ -26,6 +29,13 @@ function Stat({
 export function DashboardPage() {
   const { health, loading: healthLoading, error: healthError, refresh } = useHealth();
   const { workspaces, loading, error } = useWorkspaces();
+  const [egressEnabled, setEgressEnabled] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    getEgressStatus()
+      .then((status) => setEgressEnabled(status.enabled))
+      .catch(() => setEgressEnabled(null));
+  }, []);
 
   return (
     <div>
@@ -42,6 +52,13 @@ export function DashboardPage() {
           </button>
         }
       />
+      <Card className="mb-5 flex items-center justify-between gap-4 p-3">
+        <div>
+          <p className="text-xs font-medium text-slate-200">External sending</p>
+          <p className="mt-0.5 text-[11px] text-slate-500">{sendingStatus(egressEnabled).description}</p>
+        </div>
+        <Badge tone={egressEnabled ? "warn" : "accent"}>{sendingStatus(egressEnabled).label}</Badge>
+      </Card>
 
       <div className="space-y-5">
         {healthError ? <ErrorBanner message={healthError} onRetry={refresh} /> : null}
@@ -52,8 +69,8 @@ export function DashboardPage() {
             value={health ? modeLabel(health.operating_mode) : healthLoading ? "…" : "Offline"}
             hint={
               health?.operating_mode === "strict_local"
-                ? "External project-derived requests are blocked"
-                : "External requests require explicit approval"
+                ? "The installation defaults to local-only operation"
+                : "Workspace settings and signed approval still control each disclosure"
             }
           />
           <Stat
@@ -119,7 +136,15 @@ export function DashboardPage() {
                   <li>Encrypted blob storage + document ingestion</li>
                   <li>Local retrieval, context assembly + privacy scan</li>
                   <li>Hash-chained audit + policy engine</li>
-                  <li>Approval gateway (external egress off by default)</li>
+                  <li>
+                    Approval gateway (
+                    {egressEnabled === null
+                      ? "sending status unknown"
+                      : egressEnabled
+                        ? "sending on (Settings)"
+                        : "sending off"}
+                    )
+                  </li>
                   <li>Task history + encrypted result review</li>
                 </ul>
               </div>

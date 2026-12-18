@@ -4,7 +4,7 @@ import { apiRequest } from "./api";
 export interface ApprovalPreviewRequest {
   workspace_id: string;
   query: string;
-  provider: "groq";
+  provider: string;
   agent: "architecture_analysis" | "security_analysis";
   task: string;
   limit: number;
@@ -46,10 +46,14 @@ export async function registerTauriApprovalKey(): Promise<void> {
 export function createApprovalPreview(
   input: ApprovalPreviewRequest,
 ): Promise<ApprovalPreview> {
-  return apiRequest<ApprovalPreview>("/approvals/preview", {
-    method: "POST",
-    body: JSON.stringify(input),
-  });
+  return apiRequest<ApprovalPreview>(
+    "/approvals/preview",
+    {
+      method: "POST",
+      body: JSON.stringify(input),
+    },
+    120_000,
+  );
 }
 
 export async function approveExactPreview(preview: ApprovalPreview): Promise<void> {
@@ -78,9 +82,11 @@ export interface ExecutionResult {
 export async function executeApprovedPreview(preview: ApprovalPreview): Promise<ExecutionResult> {
   if (!preview.approval_id) throw new Error("No approval exists for this preview.");
   if (!preview.egress_enabled) throw new Error("External egress is disabled by configuration.");
-  return apiRequest<ExecutionResult>(`/approvals/${preview.approval_id}/execute`, {
-    method: "POST",
-  });
+  return apiRequest<ExecutionResult>(
+    `/approvals/${preview.approval_id}/execute`,
+    { method: "POST" },
+    90_000,
+  );
 }
 
 export async function rejectPreview(preview: ApprovalPreview): Promise<void> {

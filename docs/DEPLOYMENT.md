@@ -94,8 +94,9 @@ cd frontend; npm audit
 
 ## 4b. Local embedding model provisioning (Phase 2+)
 
-Semantic search needs a local embedding model. AEGIS **never downloads model
-weights implicitly** — you provision them once, explicitly:
+Semantic search needs a local embedding model. In a packaged install the model is
+bundled (see §5), so search works offline with no extra step. For source
+checkouts, provision it once, explicitly:
 
 ```powershell
 .\.venv\Scripts\aegis-provision-embedding-model.exe --download
@@ -104,8 +105,15 @@ weights implicitly** — you provision them once, explicitly:
 This fetches the pinned public revision (`Qdrant/bge-small-en-v1.5-onnx-Q`,
 MIT, ~66 MB) into `<data_dir>\models\fastembed`, verifies it against a generated
 SHA-256 manifest, and writes the manifest. Runtime loads offline
-(`specific_model_path` + `local_files_only=True`). Without provisioning,
-`GET /intelligence/model` reports `available: false` and search returns `503`.
+(`specific_model_path` + `local_files_only=True`). Without provisioning and
+without a bundled copy, `GET /intelligence/model` reports `available: false` and
+search returns `503`.
+
+`config.effective_embedding_cache` resolves the cache in this order: an explicit
+`AEGIS_EMBEDDING_MODEL_CACHE`; a provisioned copy in the data directory (it has a
+manifest); the bundled copy under `sys._MEIPASS` when frozen (it has a manifest);
+otherwise the data-directory path. `model_provisioning` always writes to the data
+directory (or the explicit path), never into the install folder.
 
 ## 5. Packaging status
 
@@ -117,7 +125,17 @@ Build the packaged installer with:
 powershell -ExecutionPolicy Bypass -File scripts\\package.ps1
 ```
 
-This builds `packaging\\dist\\aegis-backend\\` first and then invokes `npm run tauri build`. The embedding model weights are intentionally excluded and must be explicitly provisioned. Egress is forced off for packaged launches.
+This builds `packaging\\dist\\aegis-backend\\` first and then invokes `npm run tauri build`. `scripts/build_backend.ps1` fills `packaging\\model-cache` with the pinned embedding model (one-time download) and hash-verifies it before packaging, so the installer includes search weights and an installed app can index and search with no internet. Packaged launches start with sending **off**; any user enables it in Settings (see §5b).
+
+### 5b. Sending switch (Settings)
+
+Packaged launches start the backend with external sending **off** (`AEGIS_EGRESS_USER_CONTROLLED=true`, default stored choice off). Any user of the app turns sending **on** from **Settings → External sending**:
+
+1. The backend issues a single-use challenge.
+2. The desktop shell shows a native Windows confirmation and signs the challenge with its ephemeral key.
+3. The backend verifies the signature, stores the choice in SQLite, and records a metadata-only audit event.
+
+Turning sending **off** is immediate and needs no confirmation. This is a per-user setting, not protection against a user who has administrator rights or who runs the backend by hand; a company-wide lock is planned for a later release. If the app cannot confirm (for example the signature is invalid), sending stays off.
 
 - `scripts/package.ps1` builds the PyInstaller onedir sidecar and then the NSIS installer. `scripts/smoke_installer.ps1` installs it into an isolated per-user directory, verifies health/auth, and uninstalls it.
 - `scripts/release.ps1` builds the installer and writes `release/SHA256SUMS.txt` plus `release/release-manifest.json` (commit, size, hash, `signed: false`). Distribute the installer with its checksum; the build is **unsigned**, so Windows SmartScreen warns on first run — that is expected for this limited pilot.
@@ -142,8 +160,9 @@ This builds `packaging\\dist\\aegis-backend\\` first and then invokes `npm run t
 | `AEGIS_EXTRA_ORIGINS` | empty | Additional CORS origins |
 | `AEGIS_ALLOW_NON_LOOPBACK_BIND` | `false` | Testing escape hatch; required only when hosting on a non-loopback address |
 | `AEGIS_ALLOW_FILE_KEY` | `false` | Non-Windows development only: permit a plaintext file-backed keyring |
-| `AEGIS_EXTERNAL_EGRESS_ENABLED` | `false` | Enable the provider gateway (G4). Keep false unless reviewed |
-| `AEGIS_GROQ_MODEL` | `openai/gpt-oss-20b` | Default Groq model id |
+| `AEGIS_EXTERNAL_EGRESS_ENABLED` | `false` | Enable the provider gateway when sending is **not** user-controlled |
+| `AEGIS_EGRESS_USER_CONTROLLED` | `false` | Packaged builds set `true`: the user's Settings choice (default off) governs sending |
+| `AEGIS_GROQ_MODEL` | `openai/gpt-oss-20b` | Default Groq model id (overridable per provider in Settings) |
 | `AEGIS_GROQ_REASONING_EFFORT` | `low` | Bounded reasoning effort for reasoning models (empty omits the field) |
 
 The `AEGIS_API_TOKEN` environment variable is reserved for the Tauri packaged launcher, which generates a per-process token in memory and passes it to the backend sidecar. Do not set it manually in normal development.

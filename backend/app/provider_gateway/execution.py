@@ -81,6 +81,8 @@ def execute_approved_preview(
         residual_secrets=residual,
     )
     adapter = get_provider(approval.provider)
+    from app.core.app_settings import effective_egress_enabled
+
     response = transmit(
         session,
         workspace=workspace,
@@ -92,6 +94,7 @@ def execute_approved_preview(
         credentials=credentials,
         credential_name=f"aegis:provider:{approval.provider}:api-key",
         settings=settings,
+        egress_enabled=effective_egress_enabled(settings, session),
     )
     validation = validate_response(response.text)
     result_id = store_result(

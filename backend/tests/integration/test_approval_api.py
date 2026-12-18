@@ -163,6 +163,125 @@ def test_preview_rejects_protected_workspace_without_creating_approval(
     assert response.json()["approval_id"] is None
 
 
+def test_demo_file_preview_allows_internal_controlled_external(
+    client: TestClient, app, monkeypatch
+) -> None:
+    from pathlib import Path
+
+    monkeypatch.setattr(approvals, "_get_embedder", lambda _: FakeEmbedder())
+    workspace = client.post(
+        "/api/v1/workspaces",
+        json={
+            "name": "Synthetic Vendor Review",
+            "mode": "controlled_external",
+            "classification": "internal",
+        },
+    ).json()
+    demo = Path(__file__).parents[3] / "demo" / "synthetic_vendor_review.txt"
+    _upload_parse(client, workspace["id"], demo.read_bytes())
+    session = app.state.db.session_factory()
+    build_workspace_index(
+        session, workspace["id"], blobs=app.state.blobs, embedder=FakeEmbedder()
+    )
+    session.close()
+
+    response = client.post(
+        "/api/v1/approvals/preview",
+        json={
+            "workspace_id": workspace["id"],
+            "query": "Which findings are rated High and what remediation is recommended?",
+            "provider": "groq",
+            "agent": "architecture_analysis",
+            "task": "synthetic vendor review",
+            "limit": 8,
+            "max_tokens": 512,
+        },
+    )
+    assert response.status_code == 200, response.text
+    preview = response.json()
+    assert preview["policy"]["decision"] == "allow"
+    assert preview["approval_required"] is True
+    assert preview["approval_id"] is not None
+
+
+def test_preview_refuses_empty_context_without_creating_approval(
+    client: TestClient, app, monkeypatch
+) -> None:
+    """A search with no usable hits must not produce an approvable empty payload."""
+    monkeypatch.setattr(approvals, "_get_embedder", lambda _: FakeEmbedder())
+    workspace = client.post(
+        "/api/v1/workspaces",
+        json={"name": "Empty", "mode": "controlled_external", "classification": "internal"},
+    ).json()
+    # Build an index over a parsed document whose only chunk exceeds the context
+    # budget, so assembly selects nothing.
+    _upload_parse(client, workspace["id"], b"short architecture note")
+    session = app.state.db.session_factory()
+    build_workspace_index(session, workspace["id"], blobs=app.state.blobs, embedder=FakeEmbedder())
+    session.close()
+
+    response = client.post(
+        "/api/v1/approvals/preview",
+        json={
+            "workspace_id": workspace["id"],
+            "query": "architecture",
+            "provider": "groq",
+            "agent": "architecture_analysis",
+            "task": "review",
+            "max_tokens": 1,
+        },
+    )
+    assert response.status_code == 422, response.text
+    assert response.json()["error"]["code"] == "no_matching_content"
+    # No approval was created.
+    from app.provider_gateway.approval_models import Approval
+
+    session = app.state.db.session_factory()
+    assert session.query(Approval).count() == 0
+    session.close()
+
+
+def test_preview_enforces_cumulative_limit_before_creating_approval(
+    client: TestClient, app, monkeypatch
+) -> None:
+    """R11 is applied at preview time, not only at send time."""
+    monkeypatch.setattr(approvals, "_get_embedder", lambda _: FakeEmbedder())
+    workspace = client.post(
+        "/api/v1/workspaces",
+        json={"name": "Limit", "mode": "controlled_external", "classification": "internal"},
+    ).json()
+    _upload_parse(
+        client,
+        workspace["id"],
+        b"architecture " * 200,
+    )
+    session = app.state.db.session_factory()
+    build_workspace_index(session, workspace["id"], blobs=app.state.blobs, embedder=FakeEmbedder())
+    session.close()
+
+    # Shrink the workspace's cumulative limit so any payload exceeds it.
+    app.state.settings.disclosure_cumulative_limit_bytes = 10
+    try:
+        response = client.post(
+            "/api/v1/approvals/preview",
+            json={
+                "workspace_id": workspace["id"],
+                "query": "architecture",
+                "provider": "groq",
+                "agent": "architecture_analysis",
+                "task": "review",
+                "max_tokens": 512,
+            },
+        )
+    finally:
+        app.state.settings.disclosure_cumulative_limit_bytes = 100_000
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["approval_required"] is False
+    assert body["approval_id"] is None
+    assert body["policy"]["reason"] == "cumulative_disclosure_limit_exceeded"
+
+
 def test_approval_signature_replacement_key_is_rejected(client: TestClient) -> None:
     first = Ed25519PrivateKey.generate().public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
     second = Ed25519PrivateKey.generate().public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)

@@ -1,13 +1,22 @@
 import { NavLink, Outlet } from "react-router-dom";
+import { useEffect, useState } from "react";
 import { Badge } from "../components/ui";
 import { Icon } from "../components/Icon";
 import { navigation } from "../app/navigation";
 import { useHealth } from "../app/HealthContext";
+import { getEgressStatus } from "../services/egress";
 import { modeLabel } from "../lib/format";
 
 export function AppLayout() {
   const { health, error } = useHealth();
+  const [egressEnabled, setEgressEnabled] = useState<boolean | null>(null);
   const connected = Boolean(health) && !error;
+
+  useEffect(() => {
+    getEgressStatus()
+      .then((status) => setEgressEnabled(status.enabled))
+      .catch(() => setEgressEnabled(null));
+  }, []);
 
   return (
     <div className="flex h-full bg-surface-950">
@@ -44,11 +53,6 @@ export function AppLayout() {
                     >
                       <Icon name={item.icon} size={16} />
                       <span className="flex-1">{item.label}</span>
-                      {item.phase ? (
-                        <span className="rounded border border-edge px-1 py-0.5 text-[9px] uppercase tracking-wide text-slate-600">
-                          P{item.phase}
-                        </span>
-                      ) : null}
                     </NavLink>
                   </li>
                 ))}
@@ -77,11 +81,19 @@ export function AppLayout() {
         <header className="grid-glow flex h-14 shrink-0 items-center justify-between border-b border-edge px-6">
           <div className="flex items-center gap-2 text-xs text-slate-500">
             <Icon name="lock" size={14} />
-            <span>Loopback API · Encrypted blob storage · External egress disabled by default</span>
+            <span>
+              Loopback API · Encrypted blob storage · Sending{" "}
+              {egressEnabled === null ? "status unknown" : egressEnabled ? "on" : "off"}
+            </span>
           </div>
-          <span className="font-mono text-[11px] text-slate-600">
-            {health ? `v${health.version}` : "backend offline"}
-          </span>
+          <div className="flex items-center gap-3">
+            <span className="rounded border border-warn-400/40 bg-warn-400/10 px-2 py-0.5 text-[11px] font-medium text-warn-300">
+              Test build: use made-up data only.
+            </span>
+            <span className="font-mono text-[11px] text-slate-600">
+              {health ? `v${health.version}` : "backend offline"}
+            </span>
+          </div>
         </header>
         <main className="scrollbar-thin flex-1 overflow-y-auto px-6 py-6">
           <Outlet />

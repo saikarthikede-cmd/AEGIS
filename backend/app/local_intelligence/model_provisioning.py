@@ -146,12 +146,16 @@ def main() -> None:
     )
     args = parser.parse_args()
     settings = get_settings()
+    # Always download into the data directory. Never write into the install
+    # folder, which may be read-only or shared between users. Loading can still
+    # prefer an explicit cache, but provisioning itself has one safe target.
+    target = settings.data_dir / "models" / "fastembed"
     if not args.download:
         print(
             "No download performed. Re-run with --download to fetch the pinned model.\n"
             f"Model: {MODEL_NAME}\nRevision: {MODEL_REVISION}\n"
-            f"Cache: {settings.effective_embedding_cache}"
+            f"Cache: {target}"
         )
         return
-    path = provision_model(settings.effective_embedding_cache)
+    path = provision_model(target)
     print(f"Provisioned {MODEL_NAME} ({MODEL_REVISION}) at {path}")

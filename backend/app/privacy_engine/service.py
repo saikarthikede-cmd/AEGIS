@@ -235,6 +235,43 @@ def read_sanitized(
     return decoded
 
 
+def masked_download_name(original_filename: str) -> str:
+    """Return a safe download filename that flags the file as masked.
+
+    Always ends in ``.txt``: the masked copy is the sanitized text, regardless of
+    the source format. Any path components or control characters are stripped so
+    the name can be used in a ``Content-Disposition`` header without escaping.
+    """
+    from app.document_engine.validation import sanitize_filename
+
+    base = sanitize_filename(original_filename)
+    if base.lower().endswith(".txt"):
+        stem = base[: -len(".txt")]
+    elif "." in base:
+        stem = base.rsplit(".", 1)[0]
+    else:
+        stem = base
+    stem = stem.strip() or "document"
+    return f"{stem}.masked.txt"
+
+
+def build_masked_download(
+    session: Session, workspace_id: str, document_id: str, *, blobs: BlobStoreFactory
+) -> tuple[str, bytes]:
+    """Return ``(filename, bytes)`` for a masked copy of a sanitized document.
+
+    The bytes are exactly the stored sanitized text (source format preserved as
+    UTF-8 text), so they contain the AEGIS markers and no raw sensitive values.
+    Requires the document to have been sanitized first.
+    """
+    document = _get_document(session, workspace_id, document_id)
+    decoded = read_sanitized(session, workspace_id, document_id, blobs=blobs)
+    text = decoded.get("text")
+    if not isinstance(text, str):
+        raise ValueError("sanitized_content_corrupt")
+    return masked_download_name(document.original_filename), text.encode("utf-8")
+
+
 def read_report(
     session: Session, workspace_id: str, document_id: str, *, blobs: BlobStoreFactory
 ) -> dict[str, object]:

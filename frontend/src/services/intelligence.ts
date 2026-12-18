@@ -11,9 +11,11 @@ export function getModelStatus(workspaceId: string): Promise<ModelStatus> {
 }
 
 export function buildIndex(workspaceId: string): Promise<IndexBuild> {
-  return apiRequest<IndexBuild>(`/workspaces/${workspaceId}/intelligence/index`, {
-    method: "POST",
-  });
+  return apiRequest<IndexBuild>(
+    `/workspaces/${workspaceId}/intelligence/index`,
+    { method: "POST" },
+    120_000,
+  );
 }
 
 export function semanticSearch(

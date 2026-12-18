@@ -33,8 +33,23 @@ _CONNECTION_STRING = re.compile(
 )
 _PASSWORD_ASSIGNMENT = re.compile(
     r"(?i)\b[\"']?(?:password|passwd|pwd|secret|api[_\- ]?key|access[_\- ]?token"
-    r"|client[_\- ]?secret)[\"']?\s*[:=]\s*[\"']?([^\s\"',;}\]]{4,})"
+    r"|client[_\- ]?secret)[\"']?\s*[:=]\s*[\"']?"
+    r"(?!(?:\[REDACTED:[a-z0-9_]+\]|\[\[AEGIS:TOKEN:[0-9a-f]+\]\])(?![^\s\"',;}\].)]))"
+    r"(\[DEMO[ \t]+[^\]\r\n]{1,100}\]|[^\s\"',;}\]]{4,})"
 )
+_DEMO_CREDENTIAL = re.compile(r"(?i)\[DEMO[ \t]+[a-z0-9_ -]{1,80} (?:key|token|password|secret)\]")
+# Restrict names to explicit contact and business contexts to avoid masking headings.
+_NAME_PART = r"[A-Z][a-zA-Z'’-]{1,48}"
+_CONTACT = re.compile(
+    rf"\b(?i:contact|owner|author|name)(?:[ \t]+(?:was|is)|[:,])?[ \t]+"
+    rf"({_NAME_PART}(?:[ \t]+{_NAME_PART}){{1,3}})\b"
+)
+_ORGANIZATION = re.compile(
+    rf"\b({_NAME_PART}(?:[ \t]+{_NAME_PART}){{0,3}}"
+    r"(?:[ \t]+(?:Payments|Systems|Technologies|Solutions|Inc|Ltd|LLC|Corp)"
+    r"|(?=[ \t]+(?:billing platform|payment gateway|billing system))))\b"
+)
+_ISO_DATE = re.compile(r"\b\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])\b")
 _EMAIL = re.compile(
     r"(?<![A-Za-z0-9._%+\-])[A-Za-z0-9._%+\-]{1,64}@"
     r"(?:[A-Za-z0-9](?:[A-Za-z0-9\-]{0,61}[A-Za-z0-9])?\.)+"
@@ -170,10 +185,20 @@ def detect(text: str) -> list[Finding]:
     findings += _find_all(
         _CONNECTION_STRING, text, Category.CONNECTION_STRING, "connection_string", 0.9
     )
-    findings += _find_all(
+    assignments = _find_all(
         _PASSWORD_ASSIGNMENT, text, Category.PASSWORD_ASSIGNMENT, "password_assignment", 0.8,
         group=1,
     )
+    findings += assignments
+    assigned = {f.start for f in assignments}
+    findings.extend(
+        f for f in _find_all(
+            _DEMO_CREDENTIAL, text, Category.PASSWORD_ASSIGNMENT, "demo_credential", 0.9
+        ) if f.start not in assigned
+    )
+    findings += _find_all(_CONTACT, text, Category.PERSON, "contact_name", 0.7, group=1)
+    findings += _find_all(_ORGANIZATION, text, Category.ORGANIZATION, "organization", 0.6)
+    findings += _find_all(_ISO_DATE, text, Category.DATE, "iso_date", 0.9)
     findings += _find_all(_EMAIL, text, Category.EMAIL, "email", 0.6)
     findings += _find_all(_SSN, text, Category.SSN, "ssn", 0.7)
     findings += _find_all(_IPV4, text, Category.IPV4_PRIVATE, "ipv4_private", 0.7)
