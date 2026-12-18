@@ -193,18 +193,20 @@ See ADR-007 and KNOWN_LIMITATIONS.
 | Tauri-mediated Ed25519 approval, single-use, expiring, hash-bound | Done | `approval_signatures.py`, Rust commands; signature tests |
 | Workspace classification + mode bound into approval | Done | migration `0007`; mismatch rejection test |
 | Approvals revoked + preview payloads destroyed on doc/workspace delete | Done | migration `0008`; lifecycle tests |
-| Provider credentials in Windows Credential Manager (write-only API) | Done | `credentials.py`, `providers.py` |
+| Provider credentials in Windows Credential Manager (write-only API) | Done | `credentials.py`, `providers.py`; one key per provider |
+| Multiple providers (Groq, Gemini, OpenRouter, OpenAI) | Done | `provider_gateway/catalog.py`; per-provider fixed hosts, models and payload shapes; `policy_engine` allowlist; recognition by key prefix only |
 | Two agents + result broker + response validation | Done | `orchestrator/agents.py`, `result_broker.py`, `response_validation.py`; live path is `provider_gateway/execution.py` |
-| Sending default OFF; administrator switch; execute fails closed | Done | registry switch in `frontend/src-tauri/src/lib.rs`; `AEGIS_EXTERNAL_EGRESS_ENABLED=false`; full-flow mock-send test |
+| Sending default OFF; user switch in Settings; execute fails closed | Done | `core/app_settings.py`, `api/routes/egress.py`; native-confirmed single-use challenge; `frontend/src-tauri/src/lib.rs` removes the old registry switch |
 | Complete approved send with mocked transport | Done | `test_e2e_workflow.py::test_full_flow_sends_only_approved_sanitized_bytes_with_mock_provider` |
 
-**Important:** sending is **off in this build by default**. In a packaged install an
-administrator enables it with one machine policy value
-(`HKLM\SOFTWARE\Policies\AEGIS\AllowExternalEgress = 1`, 64-bit view), which the app
-reads but never writes; in development it is `AEGIS_EXTERNAL_EGRESS_ENABLED`. Even
-when enabled, a send still requires (1) a stored provider credential, (2) a workspace
-in Controlled External Mode, (3) a non-Protected classification, (4) a sanitized
-payload with no residual secrets, and (5) a fresh Tauri-signed approval for the exact
+**Important:** sending is **off in this build by default**. Any user turns it on in
+**Settings** after a native Windows confirmation (single-use challenge signed by the
+desktop shell); the choice is stored locally and governs the gateway. In development
+`AEGIS_EGRESS_USER_CONTROLLED=false` means the config flag
+`AEGIS_EXTERNAL_EGRESS_ENABLED` applies instead. Even when enabled, a send still
+requires (1) a stored provider credential, (2) a workspace in Controlled External
+Mode, (3) a non-Protected classification, (4) a sanitized payload with no residual
+secrets, and (5) a fresh Tauri-signed approval for the exact
 payload. The full-flow test exercises all of this against an `httpx.MockTransport`
 and an in-memory credential store — never the real network or the Windows store.
 

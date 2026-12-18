@@ -30,7 +30,7 @@ AEGIS is a local-first desktop application that organizes workspace documents an
 - An external request, when deliberately enabled, must pass through one gateway and require approval bound to the exact payload bytes.
 - Provider responses are untrusted, inspected, and stored encrypted. They are suggestions, not verified facts or executable instructions.
 
-**Default behavior:** external egress is off (`AEGIS_EXTERNAL_EGRESS_ENABLED=false`). The packaged app reads the administrator policy at startup. Sending requires Controlled external mode, a non-Protected workspace, a fresh signed approval and a separate send action. Use synthetic data only.
+**Default behavior:** external egress is off (`AEGIS_EXTERNAL_EGRESS_ENABLED=false`). The packaged app starts with sending off and any user can switch it on in Settings after a native confirmation. Sending requires Controlled external mode, a non-Protected workspace, a fresh signed approval and a separate send action. Multiple providers are supported (Groq, Gemini, OpenRouter, OpenAI). Use synthetic data only.
 
 ## 2. Prerequisites
 

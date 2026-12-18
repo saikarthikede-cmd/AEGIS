@@ -1,10 +1,10 @@
 # AEGIS Demo Runbook — synthetic walkthrough
 
 A 10–15 minute, fully local demo. Uses only fake data in
-`demo/synthetic_vendor_review.txt`. Sending stays **off** unless an
-administrator enables it, so by default nothing is sent to a provider and no API
-key is needed. The runbook still shows the approval path end-to-end, using a
-workspace that is *eligible* to send, and shows a Protected workspace being
+`demo/synthetic_vendor_review.txt`. Sending starts **off**; any user can switch it
+on in **Settings** (after a native confirmation). With it off, nothing is sent to a
+provider and no API key is needed. The runbook shows the approval path end-to-end,
+using a workspace that is *eligible* to send, and shows a Protected workspace being
 refused.
 
 > **Test build: use made-up data only.** Detection of names and Indian
@@ -56,12 +56,12 @@ confirmation first.
 | Documents | Upload `demo/synthetic_vendor_review.txt` into `Northwind Vendor Review`, then **Parse** it, then open it to show extracted text and chunks. |
 | Intelligence | Show model status. If the model is available: **Build index**, then **Search** for "exposed credentials" and assemble **Context** for one of the section 6 questions. |
 | Privacy | **Scan** the document — point out email, phone, private IP and payment data. Credential examples are placeholders in the shared copy. Then **Sanitize** and show identifiers replaced with `[[AEGIS:TOKEN:…]]`. |
-| Approval Center | Build an **exact outbound preview** for `Northwind Vendor Review`; show the payload (the QUESTION block, then the SOURCES block), the payload hash, and the sending status. Approve it. The **Send** button is only enabled if an administrator has switched sending on. Then switch to `Northwind Protected` and show the preview is refused with a plain-language reason. |
+| Approval Center | Build an **exact outbound preview** for `Northwind Vendor Review` (choose the provider); show the payload (the QUESTION block, then the SOURCES block), the payload hash, and the sending status. Approve it. The **Send** button is only enabled if sending is on (switch it on in Settings). Then switch to `Northwind Protected` and show the preview is refused with a plain-language reason. |
 | Agents | Show the agent registry. |
 | Task Monitor | Show persisted synchronous execution history (not a live scheduler). |
 | Results | Open a stored result to show it is only decrypted after you select it. |
 | Audit Center | Show metadata-only events and the tamper-evident hash chain (**Verify**). |
-| Settings | Show operating mode, external sending status, and the reason it is on or off. |
+| Settings | Show the sending switch (off by default), the provider list with key/model setup, and the "recognise a key" box. |
 
 ## 3. Talk track (privacy boundary)
 
@@ -72,10 +72,12 @@ confirmation first.
 4. Sanitize **irreversibly redacts** secrets and **tokenizes** reversible PII with
    an encrypted, workspace-scoped map.
 5. A disclosure preview is bound to the **exact payload bytes** and requires a
-   native approval. Sending additionally requires an administrator to enable the
-   machine policy switch; otherwise the execute route fails closed.
+   native approval. Sending is off until any user switches it on in Settings
+   (native confirmation); otherwise the execute route fails closed.
 6. **Protected** content is refused at preview time, with a plain sentence and a
    next step, before any approval exists.
+7. Multiple providers are supported (Groq, Gemini, OpenRouter, OpenAI); the key is
+   recognised by prefix only and never sent to another provider to identify it.
 
 
 ## 4. Optional: verify without the UI

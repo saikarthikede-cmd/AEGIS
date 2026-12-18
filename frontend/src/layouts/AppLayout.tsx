@@ -4,12 +4,8 @@ import { Badge } from "../components/ui";
 import { Icon } from "../components/Icon";
 import { navigation } from "../app/navigation";
 import { useHealth } from "../app/HealthContext";
-import { apiRequest } from "../services/api";
+import { getEgressStatus } from "../services/egress";
 import { modeLabel } from "../lib/format";
-
-interface ProviderStatus {
-  egress_enabled: boolean;
-}
 
 export function AppLayout() {
   const { health, error } = useHealth();
@@ -17,8 +13,8 @@ export function AppLayout() {
   const connected = Boolean(health) && !error;
 
   useEffect(() => {
-    apiRequest<ProviderStatus>("/providers/groq")
-      .then((status) => setEgressEnabled(status.egress_enabled))
+    getEgressStatus()
+      .then((status) => setEgressEnabled(status.enabled))
       .catch(() => setEgressEnabled(null));
   }, []);
 
@@ -87,7 +83,7 @@ export function AppLayout() {
             <Icon name="lock" size={14} />
             <span>
               Loopback API · Encrypted blob storage · Sending{" "}
-              {egressEnabled === null ? "status unknown" : egressEnabled ? "enabled by administrator" : "disabled"}
+              {egressEnabled === null ? "status unknown" : egressEnabled ? "on" : "off"}
             </span>
           </div>
           <div className="flex items-center gap-3">

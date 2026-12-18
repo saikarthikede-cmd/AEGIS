@@ -108,6 +108,12 @@ def create_approval_preview(
     try:
         adapter = get_provider(payload.provider)
         embedder = _get_embedder(settings)
+        from app.core.app_settings import effective_egress_enabled
+        from app.provider_gateway.provider_settings import (
+            provider_model,
+            reasoning_effort_for,
+        )
+
         result = create_preview(
             session,
             workspace,
@@ -116,16 +122,16 @@ def create_approval_preview(
             agent=agent.name,
             task=payload.task,
             system_prompt=agent.system_prompt,
-            model=settings.groq_model,
+            model=provider_model(session, payload.provider),
             limit=payload.limit,
             max_tokens=payload.max_tokens,
             completion_tokens=payload.completion_tokens,
-            reasoning_effort=settings.groq_reasoning_effort or None,
+            reasoning_effort=reasoning_effort_for(settings, payload.provider),
             policy_version=engine.POLICY_VERSION,
             blobs=blobs,
             embedder=embedder,
             adapter=adapter,
-            egress_enabled=settings.external_egress_enabled,
+            egress_enabled=effective_egress_enabled(settings, session),
             cumulative_limit_bytes=settings.disclosure_cumulative_limit_bytes,
         )
     except IndexIntegrityError as exc:
@@ -196,6 +202,8 @@ def execute_preview(
 ) -> ExecutionOut:
     approval = find_approval(session, approval_id)
     workspace = workspace_service.get_workspace(session, approval.workspace_id)
+    from app.provider_gateway.provider_settings import provider_model
+
     run = start_task(
         session,
         workspace_id=workspace.id,
@@ -203,7 +211,7 @@ def execute_preview(
         agent=approval.agent,
         task=approval.task,
         provider=approval.provider,
-        model=settings.groq_model,
+        model=provider_model(session, approval.provider),
         payload_hash=approval.payload_hash,
     )
     record_event(

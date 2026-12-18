@@ -12,6 +12,7 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
+from app.policy_engine import engine
 from app.policy_engine.contracts import Classification
 from app.provider_gateway.approval_models import Approval
 from app.provider_gateway.approval_service import create_approval, is_valid
@@ -66,7 +67,7 @@ def _context(workspace: Workspace, *, egress: bool) -> DisclosureContext:
         provider="groq",
         agent="security_analysis",
         task="review",
-        policy_version="1",
+        policy_version=engine.POLICY_VERSION,
         sanitized=True,
         residual_secrets=False,
         egress_enabled=egress,
@@ -187,7 +188,7 @@ def test_approval_signature_binds_exact_challenge() -> None:
         provider="groq",
         agent="security_analysis",
         task="review",
-        policy_version="1",
+        policy_version=engine.POLICY_VERSION,
         payload_hash="a" * 64,
         nonce="nonce",
         decision="pending",
@@ -213,7 +214,7 @@ def test_approval_rejects_changed_workspace_classification() -> None:
         provider="groq",
         agent="security_analysis",
         task="review",
-        policy_version="1",
+        policy_version=engine.POLICY_VERSION,
         payload_hash="a" * 64,
         nonce="nonce",
         decision="approved",
@@ -230,7 +231,7 @@ def test_approval_rejects_changed_workspace_classification() -> None:
         provider="groq",
         agent="security_analysis",
         task="review",
-        policy_version="1",
+        policy_version=engine.POLICY_VERSION,
         payload_hash="a" * 64,
     )
     assert result == (False, "approval_classification_changed")
@@ -262,7 +263,7 @@ def test_approval_rejected_after_workspace_mode_or_classification_change(
         provider="groq",
         agent="architecture_analysis",
         task="review",
-        policy_version="1",
+        policy_version=engine.POLICY_VERSION,
         payload_hash="a" * 64,
         ttl=timedelta(minutes=5),
     )
@@ -284,7 +285,7 @@ def test_approval_rejected_after_workspace_mode_or_classification_change(
                 provider="groq",
                 agent="architecture_analysis",
                 task="review",
-                policy_version="1",
+                policy_version=engine.POLICY_VERSION,
                 payload_hash="a" * 64,
             )
         finally:
@@ -329,7 +330,7 @@ def test_gateway_transmits_once_only_with_all_controls(client, app, workspace) -
         provider=request.provider,
         agent=request.agent,
         task=request.task,
-        policy_version="1",
+        policy_version=engine.POLICY_VERSION,
         payload_hash=digest,
         ttl=timedelta(minutes=5),
     )

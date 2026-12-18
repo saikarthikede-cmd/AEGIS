@@ -92,6 +92,10 @@ class Settings(BaseSettings):
     # External transmission stays disabled unless an operator explicitly enables
     # it after G4 approval. The gateway also checks this flag at send time.
     external_egress_enabled: bool = False
+    # When true, the user controls sending from Settings and their stored choice
+    # (see app.core.app_settings) is authoritative. Release builds set this; in a
+    # source checkout it is off and external_egress_enabled applies.
+    egress_user_controlled: bool = False
     groq_model: str = "openai/gpt-oss-20b"
     # Reasoning-effort hint sent to Groq for reasoning models. "low" keeps hidden
     # reasoning bounded so the answer is not starved by the completion budget.

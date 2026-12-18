@@ -1,10 +1,10 @@
 # AEGIS Phase 5 Demo Guide
 
 This is a local-only demonstration. It uses synthetic documents and, with the
-default configuration, requires no provider key. In a packaged install, sending is
-off until an administrator enables the machine policy switch
-(`HKLM\SOFTWARE\Policies\AEGIS\AllowExternalEgress`); in development it is
-`AEGIS_EXTERNAL_EGRESS_ENABLED` (default `false`). Leave it off for this demo.
+default configuration, requires no provider key. Sending is off by default; any
+user switches it on in **Settings** after a native confirmation (the change note
+replaces the old administrator command line). Leave it off for this demo unless
+you intend to send made-up data.
 
 ## 1. Run automated validation
 

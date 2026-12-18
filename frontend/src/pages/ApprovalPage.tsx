@@ -14,14 +14,8 @@ import type { BrokeredResult } from "../services/history";
 import type { WorkspaceList } from "../types/api";
 import { Badge, Card, ErrorBanner, PageHeader, Spinner } from "../components/ui";
 import { denialGuidance, EXECUTION_TIMEOUT_MESSAGE } from "../lib/approvalMessages";
-
-interface ProviderStatus {
-  name: string;
-  configured: boolean;
-  egress_enabled: boolean;
-  endpoint: string;
-  model: string;
-}
+import { listProviders, deleteProviderCredential, setProviderCredential } from "../services/providers";
+import type { ProviderInfo } from "../services/providers";
 
 const inputClass =
   "w-full rounded-lg border border-edge bg-surface-950 px-3 py-2 text-sm text-slate-200 outline-none focus:border-accent-500/60";
@@ -29,7 +23,8 @@ const inputClass =
 export function ApprovalPage() {
   const [workspaces, setWorkspaces] = useState<WorkspaceList["items"]>([]);
   const [workspaceId, setWorkspaceId] = useState("");
-  const [provider, setProvider] = useState<ProviderStatus | null>(null);
+  const [providers, setProviders] = useState<ProviderInfo[]>([]);
+  const [providerName, setProviderName] = useState("groq");
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState("");
   const [task, setTask] = useState("architecture and security review");
@@ -45,6 +40,8 @@ export function ApprovalPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  const provider = providers.find((item) => item.name === providerName) ?? null;
+
   function clearReview() {
     setPreview(null);
     setStage("pending");
@@ -58,13 +55,22 @@ export function ApprovalPage() {
     setLoading(true);
     clearReview();
     try {
-      const [workspaceResult, providerResult] = await Promise.all([
+      const [workspaceResult, providerList] = await Promise.all([
         apiRequest<WorkspaceList>("/workspaces"),
-        apiRequest<ProviderStatus>("/providers/groq"),
+        listProviders(),
       ]);
       setWorkspaces(workspaceResult.items);
-      setProvider(providerResult);
-      setWorkspaceId((current) => workspaceResult.items.some((item) => item.id === current) ? current : workspaceResult.items[0]?.id || "");
+      setProviders(providerList.items);
+      setProviderName((current) =>
+        providerList.items.some((item) => item.name === current)
+          ? current
+          : providerList.items[0]?.name ?? "groq",
+      );
+      setWorkspaceId((current) =>
+        workspaceResult.items.some((item) => item.id === current)
+          ? current
+          : workspaceResult.items[0]?.id || "",
+      );
       // Register the per-process Tauri public key. The private key stays in Rust.
       await registerTauriApprovalKey();
     } catch (cause) {
@@ -85,20 +91,17 @@ export function ApprovalPage() {
   }, [reload]);
 
   async function saveCredential() {
-    if (!credential.trim()) return;
+    if (!credential.trim() || !provider) return;
     setBusy(true);
     setError(null);
     setNotice(null);
     try {
-      await apiRequest<void>("/providers/groq/credential", {
-        method: "PUT",
-        body: JSON.stringify({ api_key: credential.trim() }),
-      });
+      await setProviderCredential(provider.name, credential.trim());
       clearReview();
       setCredential("");
-      setNotice("Credential stored in Windows Credential Manager. It will not be shown again.");
-      const updated = await apiRequest<ProviderStatus>("/providers/groq");
-      setProvider(updated);
+      setNotice(`${provider.title} key stored in Windows Credential Manager. It will not be shown again.`);
+      const updated = await listProviders();
+      setProviders(updated.items);
     } catch (cause) {
       setError(cause instanceof ApiError ? cause.message : "Could not store provider credential.");
     } finally {
@@ -107,15 +110,16 @@ export function ApprovalPage() {
   }
 
   async function removeCredential() {
+    if (!provider) return;
     setBusy(true);
     setError(null);
     setNotice(null);
     try {
-      await apiRequest<void>("/providers/groq/credential", { method: "DELETE" });
+      await deleteProviderCredential(provider.name);
       clearReview();
-      const updated = await apiRequest<ProviderStatus>("/providers/groq");
-      setProvider(updated);
-      setNotice("Groq credential removed from Windows Credential Manager.");
+      const updated = await listProviders();
+      setProviders(updated.items);
+      setNotice(`${provider.title} key removed from Windows Credential Manager.`);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not remove credential.");
     } finally {
@@ -131,7 +135,7 @@ export function ApprovalPage() {
       const result = await createApprovalPreview({
         workspace_id: workspaceId,
         query: query.trim(),
-        provider: "groq",
+        provider: providerName,
         agent,
         task: task.trim(),
         limit: 8,
@@ -213,7 +217,7 @@ export function ApprovalPage() {
     <div>
       <PageHeader
         title="Approval Center"
-        subtitle="Prepare and review the exact sanitized payload, then approve it. Sending is controlled by the administrator switch."
+        subtitle="Prepare and review the exact sanitized payload, then approve it. Sending is switched on in Settings."
         actions={<button disabled={busy || loading} onClick={() => void reload()} className="rounded-lg border border-edge px-3 py-1.5 text-sm text-slate-300 hover:bg-surface-800">Refresh</button>}
       />
 
@@ -243,26 +247,44 @@ export function ApprovalPage() {
           <Card className="p-4">
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div>
-                <h2 className="text-sm font-semibold text-slate-200">Provider: Groq</h2>
+                <label className="block text-xs text-slate-400" htmlFor="provider-select">
+                  Provider
+                </label>
+                <select
+                  id="provider-select"
+                  disabled={busy}
+                  value={providerName}
+                  onChange={(event) => { setProviderName(event.target.value); clearReview(); }}
+                  className={`${inputClass} mt-1`}
+                >
+                  {providers.map((item) => (
+                    <option key={item.name} value={item.name}>
+                      {item.title}
+                    </option>
+                  ))}
+                </select>
                 <p className="mt-1 text-xs text-slate-500">{provider?.endpoint} · {provider?.model}</p>
               </div>
               <Badge tone={provider?.egress_enabled ? "warn" : "accent"}>
                 {provider?.egress_enabled
-                  ? "Sending enabled by administrator"
-                  : "Sending disabled — no network requests"}
+                  ? "Sending is on"
+                  : "Sending is off — no network requests"}
               </Badge>
             </div>
+            {provider?.data_warning ? (
+              <p className="mt-2 text-[11px] text-warn-400">{provider.data_warning}</p>
+            ) : null}
             <div className="mt-3 border-t border-edge pt-3">
               {provider?.configured ? (
                 <div className="flex items-center justify-between gap-3">
-                  <p className="text-sm text-slate-400">Credential stored in Windows Credential Manager.</p>
-                  <button disabled={busy} onClick={() => void removeCredential()} className="rounded-lg border border-danger-400/40 px-3 py-1.5 text-xs text-danger-300 disabled:opacity-50">Remove credential</button>
+                  <p className="text-sm text-slate-400">Key stored in Windows Credential Manager.</p>
+                  <button disabled={busy} onClick={() => void removeCredential()} className="rounded-lg border border-danger-400/40 px-3 py-1.5 text-xs text-danger-300 disabled:opacity-50">Remove key</button>
                 </div>
               ) : (
                 <div>
-                  <label className="mb-2 block text-xs text-slate-400" htmlFor="groq-key">Groq API key (optional; stored locally, never sent until approved)</label>
+                  <label className="mb-2 block text-xs text-slate-400" htmlFor="provider-key">{provider?.title ?? "Provider"} API key (stored locally, never sent until approved)</label>
                   <div className="flex gap-2">
-                    <input id="groq-key" type="password" autoComplete="new-password" disabled={busy} value={credential} onChange={(event) => setCredential(event.target.value)} placeholder="Enter a newly rotated key" className={inputClass} />
+                    <input id="provider-key" type="password" autoComplete="new-password" disabled={busy} value={credential} onChange={(event) => setCredential(event.target.value)} placeholder="Enter a newly rotated key" className={inputClass} />
                     <button disabled={busy || !credential.trim()} onClick={() => void saveCredential()} className="shrink-0 rounded-lg bg-accent-500 px-3 py-1.5 text-sm font-medium text-surface-950 disabled:opacity-50">Store securely</button>
                   </div>
                   <p className="mt-2 text-[11px] text-warn-400">If a key was pasted into a chat or committed, revoke it first. Never paste secrets into source files.</p>
@@ -273,7 +295,7 @@ export function ApprovalPage() {
 
           <Card className="p-4">
             <h2 className="text-sm font-semibold text-slate-200">Prepare a local preview</h2>
-            <p className="mt-1 text-xs text-slate-500">Preview creation runs local retrieval and sanitization. It never contacts Groq.</p>
+            <p className="mt-1 text-xs text-slate-500">Preview creation runs local retrieval and sanitization. It never contacts the provider.</p>
             <div className="mt-4 grid gap-3 md:grid-cols-2">
               <label className="block text-xs text-slate-400">Workspace
                 <select disabled={busy} value={workspaceId} onChange={(event) => { setWorkspaceId(event.target.value); clearReview(); }} className={`${inputClass} mt-1`}>
@@ -333,8 +355,8 @@ export function ApprovalPage() {
                 {stage === "attempted"
                   ? "Build and approve a new preview before sending another request."
                   : preview.egress_enabled
-                  ? "Sending is enabled by the administrator. Only send after reviewing the exact payload and explicit approval."
-                  : "Approval records consent for this exact payload only. Sending is disabled; no request will be sent."}
+                  ? "Sending is on. Only send after reviewing the exact payload and explicit approval."
+                  : "Approval records consent for this exact payload only. Sending is off; no request will be sent."}
               </p>
               {result ? (
                 <div className="mt-4 rounded-lg border border-edge bg-surface-950 p-4">

@@ -4,13 +4,9 @@ import { Badge, Card, EmptyState, ErrorBanner, PageHeader, Spinner } from "../co
 import { Icon } from "../components/Icon";
 import { useHealth } from "../app/HealthContext";
 import { useWorkspaces } from "../hooks/useWorkspaces";
-import { apiRequest } from "../services/api";
+import { getEgressStatus } from "../services/egress";
 import { sendingStatus } from "../lib/approvalMessages";
 import { formatDate, modeLabel } from "../lib/format";
-
-interface ProviderStatus {
-  egress_enabled: boolean;
-}
 
 function Stat({
   label,
@@ -36,8 +32,8 @@ export function DashboardPage() {
   const [egressEnabled, setEgressEnabled] = useState<boolean | null>(null);
 
   useEffect(() => {
-    apiRequest<ProviderStatus>("/providers/groq")
-      .then((status) => setEgressEnabled(status.egress_enabled))
+    getEgressStatus()
+      .then((status) => setEgressEnabled(status.enabled))
       .catch(() => setEgressEnabled(null));
   }, []);
 
@@ -145,8 +141,8 @@ export function DashboardPage() {
                     {egressEnabled === null
                       ? "sending status unknown"
                       : egressEnabled
-                        ? "sending enabled by administrator"
-                        : "sending disabled"}
+                        ? "sending on (Settings)"
+                        : "sending off"}
                     )
                   </li>
                   <li>Task history + encrypted result review</li>

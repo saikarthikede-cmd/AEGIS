@@ -4,7 +4,7 @@ import { apiRequest } from "./api";
 export interface ApprovalPreviewRequest {
   workspace_id: string;
   query: string;
-  provider: "groq";
+  provider: string;
   agent: "architecture_analysis" | "security_analysis";
   task: string;
   limit: number;

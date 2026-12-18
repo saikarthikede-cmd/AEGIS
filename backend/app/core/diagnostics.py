@@ -39,7 +39,9 @@ def _count(session, model) -> int:  # type: ignore[no-untyped-def]
     return int(session.execute(select(func.count()).select_from(model)).scalar_one())
 
 
-def _collect_environment(settings: Settings) -> dict[str, object]:
+def _collect_environment(settings: Settings, session) -> dict[str, object]:  # type: ignore[no-untyped-def]
+    from app.core.app_settings import effective_egress_enabled
+
     return {
         "app": settings.app_name,
         "version": settings.version,
@@ -50,7 +52,8 @@ def _collect_environment(settings: Settings) -> dict[str, object]:
         "platform_release": platform.release(),
         "frozen": bool(getattr(sys, "frozen", False)),
         # Egress posture is important context and safe to report.
-        "external_egress_enabled": settings.external_egress_enabled,
+        "external_egress_enabled": effective_egress_enabled(settings, session),
+        "egress_user_controlled": settings.egress_user_controlled,
         "dev_mode": settings.dev_mode,
     }
 
@@ -89,7 +92,7 @@ def collect_diagnostics(settings: Settings, session) -> dict[str, object]:  # ty
     bundle = {
         "bundle_format_version": BUNDLE_FORMAT_VERSION,
         "generated_at": datetime.now(UTC).isoformat(),
-        "environment": _collect_environment(settings),
+        "environment": _collect_environment(settings, session),
         "storage": _collect_storage(settings),
         "counts": counts,
         "audit_chain": {"ok": ok, "first_bad_seq": first_bad_seq},

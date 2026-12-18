@@ -37,10 +37,18 @@ All notable changes to AEGIS. Format loosely follows Keep a Changelog.
   limit and returns HTTP 422 `no_matching_content` (creating no approval) when a
   search yields no usable chunks. The Approval screen explains each denial reason
   and the index/model errors in plain language with a next step and a link.
-- **Administrator switch for sending.** Release builds read the DWORD
-  `AllowExternalEgress` under `HKLM\SOFTWARE\Policies\AEGIS` (64-bit view) via the
-  `winreg` crate and pass `true` only when it exists and equals `1`; any other
-  value or a read error means `false`. The app never writes it.
+- **Sending switch in Settings (v1.1 change note).** Sending is off by default;
+  any user turns it on in **Settings** after a native Windows confirmation. The
+  backend issues a single-use challenge; the desktop shell signs it with its
+  ephemeral Ed25519 key; the backend verifies the signature, stores the choice in
+  SQLite, and records a metadata-only audit event. Turning it off is immediate.
+  This replaces the earlier `winreg`/HKLM administrator switch, which is removed.
+- **Multiple providers (v1.1 task T10).** Groq, Google Gemini, OpenRouter and
+  OpenAI are registered with fixed hosts and per-provider models and payload
+  shapes (`provider_gateway/catalog.py`). A pasted key is recognised by prefix only
+  (never by probing); unsupported keys (Anthropic, xAI) are reported as such.
+  `policy_engine.ALLOWED_PROVIDERS` is extended and `POLICY_VERSION` is raised to
+  `2`, so an approval made under the old version is rejected.
 - **Truthful screens and no premature timeouts.** Preview and parse/index get 120
   seconds and execute 90 seconds; the Approval Center shows send progress, keeps
   Send disabled while busy, and on a timeout says the request may have been sent and

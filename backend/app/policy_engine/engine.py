@@ -17,12 +17,14 @@ from app.policy_engine.contracts import (
     PolicyDecision,
 )
 
-POLICY_VERSION = "1"
+POLICY_VERSION = "2"
 
-# Providers AEGIS is currently permitted to reach. Adding one requires review
-# (ADR-004) and enabling Controlled External Mode. Empty by default: no egress
-# path is enabled in this build.
-ALLOWED_PROVIDERS: frozenset[str] = frozenset({"groq"})
+# Providers AEGIS is permitted to reach. Adding one requires review (ADR-004)
+# and enabling Controlled External Mode. Each maps to a fixed host in
+# ``provider_gateway/catalog.py``; the base URL is never taken from the caller.
+ALLOWED_PROVIDERS: frozenset[str] = frozenset(
+    {"groq", "gemini", "openrouter", "openai"}
+)
 
 # Agents permitted to execute a disclosure. Explicit and closed.
 ALLOWED_AGENTS: frozenset[str] = frozenset(

@@ -50,3 +50,17 @@ Legend: **VERIFIED** = I ran/read it; **INFERRED** = reasoned from evidence;
 | D8 (a) cache keyed by (dir, model) | high | high | memory | low | high | high | none |
 | D8 (c) no cache (status quo) | high | poor | none | none | high | high | none |
 | **D8 chosen: (a)** | high | high | small | low | high | high | none |
+
+## v1.1 change-note decisions (2026-12-18)
+
+The owner's v1.1 change note replaced the administrator registry switch and added
+more providers. Recorded here for traceability.
+
+| ID | Decision | Rationale | Evidence |
+|---|---|---|---|
+| D16 | **Sending is user-controlled in Settings, not an admin registry key.** Off by default; turned on by any user after a native Windows confirmation of a single-use, signed challenge; turning off is immediate. The choice is stored in SQLite (`app_settings`) and governs the gateway via one function (`core/app_settings.effective_egress_enabled`). | The owner decided any user may enable sending; the old `winreg`/HKLM switch is cancelled and removed. | `api/routes/egress.py`, `core/egress_control.py`, `core/app_settings.py`; `frontend/src-tauri/src/lib.rs` (registry code removed); tests in `test_egress_api.py` |
+| D17 | **Multiple providers (Groq, Gemini, OpenRouter, OpenAI).** Each has a fixed host and payload shape; keys are recognised by prefix only and never probed against providers. `POLICY_VERSION` raised to `2`. | The owner wants free providers now; guessing model IDs is forbidden, so defaults are configurable per provider. | `provider_gateway/catalog.py`, `registry.py`, `openai_compatible.py`; `policy_engine/engine.py`; tests in `test_providers_api.py` |
+
+Consequence: with user-controlled egress there is no company-wide lock yet; a user of
+the same Windows account can switch sending on. A company lock is planned for v3.0
+(recorded in `KNOWN_LIMITATIONS.md`).

@@ -10,10 +10,10 @@ describe("execution timeout message", () => {
 });
 
 describe("sendingStatus", () => {
-  it("reports disabled egress and the administrator next step", () => {
+  it("reports disabled egress and the Settings next step", () => {
     const status = sendingStatus(false);
-    expect(status.label).toBe("Disabled");
-    expect(status.description).toContain("administrator");
+    expect(status.label).toBe("Off");
+    expect(status.description).toContain("Settings");
   });
 
   it("reports enabled egress and still requires signed approval", () => {

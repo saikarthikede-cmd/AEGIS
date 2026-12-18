@@ -9,6 +9,7 @@ const approveExactPreview = vi.fn().mockResolvedValue(undefined);
 const executeApprovedPreview = vi.fn();
 const rejectPreview = vi.fn().mockResolvedValue(undefined);
 const getBrokeredResult = vi.fn();
+const listProvidersMock = vi.fn();
 
 vi.mock("../services/api", () => ({
   ApiError: class ApiError extends Error {
@@ -30,6 +31,13 @@ vi.mock("../services/approvals", () => ({
 }));
 vi.mock("../services/history", () => ({
   getBrokeredResult: (...args: unknown[]) => getBrokeredResult(...args),
+}));
+vi.mock("../services/providers", () => ({
+  listProviders: (...args: unknown[]) => listProvidersMock(...args),
+  setProviderCredential: vi.fn().mockResolvedValue(undefined),
+  deleteProviderCredential: vi.fn().mockResolvedValue(undefined),
+  setProviderModel: vi.fn().mockResolvedValue(undefined),
+  recogniseKey: vi.fn().mockResolvedValue({ provider: "groq", unsupported: null }),
 }));
 
 import { ApiError } from "../services/api";
@@ -82,16 +90,23 @@ function setupApi(egressEnabled: boolean) {
         total: 1,
       });
     }
-    if (path === "/providers/groq") {
-      return Promise.resolve({
+    throw new Error(`unexpected API request: ${path}`);
+  });
+  listProvidersMock.mockResolvedValue({
+    items: [
+      {
         name: "groq",
+        title: "Groq",
         configured: true,
         egress_enabled: egressEnabled,
         endpoint: "https://api.groq.com/openai/v1",
         model: "test-model",
-      });
-    }
-    throw new Error(`unexpected API request: ${path}`);
+        key_prefixes: ["gsk_"],
+        data_warning: "Groq: check the current terms.",
+      },
+    ],
+    total: 1,
+    egress_enabled: egressEnabled,
   });
   createApprovalPreview.mockResolvedValue(preview(egressEnabled));
 }
@@ -102,7 +117,7 @@ describe("ApprovalPage sending status", () => {
   it("keeps Send disabled when egress is off, even after approval", async () => {
     setupApi(false);
     renderPage();
-    await screen.findByText("Sending disabled — no network requests");
+    await screen.findByText("Sending is off — no network requests");
 
     fireEvent.change(screen.getByPlaceholderText("What should the selected agent analyze?"), {
       target: { value: "What does the synthetic document say?" },
@@ -113,13 +128,13 @@ describe("ApprovalPage sending status", () => {
     await waitFor(() => expect(approveExactPreview).toHaveBeenCalled());
 
     expect(screen.getByRole("button", { name: "Send approved request" })).toBeDisabled();
-    expect(screen.getAllByText(/Sending is disabled/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Sending is off/).length).toBeGreaterThan(0);
   });
 
   it("enables Send after approval when egress is on", async () => {
     setupApi(true);
     renderPage();
-    await screen.findByText("Sending enabled by administrator");
+    await screen.findByText("Sending is on");
 
     fireEvent.change(screen.getByPlaceholderText("What should the selected agent analyze?"), {
       target: { value: "What does the synthetic document say?" },
@@ -130,14 +145,14 @@ describe("ApprovalPage sending status", () => {
     await waitFor(() => expect(approveExactPreview).toHaveBeenCalled());
 
     expect(screen.getByRole("button", { name: "Send approved request" })).toBeEnabled();
-    expect(screen.getAllByText(/Sending is enabled/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Sending is on/).length).toBeGreaterThan(0);
   });
 
   it("reports that a timed-out request may have been sent and where to check", async () => {
     setupApi(true);
     executeApprovedPreview.mockRejectedValue(new ApiError(0, "timeout", "timed out"));
     renderPage();
-    await screen.findByText("Sending enabled by administrator");
+    await screen.findByText("Sending is on");
 
     fireEvent.change(screen.getByPlaceholderText("What should the selected agent analyze?"), {
       target: { value: "What does the synthetic document say?" },

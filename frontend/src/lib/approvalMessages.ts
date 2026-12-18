@@ -48,12 +48,12 @@ const GUIDANCE: Record<string, DenialGuidance> = {
     linkLabel: "Open Privacy Center",
   },
   provider_not_allowlisted: {
-    sentence: "This provider is not allowlisted.",
-    nextStep: "Only Groq is permitted in this build. Rebuild the preview with provider Groq.",
+    sentence: "This provider is not supported.",
+    nextStep: "Choose one of the supported providers in the list and rebuild the preview.",
   },
   provider_required: {
     sentence: "No provider was selected.",
-    nextStep: "Rebuild the preview with provider Groq.",
+    nextStep: "Choose a provider and rebuild the preview.",
   },
   agent_not_allowlisted: {
     sentence: "This agent is not allowlisted.",
@@ -121,19 +121,19 @@ export function sendingStatus(enabled: boolean | null | undefined): {
     return {
       label: "Enabled",
       description:
-        "An administrator has enabled sending; each request still needs your signed approval.",
+        "Sending is on; each request still needs your signed approval for the exact payload.",
     };
   }
   if (enabled === false) {
     return {
-      label: "Disabled",
+      label: "Off",
       description:
-        "Disabled by default. Ask an administrator to enable the machine policy switch if sending is required.",
+        "Sending is off. Switch it on in Settings if you need to send (confirm in the native box).",
     };
   }
   return {
     label: "Unknown",
-    description: "Could not read the current provider setting.",
+    description: "Could not read the current sending setting.",
   };
 }
 

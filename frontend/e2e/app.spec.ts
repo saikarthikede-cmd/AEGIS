@@ -68,13 +68,45 @@ async function mockApi(page: import("@playwright/test").Page) {
       return json(workspace);
     }
     if (path === "/agents") return json({ items: agentItems, total: agentItems.length });
+    if (path === "/egress") return json({ enabled: false, user_controlled: true });
+    if (path === "/providers") {
+      return json({
+        items: [
+          {
+            name: "groq",
+            title: "Groq",
+            configured: false,
+            egress_enabled: false,
+            endpoint: "https://api.groq.com/openai/v1",
+            model: "test-model",
+            key_prefixes: ["gsk_"],
+            data_warning: "Groq: check the current terms.",
+          },
+          {
+            name: "gemini",
+            title: "Google Gemini",
+            configured: false,
+            egress_enabled: false,
+            endpoint: "https://generativelanguage.googleapis.com/v1beta/openai",
+            model: "gemini-2.0-flash",
+            key_prefixes: ["AIza", "AQ."],
+            data_warning: "Google Gemini free tier: made-up data only.",
+          },
+        ],
+        total: 2,
+        egress_enabled: false,
+      });
+    }
     if (path === "/providers/groq") {
       return json({
         name: "groq",
+        title: "Groq",
         configured: false,
         egress_enabled: false,
         endpoint: "https://api.groq.com/openai/v1",
         model: "test-model",
+        key_prefixes: ["gsk_"],
+        data_warning: "Groq: check the current terms.",
       });
     }
     if (path === "/audit/verify") return json({ ok: true, first_bad_seq: null, event_count: 1 });
@@ -287,7 +319,14 @@ test("editing a workspace to be less restrictive asks for confirmation", async (
 test("approval center states sending is off and shows the test-build warning", async ({ page }) => {
   await page.goto("/#/approvals");
   await expect(page.getByText("Test build: use made-up data only.")).toBeVisible();
-  await expect(page.getByText("Sending disabled — no network requests")).toBeVisible();
+  await expect(page.getByText("Sending is off — no network requests")).toBeVisible();
+});
+
+test("settings offers the sending switch and provider list", async ({ page }) => {
+  await page.goto("/#/settings");
+  await expect(page.getByRole("button", { name: /Turn sending on/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Groq" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Google Gemini" })).toBeVisible();
 });
 
 test("privacy center sanitizes and offers a masked download", async ({ page }) => {
