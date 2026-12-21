@@ -2,8 +2,8 @@
 
 This is a local-only demonstration. It uses synthetic documents and, with the
 default configuration, requires no provider key. Sending is off by default; any
-user switches it on in **Settings** after a native confirmation (the change note
-replaces the old administrator command line). Leave it off for this demo unless
+user switches it on in **Settings** after a native confirmation (the single-use signed
+challenge is the current control). Leave it off for this demo unless
 you intend to send made-up data.
 
 ## 1. Run automated validation
@@ -29,7 +29,7 @@ powershell -ExecutionPolicy Bypass -File scripts\setup.ps1
 powershell -ExecutionPolicy Bypass -File scripts\dev.ps1
 ```
 
-The dev backend creates its local DPAPI-backed keys under `%LOCALAPPDATA%\AEGIS`; dev mode also writes a plaintext dev token for the webview. Do not use dev mode with shared accounts or real secrets. The Approval Center can create, inspect, approve and (when an administrator has enabled sending) send a preview. Approval requires the native desktop confirmation dialog, and the page always states whether sending is currently on or off.
+The dev backend creates its local DPAPI-backed keys under `%LOCALAPPDATA%\AEGIS`; dev mode also writes a plaintext dev token for the webview. Do not use dev mode with shared accounts or real secrets. The Approval Center can create, inspect, approve and (when the user has switched sending on in Settings) send a preview. Approval requires the native desktop confirmation dialog, and the page always states whether sending is currently on or off.
 
 ## 3. Smoke-test the packaged backend sidecar
 

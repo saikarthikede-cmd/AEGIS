@@ -23,6 +23,14 @@ if (Test-Path (Join-Path $cargoBin "cargo.exe")) {
     $env:PATH = "$cargoBin;$env:PATH"
 }
 
+# Bake the checked-out version and commit into the Tauri executable. The
+# packaged backend sidecar inherits these values from the launcher at runtime.
+$versionLine = Select-String -Path (Join-Path $root "pyproject.toml") -Pattern '^version\s*=\s*"([^"]+)"' |
+    Select-Object -First 1
+if (-not $versionLine) { throw "Could not read version from pyproject.toml" }
+$env:AEGIS_BUILD_VERSION = $versionLine.Matches[0].Groups[1].Value
+$env:AEGIS_BUILD_COMMIT = (git rev-parse --short HEAD).Trim()
+
 Write-Host "== 1/2 Backend sidecar =="
 & "$PSScriptRoot\build_backend.ps1"
 $backendBuildExit = $LASTEXITCODE

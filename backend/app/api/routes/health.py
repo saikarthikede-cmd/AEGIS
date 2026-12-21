@@ -13,6 +13,8 @@ from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel
 from sqlalchemy import text
 
+from app.version import build_commit
+
 router = APIRouter(tags=["system"])
 
 
@@ -25,6 +27,7 @@ class HealthResponse(BaseModel):
     status: Literal["ok", "degraded"]
     service: str
     version: str
+    commit: str
     operating_mode: str
     uptime_seconds: float
     checks: HealthChecks
@@ -54,6 +57,7 @@ def health(request: Request, response: Response) -> HealthResponse:
         status="ok" if healthy else "degraded",
         service=request.app.state.settings.app_name,
         version=request.app.state.settings.version,
+        commit=build_commit(),
         operating_mode=request.app.state.settings.operating_mode,
         uptime_seconds=round(time.monotonic() - request.app.state.started_at, 3),
         checks=HealthChecks(**checks),

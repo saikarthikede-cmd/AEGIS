@@ -316,9 +316,10 @@ export function SettingsPage() {
           </div>
 
           <Card className="p-4">
-            <h2 className="text-sm font-semibold text-slate-200">Local backend</h2>
+            <h2 className="text-sm font-semibold text-slate-200">About this build</h2>
             <Row label="API base" value={API_BASE} />
             <Row label="Version" value={health?.version ?? "unknown"} />
+            <Row label="Build commit" value={health?.commit ?? "unknown"} />
             <Row label="Operating mode" value={modeLabel(health?.operating_mode)} />
             <Row label="Database" value={health?.checks.database ?? "unknown"} />
             <Row label="Keyring" value={health?.checks.keyring ?? "unknown"} />

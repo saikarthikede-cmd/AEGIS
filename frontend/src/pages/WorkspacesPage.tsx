@@ -425,7 +425,7 @@ export function WorkspacesPage() {
                 pendingConfirm.workspace.classification,
               )} to ${modeLabel(pendingConfirm.next.mode)} / ${classificationLabel(
                 pendingConfirm.next.classification,
-              )}. Existing approvals are invalidated. Sending still needs the administrator switch and your approval each time.`
+              )}. Existing approvals are invalidated. Sending still needs sending to be switched on in Settings and your approval each time.`
             : ""
         }
         confirmLabel="Save changes"

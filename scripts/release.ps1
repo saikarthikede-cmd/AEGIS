@@ -9,7 +9,7 @@
 #   powershell -ExecutionPolicy Bypass -File scripts\release.ps1 -SkipBuild
 #
 # Publisher note: distribute the installer and SHA256SUMS.txt together; users
-# verify with:  Get-FileHash .\AEGIS_0.1.0_x64-setup.exe -Algorithm SHA256
+# verify with:  Get-FileHash .\AEGIS_<version>_x64-setup.exe -Algorithm SHA256
 
 param(
     [switch]$SkipBuild
@@ -24,6 +24,14 @@ Set-Location $root
 
 $nsisDir = Join-Path $root "frontend\src-tauri\target\release\bundle\nsis"
 $releaseDir = Join-Path $root "release"
+$tauriConfig = Get-Content (Join-Path $root "frontend\src-tauri\tauri.conf.json") -Raw |
+    ConvertFrom-Json
+$installerName = "$($tauriConfig.productName)_$($tauriConfig.version)_x64-setup.exe"
+$installerPath = Join-Path $nsisDir $installerName
+if (-not (Test-Path $installerPath)) {
+    throw "Expected installer not found at $installerPath. Run scripts\package.ps1 first."
+}
+$installer = Get-Item $installerPath
 
 if (-not $SkipBuild) {
     Write-Host "== Building installer =="
@@ -31,11 +39,7 @@ if (-not $SkipBuild) {
     if ($LASTEXITCODE -ne 0) { throw "package.ps1 failed (exit $LASTEXITCODE)" }
 }
 
-$installer = Get-ChildItem -Path $nsisDir -Filter "*-setup.exe" -ErrorAction SilentlyContinue |
-    Select-Object -First 1
-if (-not $installer) {
-    throw "No installer found under $nsisDir. Run scripts\package.ps1 first."
-}
+$installer = Get-Item -Path $installerPath
 
 New-Item -ItemType Directory -Force -Path $releaseDir | Out-Null
 
@@ -44,6 +48,12 @@ $sumsPath = Join-Path $releaseDir "SHA256SUMS.txt"
 "$hash  $($installer.Name)" | Set-Content -Path $sumsPath -Encoding ascii
 
 $commit = (git rev-parse HEAD).Trim()
+# Single source of truth for the version: read it from pyproject.toml rather than
+# hardcoding, so the manifest can never drift from the build (see app/version.py).
+$versionLine = Select-String -Path (Join-Path $root "pyproject.toml") -Pattern '^version\s*=\s*"([^"]+)"' |
+    Select-Object -First 1
+if (-not $versionLine) { throw "Could not read version from pyproject.toml" }
+$version = $versionLine.Matches[0].Groups[1].Value
 # Exclude only the generated manifest/checksum themselves; all other staged,
 # modified, and untracked files are part of the reported working-tree state.
 $statusLines = @(git status --porcelain=v1 --untracked-files=all)
@@ -54,7 +64,7 @@ $sourceStatus = @($statusLines | Where-Object {
 $dirtyLabel = if ($sourceStatus.Count -gt 0) { "true" } else { "false" }
 $manifest = [ordered]@{
     product          = "AEGIS"
-    version          = "0.1.0"
+    version          = $version
     channel          = "limited-pilot"
     platform         = "windows-x64"
     signed           = $false

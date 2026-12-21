@@ -18,6 +18,7 @@ from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from app.core.paths import is_frozen
+from app.version import __version__
 
 OperatingMode = Literal["strict_local", "controlled_external"]
 
@@ -74,7 +75,9 @@ class Settings(BaseSettings):
     )
 
     app_name: str = "AEGIS"
-    version: str = "0.1.0"
+    version: str = Field(
+        default_factory=lambda: os.environ.get("AEGIS_BUILD_VERSION", __version__)
+    )
     environment: Literal["development", "test", "production"] = "development"
 
     operating_mode: OperatingMode = "strict_local"

@@ -4,6 +4,8 @@ One Linux container serves the React UI and FastAPI on the same local port. The 
 
 > **Do not use this Docker setup with real or sensitive documents, real provider credentials, or production workloads.** Linux Docker has no access to the Windows DPAPI-protected keyring or Windows Credential Manager used by the supported Windows app. The container uses an explicitly enabled development file key and in-memory provider credential store. Provider egress is explicitly disabled.
 
+> **Sending stays off in Docker.** v1.1 makes external sending a user-controlled switch in **Settings**, but turning it on requires the native Windows confirmation box and a signed challenge from the desktop shell. A Linux container has neither, so this compose file sets `AEGIS_EGRESS_USER_CONTROLLED=false` and `AEGIS_EXTERNAL_EGRESS_ENABLED=false`. The gateway stays dormant and cannot be enabled from the browser UI. Use the Windows desktop app to send.
+
 ## Requirements
 
 - Docker Desktop with Docker Compose v2

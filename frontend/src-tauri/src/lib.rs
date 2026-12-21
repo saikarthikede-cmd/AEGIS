@@ -34,6 +34,9 @@ static APPROVAL_SIGNING_KEY: OnceLock<SigningKey> = OnceLock::new();
 /// backend child through the environment; the webview obtains it via IPC only.
 static API_TOKEN: OnceLock<String> = OnceLock::new();
 
+#[cfg(not(debug_assertions))]
+include!(concat!(env!("OUT_DIR"), "/build_identity.rs"));
+
 /// The packaged backend child process, kept alive for the app's lifetime.
 #[cfg(not(debug_assertions))]
 static BACKEND_CHILD: OnceLock<Mutex<Option<Child>>> = OnceLock::new();
@@ -219,6 +222,8 @@ fn launch_backend(app: &tauri::AppHandle) {
     command
         .current_dir(&resource_dir)
         .env("AEGIS_API_TOKEN", &token)
+        .env("AEGIS_BUILD_VERSION", BUILD_VERSION)
+        .env("AEGIS_BUILD_COMMIT", BUILD_COMMIT)
         .env("AEGIS_ENVIRONMENT", "production")
         .env("AEGIS_DEV_MODE", "false")
         .env("AEGIS_HOST", "127.0.0.1")

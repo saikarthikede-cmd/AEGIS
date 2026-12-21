@@ -52,7 +52,8 @@ async function mockApi(page: import("@playwright/test").Page) {
       return json({
         status: "ok",
         service: "AEGIS",
-        version: "0.1.0-test",
+        version: "1.1.0",
+        commit: "test-commit",
         operating_mode: "strict_local",
         uptime_seconds: 42,
         checks: { database: "ok", keyring: "ok" },
@@ -322,9 +323,12 @@ test("approval center states sending is off and shows the test-build warning", a
   await expect(page.getByText("Sending is off — no network requests")).toBeVisible();
 });
 
-test("settings offers the sending switch and provider list", async ({ page }) => {
+test("settings offers the sending switch, build identity and provider list", async ({ page }) => {
   await page.goto("/#/settings");
   await expect(page.getByRole("button", { name: /Turn sending on/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "About this build" })).toBeVisible();
+  await expect(page.getByText("1.1.0", { exact: true })).toBeVisible();
+  await expect(page.getByText("test-commit", { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Groq" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Google Gemini" })).toBeVisible();
 });

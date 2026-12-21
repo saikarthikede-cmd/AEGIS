@@ -1,0 +1,327 @@
+"""Prove that a full AEGIS flow leaves no raw planted value on disk or in logs.
+
+This is a release-verification tool, not a unit test. It drives the real backend
+against a temporary data directory with a mock provider (never the network),
+using made-up secrets, then searches:
+
+* every log record emitted during the run,
+* the SQLite file bytes (metadata database),
+* every file in the encrypted blob directory,
+* every audit-event row (raw JSON payload column),
+
+for each planted raw secret and for a distinctive run of raw document text. It
+fails (non-zero exit) if any planted value appears in any of those places. This
+demonstrates the invariant that secrets live only inside encrypted blobs and are
+never written to SQLite, logs or audit in the clear.
+
+Run from the repository root:
+
+    .\\.venv\\Scripts\\python.exe scripts\\verify_no_raw_values.py
+
+It is also imported by ``backend/tests/security/test_no_raw_values.py`` so the
+same check runs in CI.
+"""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import io
+import logging
+import math
+import sys
+import tempfile
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import httpx
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+
+# Planted values are obviously fake but exercise the real detectors.
+RAW_PASSWORD = "Winter@2026-Verify"
+RAW_AWS = "AKIAIOSFODNN7EXAMPLE"
+RAW_EMAIL = "verify.owner@example.test"
+RAW_PRIVATE_IP = "192.168.77.42"
+RAW_CARD = "4111111111111111"
+# A distinctive substring of raw document prose that must never be stored in the
+# clear outside the encrypted blobs (proves document text is not leaked either).
+RAW_PROSE = "queue-depth autoscaling threshold marker ZQ17"
+
+
+class FakeEmbedder:
+    """Deterministic embedder so the tool needs no model download."""
+
+    model_name = "verify-embedder"
+    dimension = 32
+
+    def _embed(self, text: str) -> list[float]:
+        vector = [0.0] * self.dimension
+        for word in text.lower().split():
+            idx = int.from_bytes(hashlib.sha256(word.encode()).digest()[:4], "big") % self.dimension
+            vector[idx] += 1.0
+        norm = math.sqrt(sum(x * x for x in vector))
+        return [x / norm for x in vector] if norm else vector
+
+    def embed_passages(self, texts: list[str]) -> list[list[float]]:
+        return [self._embed(text) for text in texts]
+
+    def embed_query(self, text: str) -> list[float]:
+        return self._embed(text)
+
+    def count_tokens(self, text: str) -> int:
+        return max(1, len(text.split()))
+
+
+@dataclass
+class ScanResult:
+    ok: bool
+    leaks: list[str] = field(default_factory=list)
+
+
+def _scan_bytes(label: str, data: bytes, needles: dict[str, bytes]) -> list[str]:
+    leaks: list[str] = []
+    for name, needle in needles.items():
+        if needle and needle in data:
+            leaks.append(f"{name} found in {label}")
+    return leaks
+
+
+def run_flow_and_scan(data_dir: Path) -> ScanResult:
+    """Run the flow against ``data_dir`` and return which planted values leaked."""
+    # Import inside the function so the script can be invoked from the repo root
+    # with the backend on the path (``backend`` is on sys.path via PYTHONPATH).
+    from fastapi.testclient import TestClient
+
+    from app.api.routes import approvals, intelligence
+    from app.config import Settings
+    from app.core.app_settings import set_user_egress_enabled
+    from app.main import create_app
+    from app.provider_gateway.credentials import InMemoryCredentialStore
+    from app.provider_gateway.execution import execute_approved_preview
+    from app.provider_gateway.openai_compatible import OpenAICompatibleProvider
+    from app.provider_gateway.preview_service import read_pending_payload
+    from app.workspace.models import Workspace as WorkspaceModel
+
+    settings = Settings(
+        environment="test",
+        dev_mode=False,
+        data_dir=data_dir,
+        operating_mode="strict_local",
+        external_egress_enabled=True,
+        log_level="DEBUG",
+        _env_file=None,
+    )
+    app = create_app(settings)
+
+    # Capture every log record the run produces, in addition to normal stderr.
+    log_stream = io.StringIO()
+    handler = logging.StreamHandler(log_stream)
+    root_logger = logging.getLogger()
+    root_logger.addHandler(handler)
+    original_approval_embedder = approvals._get_embedder
+    original_intelligence_embedder = intelligence._embedder
+    import app.provider_gateway.execution as execution
+
+    original_provider_getter = execution.get_provider
+    provider_received: list[bytes] = []
+
+    def provider_handler(request: httpx.Request) -> httpx.Response:
+        provider_received.append(request.content)
+        return httpx.Response(
+            200,
+            json={
+                "model": "verify-mock",
+                "choices": [{"message": {"content": "Synthetic verification answer."}}],
+                "usage": {"total_tokens": 8},
+            },
+        )
+
+    mock_provider = OpenAICompatibleProvider(
+        name="groq", transport=httpx.MockTransport(provider_handler)
+    )
+
+    document_body = (
+        "# Platform Architecture (synthetic)\n"
+        f"Deployment uses a {RAW_PROSE}.\n"
+        f"password: {RAW_PASSWORD}\n"
+        f"contact {RAW_EMAIL}; internal host {RAW_PRIVATE_IP}\n"
+        f"AWS key {RAW_AWS}; card {RAW_CARD}.\n"
+    ).encode()
+
+    try:
+        with TestClient(app) as client:
+            client.headers.update({"X-AEGIS-Token": app.state.api_token})
+            # Route the embedder to the deterministic stub everywhere.
+            approvals._get_embedder = lambda _: FakeEmbedder()  # type: ignore[assignment]
+            intelligence._embedder = lambda _: FakeEmbedder()  # type: ignore[assignment]
+            execution.get_provider = lambda _name: mock_provider  # type: ignore[assignment]
+
+            workspace = client.post(
+                "/api/v1/workspaces",
+                json={
+                    "name": "Verify No Raw Values",
+                    "mode": "controlled_external",
+                    "classification": "internal",
+                },
+            ).json()
+            wid = workspace["id"]
+            assert wid, f"workspace creation failed: {workspace}"
+            uploaded = client.post(
+                f"/api/v1/workspaces/{wid}/documents",
+                files={"file": ("verify.txt", document_body, "text/plain")},
+            ).json()
+            document_id = uploaded["id"]
+            assert document_id, f"upload failed: {uploaded}"
+            parsed = client.post(f"/api/v1/workspaces/{wid}/documents/{document_id}/parse")
+            assert parsed.json().get("status") == "parsed", f"parse failed: {parsed.text}"
+
+            from app.local_intelligence.service import build_workspace_index
+
+            session = app.state.db.session_factory()
+            index_result = build_workspace_index(
+                session, wid, blobs=app.state.blobs, embedder=FakeEmbedder()
+            )
+            session.close()
+            assert index_result["chunk_count"] >= 1, f"index empty: {index_result}"
+
+            # Scan + sanitize + preview: exercise every path that touches content.
+            scan = client.post(f"/api/v1/workspaces/{wid}/documents/{document_id}/privacy/scan")
+            assert scan.status_code == 200, f"scan failed: {scan.text}"
+            sanitize = client.post(
+                f"/api/v1/workspaces/{wid}/documents/{document_id}/privacy/sanitize"
+            )
+            assert sanitize.status_code == 200, f"sanitize failed: {sanitize.text}"
+            preview = client.post(
+                "/api/v1/approvals/preview",
+                json={
+                    "workspace_id": wid,
+                    "query": f"Summarize the design. Also note {RAW_EMAIL} in passing.",
+                    "provider": "groq",
+                    "agent": "architecture_analysis",
+                    "task": "verification",
+                },
+            )
+            assert preview.status_code == 200, f"preview failed: {preview.text}"
+            # The payload that would be sent must not carry the raw *secrets*.
+            # (Ordinary document prose legitimately appears sanitized in the
+            # sources; only secrets/PII must be masked.)
+            preview_payload = preview.json()["payload"]
+            approval_id = preview.json()["approval_id"]
+            assert approval_id, "eligible preview did not create approval"
+            for needle in (RAW_PASSWORD, RAW_AWS, RAW_EMAIL, RAW_PRIVATE_IP, RAW_CARD):
+                assert needle not in preview_payload, f"raw value in outbound payload: {needle!r}"
+
+            # Approve and execute through the actual gateway, with only the
+            # transport replaced by an in-process MockTransport.
+
+            signing_key = Ed25519PrivateKey.generate()
+            public_key_bytes = signing_key.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
+            public_key_b64 = base64.b64encode(public_key_bytes).decode("ascii")
+            assert client.post(
+                "/api/v1/approvals/desktop-key", json={"public_key": public_key_b64}
+            ).status_code == 204
+            challenge = base64.b64decode(preview.json()["challenge_b64"], validate=True)
+            signature_b64 = base64.b64encode(signing_key.sign(challenge)).decode("ascii")
+            approved = client.post(
+                f"/api/v1/approvals/{approval_id}/approve",
+                json={"signature_b64": signature_b64},
+            )
+            assert approved.status_code == 200, f"approve failed: {approved.text}"
+            credential_store = InMemoryCredentialStore()
+            credential_store.set("aegis:provider:groq:api-key", "mock-only-verify-credential")
+            app.state.credentials = credential_store
+            session = app.state.db.session_factory()
+            workspace_model = session.get(WorkspaceModel, wid)
+            assert workspace_model is not None
+            set_user_egress_enabled(session, enabled=True)
+            session.commit()
+            execution_result = execute_approved_preview(
+                session,
+                workspace=workspace_model,
+                approval_id=approval_id,
+                blobs=app.state.blobs,
+                credentials=credential_store,
+                settings=settings.model_copy(update={"external_egress_enabled": True}),
+            )
+            session.close()
+            approved_bytes, _metadata = read_pending_payload(app.state.blobs, wid, approval_id)
+            assert provider_received == [approved_bytes], (
+                "mock did not receive the exact approved bytes"
+            )
+            assert execution_result["status"] == "suggested"
+
+        # Audit rows: read each event's raw payload_json column directly.
+        session = app.state.db.session_factory()
+        try:
+            from app.audit_engine.models import AuditEvent
+
+            audit_text = "\n".join(
+                str(row.payload_json) for row in session.query(AuditEvent).all()
+            )
+        finally:
+            session.close()
+
+        # Dispose the engine before reading files so the SQLite handle is released
+        # (Windows keeps the file locked until every connection is closed).
+        app.state.db.dispose()
+
+        log_text = log_stream.getvalue()
+        # Persist the captured records as a log artifact in the isolated data
+        # directory, then scan actual log files as well as the in-memory capture.
+        log_path = data_dir / "logs" / "verify.log"
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        log_path.write_text(log_text, encoding="utf-8")
+        log_file_bytes = b"".join(
+            path.read_bytes() for path in data_dir.rglob("*.log") if path.is_file()
+        )
+        db_bytes = b"".join(
+            path.read_bytes()
+            for path in (
+                settings.database_path,
+                Path(f"{settings.database_path}-wal"),
+                Path(f"{settings.database_path}-shm"),
+            )
+            if path.is_file()
+        )
+        blob_bytes = b""
+        for path in settings.blobs_dir.rglob("*"):
+            if path.is_file():
+                blob_bytes += path.read_bytes()
+    finally:
+        approvals._get_embedder = original_approval_embedder
+        intelligence._embedder = original_intelligence_embedder
+        execution.get_provider = original_provider_getter
+        root_logger.removeHandler(handler)
+
+    needles = {
+        "raw password": RAW_PASSWORD.encode(),
+        "raw aws key": RAW_AWS.encode(),
+        "raw email": RAW_EMAIL.encode(),
+        "raw private ip": RAW_PRIVATE_IP.encode(),
+        "raw card": RAW_CARD.encode(),
+        "raw document prose": RAW_PROSE.encode(),
+    }
+    leaks: list[str] = []
+    leaks += _scan_bytes("log output", log_text.encode("utf-8"), needles)
+    leaks += _scan_bytes("log files", log_file_bytes, needles)
+    leaks += _scan_bytes("SQLite metadata file and WAL", db_bytes, needles)
+    leaks += _scan_bytes("encrypted blob directory", blob_bytes, needles)
+    leaks += _scan_bytes("audit event payloads", audit_text.encode("utf-8"), needles)
+    return ScanResult(ok=not leaks, leaks=leaks)
+
+
+def main() -> int:
+    with tempfile.TemporaryDirectory(prefix="aegis-verify-", ignore_cleanup_errors=True) as tmp:
+        result = run_flow_and_scan(Path(tmp))
+    if result.ok:
+        print("PASS: no planted raw value found in logs, SQLite, blobs or audit rows.")
+        return 0
+    print("FAIL: raw values found outside encrypted storage:")
+    for leak in result.leaks:
+        print(f"  - {leak}")
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -79,22 +79,31 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         api_token = keyring.api_token()
 
     database = Database(settings.database_path)
-    database.migrate()
+    # From here on the engine owns pooled SQLite connections. If any later startup
+    # step fails (a credential store, the dev token write, ...) we must dispose the
+    # engine before re-raising, or the connection pool leaks and emits a
+    # ResourceWarning that masks the real startup error. Startup is fail-closed:
+    # the app refuses to serve on any failure.
+    try:
+        database.migrate()
 
-    app.state.keyring = keyring
-    app.state.db = database
-    app.state.api_token = api_token
-    app.state.blobs = BlobStoreFactory(settings.blobs_dir, master_key)
-    if settings.allow_in_memory_credentials:
-        from app.provider_gateway.credentials import InMemoryCredentialStore
+        app.state.keyring = keyring
+        app.state.db = database
+        app.state.api_token = api_token
+        app.state.blobs = BlobStoreFactory(settings.blobs_dir, master_key)
+        if settings.allow_in_memory_credentials:
+            from app.provider_gateway.credentials import InMemoryCredentialStore
 
-        app.state.credentials = InMemoryCredentialStore()
-    else:
-        app.state.credentials = default_credential_store()
-    app.state.desktop_approval_public_key = None
-    app.state.started_at = time.monotonic()
+            app.state.credentials = InMemoryCredentialStore()
+        else:
+            app.state.credentials = default_credential_store()
+        app.state.desktop_approval_public_key = None
+        app.state.started_at = time.monotonic()
 
-    _write_dev_token(settings, api_token)
+        _write_dev_token(settings, api_token)
+    except BaseException:
+        database.dispose()
+        raise
     logger.info(
         "aegis backend ready mode=%s env=%s data_dir=%s",
         settings.operating_mode,

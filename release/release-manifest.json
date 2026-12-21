@@ -1,13 +1,13 @@
 ﻿{
     "product":  "AEGIS",
-    "version":  "0.1.0",
+    "version":  "1.1.0",
     "channel":  "limited-pilot",
     "platform":  "windows-x64",
     "signed":  false,
-    "installer":  "AEGIS_0.1.0_x64-setup.exe",
-    "installer_bytes":  69099396,
-    "sha256":  "994FDAA259A4CA699A68771A12F9DF11158389D33454572B0AF0BAE73D6580D8",
-    "commit":  "a403de9bb08141ec056df861a7bf804b90edcf16",
+    "installer":  "AEGIS_1.1.0_x64-setup.exe",
+    "installer_bytes":  128488623,
+    "sha256":  "C7C981488EDD863A8442513A5182E917FC93DE7C6F1C651B6C80C56B5700016C",
+    "commit":  "21898835abeab69ea7d94de08a5e02471c9d66d7",
     "working_tree_dirty":  "true",
-    "built_at":  "2026-12-08T12:08:29.0084488Z"
+    "built_at":  "2026-12-21T09:25:03.3964938Z"
 }

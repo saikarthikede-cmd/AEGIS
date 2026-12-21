@@ -11,6 +11,7 @@ export interface Health {
   status: "ok" | "degraded";
   service: string;
   version: string;
+  commit: string;
   operating_mode: OperatingMode;
   uptime_seconds: number;
   checks: HealthChecks;

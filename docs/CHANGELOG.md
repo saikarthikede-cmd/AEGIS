@@ -2,7 +2,9 @@
 
 All notable changes to AEGIS. Format loosely follows Keep a Changelog.
 
-## Current verified release-gate snapshot (2026-12-08)
+## Historical verified release-gate snapshot (2026-12-08)
+
+This snapshot is retained as historical evidence; it is not current status.
 
 - **303 backend tests** (86.56% coverage; 85% gate); **22 frontend unit tests**.
 - **6 mocked browser E2E + 1 real-backend UI integration E2E** pass; axe WCAG 2.1/2.2 AA.
@@ -14,6 +16,12 @@ All notable changes to AEGIS. Format loosely follows Keep a Changelog.
   thresholds. Details in `audit/21_PERFORMANCE.md`.
 
 ## [Unreleased]
+
+### Current local verification (2026-12-21)
+
+Uncommitted A1 working tree based on commit `2189883`. 399 backend tests, 88.34% coverage;
+56 frontend unit tests; 11 mocked Playwright tests; one real-backend UI integration test;
+`scripts/test.ps1` exited 0. This does not include clean-PC owner results.
 
 ### Added (v1.1 — make the main flow work)
 

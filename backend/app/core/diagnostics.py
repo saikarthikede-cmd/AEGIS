@@ -41,10 +41,12 @@ def _count(session, model) -> int:  # type: ignore[no-untyped-def]
 
 def _collect_environment(settings: Settings, session) -> dict[str, object]:  # type: ignore[no-untyped-def]
     from app.core.app_settings import effective_egress_enabled
+    from app.version import build_commit
 
     return {
         "app": settings.app_name,
         "version": settings.version,
+        "commit": build_commit(),
         "environment": settings.environment,
         "operating_mode": settings.operating_mode,
         "python": platform.python_version(),

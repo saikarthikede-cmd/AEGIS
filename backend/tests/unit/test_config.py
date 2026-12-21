@@ -96,8 +96,19 @@ def test_in_memory_credentials_fail_closed_when_not_enabled(settings, monkeypatc
     from fastapi.testclient import TestClient
 
     from app.config import Settings
+    from app.core.database import Database
     from app.main import create_app
     from app.provider_gateway.credentials import CredentialError
+
+    dispose_calls = 0
+    original_dispose = Database.dispose
+
+    def tracking_dispose(database) -> None:  # type: ignore[no-untyped-def]
+        nonlocal dispose_calls
+        dispose_calls += 1
+        original_dispose(database)
+
+    monkeypatch.setattr(Database, "dispose", tracking_dispose)
 
     def unavailable_store():
         raise CredentialError("No secure credential store")
@@ -114,6 +125,7 @@ def test_in_memory_credentials_fail_closed_when_not_enabled(settings, monkeypatc
         create_app(development)
     ):
         pass
+    assert dispose_calls == 1, "startup failure must dispose the SQLite engine"
 
 
 def test_file_key_fallback_can_be_enabled_explicitly() -> None:

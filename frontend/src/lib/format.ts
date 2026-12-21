@@ -27,8 +27,8 @@ export function classificationLabel(classification: string | undefined): string 
   }
 }
 
-// Mode and classification are independent knobs. Sending also requires an
-// administrator to switch external egress on, so these describe local intent.
+// Mode and classification are independent knobs. Sending also requires the user
+// to switch external egress on in Settings, so these describe local intent.
 export function modeDescription(mode: string): string {
   return mode === "controlled_external"
     ? "Controlled external: sanitized excerpts may be approved and sent to the provider."

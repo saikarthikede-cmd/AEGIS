@@ -2,7 +2,7 @@
 
 **Privacy-preserving AI context orchestration platform** — local-first desktop software that lets you use external AI models without handing them unrestricted access to confidential organizational information.
 
-> **Status: limited pilot, unsigned; v1.1 main flow.** The full local flow works: create a workspace, upload a document, build the index, ask a question, review the masked payload, approve it, send it, and read the answer. Sending is off by default and is enabled only by one administrator command (a machine policy value); until then the execute route fails closed. v1.1 is for made-up data only — name and Indian-identifier detection is not good enough yet. Manual desktop (Tauri) verification remains pending; no certification or independent pen test is claimed. Current verified tests: **339 backend, 51 frontend unit, 9 mocked Playwright E2E, 1 real-backend UI integration E2E**. See [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md).
+> **Status: limited pilot, unsigned; v1.1 main flow.** The full local flow works: create a workspace, upload a document, build the index, ask a question, review the masked payload, approve it, send it, and read the answer. Sending is off by default; any user turns it on in **Settings** after a native Windows confirmation, and until then the execute route fails closed. v1.1 is for made-up data only — name and Indian-identifier detection is not good enough yet. Manual desktop (Tauri) verification remains pending; no certification or independent pen test is claimed. Current verified tests: **399 backend, 56 frontend unit, 11 mocked Playwright E2E, 1 real-backend UI integration E2E** (2026-12-21, uncommitted A1 tree based on `2189883`). See [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md).
 
 ---
 
@@ -11,13 +11,13 @@
 | Capability | State |
 |---|---|
 | Tauri 2 + React 19 + TypeScript desktop shell | Implemented, builds and launches |
-| FastAPI local backend bound to `127.0.0.1` | Implemented, 339 backend tests passing |
+| FastAPI local backend bound to `127.0.0.1` | Implemented, 399 backend tests passing |
 | Workspace create / list / rename / delete | Implemented and tested; UI sets mode and classification with a confirmation when loosening |
 | Documents: upload, parse, inspect, delete | Implemented in desktop UI (manual verification pending) |
 | Intelligence: model status, index, search, context | Implemented in desktop UI; search model bundled in the installer (manual verification pending) |
 | Privacy: scan and sanitize | Implemented in desktop UI (manual verification pending) |
 | Send the user's question to the provider | Implemented; question is sanitized and carried before a marked SOURCES block |
-| Provider gateway + Tauri-mediated approval (Groq) | Implemented; sending off by default, enabled only by an administrator machine policy switch |
+| Provider gateway + Tauri-mediated approval (Groq, Gemini, OpenRouter, OpenAI) | Implemented; sending off by default, switched on per user in Settings after a native confirmation |
 | Windows x64 PyInstaller backend sidecar | Built and smoke-tested; bundles the verified search model; NSIS installer smoke-tested |
 | E2E + leakage/injection regression suite | Implemented and tested |
 | Master key custody via Windows DPAPI | Implemented and tested |
@@ -25,7 +25,7 @@
 | Tamper-evident audit hash chain | Implemented and tested |
 | Alembic-managed SQLite schema | Implemented and tested |
 | Log redaction for credentials and PII | Implemented and tested in unit tests |
-| Deterministic policy engine, gateway, agents | Implemented; sending off unless an administrator enables it |
+| Deterministic policy engine, gateway, agents | Implemented; sending off until a user enables it in Settings |
 
 Nothing in this repository is mocked for storage or crypto. The E2E tests inject a deterministic stub embedder; the full-flow send test also injects an `httpx.MockTransport` for the provider and an in-memory credential store, and never contacts a provider or the network. Those tests are explicit about that boundary.
 
@@ -102,7 +102,7 @@ Override with `AEGIS_DATA_DIR`.
 - Request-size limits enforced before parsing.
 - All `/api/v1` routes except `/health` require the local token.
 - Secrets are redacted from logs defensively; audit payloads are metadata-only.
-- Original documents are never sent by the **default configuration**: sending is off until a machine administrator enables the policy switch. Even then, each send still requires a workspace in Controlled external mode, a non-Protected classification, a sanitized payload with no residual secrets, and a fresh exact-payload approval. A question typed by the user is sanitized too, and the model is told to treat everything after the SOURCES marker as data.
+- Original documents are never sent by the **default configuration**: sending is off until a user turns it on in **Settings**, which requires a native Windows confirmation of a single-use signed challenge. Even then, each send still requires a workspace in Controlled external mode, a non-Protected classification, a sanitized payload with no residual secrets, and a fresh exact-payload approval. A question typed by the user is sanitized too, and the model is told to treat everything after the SOURCES marker as data.
 
 **AEGIS is a prototype, not a certified security product.** Read [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) before relying on it for sensitive material.
 

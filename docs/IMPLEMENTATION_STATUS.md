@@ -1,32 +1,32 @@
 # Implementation Status
 
-Last updated: 2026-12-17 (v1.1 main-flow release candidate, verified in this workspace)
-This file reflects **tested** reality, not intent. Latest verification: 339 backend tests;
-coverage 87.05%; 51 frontend unit tests; Ruff/ESLint clean; frontend typecheck/build clean.
-Nine mocked Playwright tests and one real-backend UI integration test pass. Lighthouse CI
+Last updated: 2026-12-21 (v1.1 main-flow release candidate, verified in this workspace)
+This file reflects **tested** reality, not intent. Latest verification (2026-12-21, uncommitted working tree based on commit 2189883): **399 backend tests**;
+coverage 88.34%; 56 frontend unit tests; Ruff/ESLint clean; frontend typecheck/build clean.
+Eleven mocked Playwright tests and one real-backend UI integration test pass. Lighthouse CI
 budgets pass. The packaged sidecar was rebuilt with the bundled, hash-verified search
 model and passed the isolated smoke test; manual desktop UI verification and
 certification/independent pen-test work remain out of scope/pending.
 
 > **v1.1 scope:** the main flow works end-to-end — create a workspace, upload a
 > document, build the index, ask a question, review the masked payload, approve
-> it, send it, and read the answer. Sending is off unless an administrator enables
-> the machine policy switch. **v1.1 is for made-up data only**; name and
-> Indian-identifier detection is v1.2.
+> it, send it, and read the answer. Sending is off by default; any user switches
+> it on in **Settings** after a native confirmation. **v1.1 is for made-up data
+> only**; name and Indian-identifier detection is v1.2.
 
 > **Phase numbering:** This project uses the **Master Engineering Directive**
 > numbering (Phase 0 = foundation). The repository docs were previously offset by
 > one (foundation was labelled "Phase 1"). This file is now aligned to the directive.
 
-## Phase summary
+**Build identity:** Source manifests target **1.1.0** (`pyproject.toml`, `frontend/package.json` + lockfile, Cargo + lockfile, and Tauri config); the backend health response and Settings About panel report the version and commit. The version-agreement and Settings UI tests pass. The packaged 1.1.0 installer embeds the version and commit (the build script generates a build-identity constant for the Tauri shell and bakes the commit into the frozen sidecar); the isolated installed-app smoke test verifies `version=1.1.0 commit=2189883`.
 
 | Phase | Scope | Status |
 |---|---|---|
 | 0 | Repository, backend, frontend, Tauri shell, encrypted storage, workspaces, audit, health | Complete; desktop launch validated |
-| 1 | Documents: upload, parse PDF/DOCX/TXT, metadata, provenance | Complete; current suite 339 backend tests passing |
-| 2 | Local intelligence: chunk, fastembed, FAISS, retrieval | Complete; search model bundled in the installer; current suite 339 backend tests passing |
-| 3 | Privacy engine: detection, redaction, tokenization, policy, Strict Local Mode | Complete; masked output is not re-detected; current suite 339 backend tests passing |
-| 4 | Provider gateway, approval binding, one real provider, agents | Complete for the main flow (sending default OFF; administrator switch); current suite 339 backend tests passing |
+| 1 | Documents: upload, parse PDF/DOCX/TXT, metadata, provenance | Complete; current suite 399 backend tests passing |
+| 2 | Local intelligence: chunk, fastembed, FAISS, retrieval | Complete; search model bundled in the installer; current suite 399 backend tests passing |
+| 3 | Privacy engine: detection, redaction, tokenization, policy, Strict Local Mode | Complete; masked output is not re-detected; current suite 399 backend tests passing |
+| 4 | Provider gateway, approval binding, multiple providers, agents | Complete for the main flow (sending default OFF; user-controlled switch in Settings); current suite 399 backend tests passing |
 | 5 | Integration, security regression suite, packaging, demo | In progress; backend E2E/security incl. a full mocked send, sidecar + bundled model, installer smoke and benchmark done; G5 pending |
 | 6 | User-facing workflow completion | All 11 routes implemented; workspace mode/classification editable; Playwright E2E + axe pass; manual desktop verification pending |
 
@@ -51,7 +51,7 @@ certification/independent pen-test work remain out of scope/pending.
 | 15 | React app shell, navigation, dashboard, workspaces, settings | `npm run build` succeeds |
 | 16 | Current desktop workflows | All 11 navigation routes render implemented pages; Playwright E2E + axe pass; manual desktop verification pending |
 | 17 | Tauri 2 shell configuration and icons | `cargo check` exit 0; `npm run tauri dev` launched a responding window |
-| 18 | Automated test suite + CI | 339 backend tests + 51 frontend unit tests; ESLint, Playwright mocked + real-backend E2E, Lighthouse, backend/frontend/Rust checks in CI |
+| 18 | Automated test suite + CI | 399 backend tests + 56 frontend unit tests; ESLint, Playwright mocked + real-backend E2E, Lighthouse, backend/frontend/Rust checks in CI |
 
 ## Post-foundation hardening (2026-12-03)
 
@@ -122,16 +122,16 @@ verification remains pending.
 | Documents screen: upload, parse, list, inspect extracted text/chunks, delete | Implemented; manual verification pending |
 | Intelligence screen: model status, index build, search, context | Implemented; model bundled in the installer; manual verification pending |
 | Privacy Center: scan report + sanitize | Implemented; behavior review pending |
-| Approval Center: preview, approve, send, guidance | Implemented; sending follows the administrator switch; denial reasons explained in plain language |
+| Approval Center: preview, approve, send, guidance | Implemented; sending follows the user-controlled Settings switch; denial reasons explained in plain language |
 | Workspaces: create with mode + classification, edit settings with confirmation | Implemented; UI tests assert the request body |
 | Audit Center: event review + chain verify | Implemented; manual verification pending |
 | Agent Manager: fixed registry (names/descriptions only) | Implemented; backend endpoint tests passing |
 | Task Monitor: actual execution attempts | Implemented; backend endpoint tests passing; synchronous history only |
 | Results: metadata index + encrypted detail view | Implemented; endpoint tests cover encrypted result registration/list metadata |
 | Execution recording | Implemented; records blocked/completed/failed with safe codes |
-| Backend checks | Passing | 339 backend tests; coverage 87.05% (gate 85%); Ruff clean |
-| Frontend checks | Passing | ESLint clean; `tsc --noEmit` + `vite build` clean; 51 frontend unit tests passing |
-| Browser UI / accessibility checks | Passing locally | 9 mocked Playwright tests + 1 real-backend integration; axe WCAG 2.1+2.2 AA on all 11 routes |
+| Backend checks | Passing | 399 backend tests; coverage 88.34% (gate 85%); Ruff clean |
+| Frontend checks | Passing | ESLint clean; `tsc --noEmit` + `vite build` clean; 56 frontend unit tests passing |
+| Browser UI / accessibility checks | Passing locally | 11 mocked Playwright tests + 1 real-backend integration; axe WCAG 2.1+2.2 AA on all 11 routes |
 
 Task history is created only when an approved execution is attempted. Preview creation
 alone creates no task. With external egress disabled, execution is rejected and recorded
@@ -228,15 +228,15 @@ separate from the context budget; the repeated live request then returned the an
 | PyInstaller onedir sidecar | ✅ Built | `packaging/aegis_backend.spec`; Windows x64; bundles the hash-verified search model |
 | Sidecar smoke test | ✅ Passed | isolated temp data, health/auth, no dev token file; `scripts/smoke_sidecar.ps1` |
 | Tauri release sidecar launch + authenticated readiness | ✅ Implemented | `frontend/src-tauri/src/lib.rs`; release compile check |
-| Tauri installer build + installed-app smoke | ✅ Passed (rebuilt after reasoning-effort fix) | NSIS x64 63.49 MiB; isolated install health `ok`, unauthenticated API `401`, uninstaller completed; install/data dirs absent afterward |
-| Playwright browser suite | Passed locally | Nine mocked tests and one real-backend integration test. Native Tauri verification remains pending. |
+| Tauri installer build + installed-app smoke | ✅ Passed (1.1.0, identity-checked) | NSIS x64 122.5 MiB; isolated install health `ok`, installed build identity `version=1.1.0 commit=2189883`, unauthenticated API `401`, uninstaller completed; install/data dirs absent afterward |
+| Playwright browser suite | Passed locally | Eleven mocked tests and one real-backend integration test. Native Tauri verification remains pending. |
 | Local pipeline performance baseline | ✅ Measured | `scripts/benchmark.py`; stub embedder, 3.2 KB synthetic input; see `docs/DEMO.md` |
 | Live provider request (G4) | ✅ Passed (one synthetic request) | `scripts/smoke_live_provider.py`; real HTTPS to Groq, policy allow, signed approval, credential from Credential Manager, brokered result, metadata-only audit; raw values absent from payload |
 
 ### Phase 5 verification snapshot (2026-12-04; historical)
 
 This section records the count at the time of the Phase 5 run. Current suite counts are
-339 backend tests and 51 frontend unit tests, verified 2026-12-17.
+399 backend tests and 56 frontend unit tests, verified 2026-12-21 (uncommitted A1 working tree based on commit 2189883).
 
 - Historical backend tests: 236 passing (219 prior + 17 new Phase 5 tests).
 - Frontend tests: 12 passing (9 prior + 3 token retry tests).

@@ -8,7 +8,12 @@ $ErrorActionPreference = "Stop"
 
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
-$installer = Join-Path $root "frontend\src-tauri\target\release\bundle\nsis\AEGIS_0.1.0_x64-setup.exe"
+# Resolve the exact installer version from Tauri's config, so an older stale
+# installer left beside a newly built one can never be smoke-tested by accident.
+$tauriConfig = Get-Content (Join-Path $root "frontend\src-tauri\tauri.conf.json") -Raw |
+    ConvertFrom-Json
+$installerName = "$($tauriConfig.productName)_$($tauriConfig.version)_x64-setup.exe"
+$installer = Join-Path $root "frontend\src-tauri\target\release\bundle\nsis\$installerName"
 if (-not (Test-Path $installer)) {
     throw "Installer not found at $installer. Run scripts\package.ps1 first."
 }
@@ -56,6 +61,15 @@ try {
     }
     if ($health.status -ne "ok") { throw "Installed backend health was '$($health.status)'" }
     Write-Host "Installed backend health: $($health.status)"
+    $expectedVersion = $tauriConfig.version
+    $expectedCommit = (git rev-parse --short HEAD).Trim()
+    if ($health.version -ne $expectedVersion) {
+        throw "Installed version mismatch: expected $expectedVersion, got $($health.version)"
+    }
+    if ($health.commit -ne $expectedCommit) {
+        throw "Installed commit mismatch: expected $expectedCommit, got $($health.commit)"
+    }
+    Write-Host "Installed build identity: version=$($health.version) commit=$($health.commit)"
 
     $unauthCode = (& curl.exe -s -o NUL -w "%{http_code}" "$base/workspaces")
     if ($unauthCode -ne "401") {

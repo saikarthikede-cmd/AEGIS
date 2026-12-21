@@ -18,6 +18,10 @@ services:
       AEGIS_DEV_MODE: "true"
       AEGIS_ALLOW_FILE_KEY: "true"
       AEGIS_ALLOW_IN_MEMORY_CREDENTIALS: "true"
+      # Sending stays off in Docker: there is no native Windows approval box in a
+      # Linux container, so the user-controlled switch is disabled and the
+      # gateway is dormant. Egress cannot be enabled from this environment.
+      AEGIS_EGRESS_USER_CONTROLLED: "false"
       AEGIS_EXTERNAL_EGRESS_ENABLED: "false"
       AEGIS_LOG_LEVEL: ${AEGIS_LOG_LEVEL:-INFO}
     volumes:
