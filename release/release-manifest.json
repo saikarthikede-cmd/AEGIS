@@ -5,9 +5,9 @@
     "platform":  "windows-x64",
     "signed":  false,
     "installer":  "AEGIS_1.1.0_x64-setup.exe",
-    "installer_bytes":  128488623,
-    "sha256":  "C7C981488EDD863A8442513A5182E917FC93DE7C6F1C651B6C80C56B5700016C",
-    "commit":  "21898835abeab69ea7d94de08a5e02471c9d66d7",
-    "working_tree_dirty":  "true",
-    "built_at":  "2026-12-21T09:25:03.3964938Z"
+    "installer_bytes":  128489447,
+    "sha256":  "101A9A5B60FD71C7E7E8F05926D7BF0FDAF62CFB92B199A83372EE28F5C77CE9",
+    "commit":  "cc4aa9a1bb38410f7e498a9d16d12be1dcabf515",
+    "working_tree_dirty":  "false",
+    "built_at":  "2026-12-21T10:23:15.9762032Z"
 }
