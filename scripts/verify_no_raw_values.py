@@ -20,6 +20,11 @@ Run from the repository root:
 
 It is also imported by ``backend/tests/security/test_no_raw_values.py`` so the
 same check runs in CI.
+
+Before scanning the real flow the tool runs a **self-test**: it plants a known
+sentinel value in a log file and confirms the scanner flags it, and confirms a
+clean file is not flagged. This means a "PASS" cannot be the result of a scanner
+that silently finds nothing (or flags everything).
 """
 
 from __future__ import annotations
@@ -47,6 +52,9 @@ RAW_CARD = "4111111111111111"
 # A distinctive substring of raw document prose that must never be stored in the
 # clear outside the encrypted blobs (proves document text is not leaked either).
 RAW_PROSE = "queue-depth autoscaling threshold marker ZQ17"
+# A sentinel used only by the self-test to prove the scanner detects a planted
+# value. It must never appear in the real flow.
+SELF_TEST_SENTINEL = "AEGIS-SELFTEST-PLANTED-SECRET-9f3c2b7a"
 
 
 class FakeEmbedder:
@@ -85,6 +93,38 @@ def _scan_bytes(label: str, data: bytes, needles: dict[str, bytes]) -> list[str]
         if needle and needle in data:
             leaks.append(f"{name} found in {label}")
     return leaks
+
+
+def self_test() -> list[str]:
+    """Prove the scanner works before trusting a clean result.
+
+    Plants a known sentinel in a log file and asserts it is flagged, and asserts
+    a file without it is not flagged. Returns a list of failure descriptions
+    (empty when the scanner behaves correctly).
+    """
+    failures: list[str] = []
+    needles = {"self-test sentinel": SELF_TEST_SENTINEL.encode("utf-8")}
+
+    with tempfile.TemporaryDirectory(prefix="aegis-selftest-") as tmp:
+        root = Path(tmp)
+        planted = root / "planted.log"
+        planted.write_text(
+            f"2026-01-01 INFO normal line\n2026-01-01 DEBUG value={SELF_TEST_SENTINEL}\n",
+            encoding="utf-8",
+        )
+        clean = root / "clean.log"
+        clean.write_text("2026-01-01 INFO nothing sensitive here\n", encoding="utf-8")
+
+        planted_hits = _scan_bytes(
+            "planted log file", planted.read_bytes(), needles
+        )
+        clean_hits = _scan_bytes("clean log file", clean.read_bytes(), needles)
+
+    if not planted_hits:
+        failures.append("self-test FAILED: scanner did not flag the planted sentinel")
+    if clean_hits:
+        failures.append("self-test FAILED: scanner flagged a clean file")
+    return failures
 
 
 def run_flow_and_scan(data_dir: Path) -> ScanResult:
@@ -312,6 +352,15 @@ def run_flow_and_scan(data_dir: Path) -> ScanResult:
 
 
 def main() -> int:
+    # Self-test first: a "PASS" must never mean the scanner found nothing.
+    self_test_failures = self_test()
+    if self_test_failures:
+        print("FAIL: scanner self-test did not pass:")
+        for failure in self_test_failures:
+            print(f"  - {failure}")
+        return 1
+    print("Self-test passed: the scanner flags a planted value and ignores a clean file.")
+
     with tempfile.TemporaryDirectory(prefix="aegis-verify-", ignore_cleanup_errors=True) as tmp:
         result = run_flow_and_scan(Path(tmp))
     if result.ok:

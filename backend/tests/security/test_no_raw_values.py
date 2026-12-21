@@ -19,6 +19,13 @@ sys.path.insert(0, str(REPO_ROOT / "scripts"))
 pytestmark = pytest.mark.security
 
 
+def test_scanner_self_test_flags_a_planted_value() -> None:
+    """The scanner must not be able to 'pass' by finding nothing."""
+    import verify_no_raw_values  # noqa: PLC0415 - path is set up above
+
+    assert verify_no_raw_values.self_test() == []
+
+
 def test_full_flow_leaves_no_raw_values(tmp_path) -> None:
     import verify_no_raw_values  # noqa: PLC0415 - path is set up above
 
