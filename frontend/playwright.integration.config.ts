@@ -43,6 +43,10 @@ export default defineConfig({
         AEGIS_ENVIRONMENT: "development",
         AEGIS_DEV_MODE: "false",
         AEGIS_EXTERNAL_EGRESS_ENABLED: "false",
+        // This integration flow targets upload/scan contracts, not the name
+        // model; disable D4 name detection explicitly because this source-run
+        // server does not bundle/provision the model snapshot.
+        AEGIS_NAME_DETECTION_ENABLED: "false",
         AEGIS_LOG_LEVEL: "WARNING",
         // The integration UI runs on 5174 (to avoid clashing with a dev server),
         // so its browser origin must be allowed by backend CORS.
