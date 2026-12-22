@@ -22,13 +22,17 @@ def name_model_cache(tmp_path_factory) -> Path:
 
     Copies the installed ``en_core_web_sm`` package into a temp directory with a
     hash manifest, so name detection exercises the same verified-snapshot path a
-    packaged build uses. If spaCy or the model is not installed, tests that need
-    name detection are skipped rather than silently passing without it.
+    packaged build uses. The model is a pinned dependency (see ``pyproject.toml``);
+    if it is missing this errors rather than skipping, so a broken install cannot
+    silently disable name detection across the suite.
     """
     try:
         import en_core_web_sm  # type: ignore[import-not-found]
-    except ImportError:  # pragma: no cover - model is a v1.2 dependency
-        pytest.skip("en_core_web_sm is not installed")
+    except ImportError as exc:  # pragma: no cover - model is a v1.2 dependency
+        raise RuntimeError(
+            "en_core_web_sm is not installed; install project dependencies "
+            "(it is pinned in pyproject.toml)"
+        ) from exc
 
     from app.privacy_engine.name_model import provision_name_model
 

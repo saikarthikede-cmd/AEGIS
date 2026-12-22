@@ -25,9 +25,11 @@ dependencies = [
     "faiss-cpu==1.16.0",
     # v1.2 D4: offline person-name detection. Presidio runs a single spaCy
     # recognizer; no other Presidio recognizer (or its tldextract network path)
-    # is loaded. The spaCy English model is bundled and hash-verified at runtime.
+    # is loaded. The spaCy English model is pinned by URL + SHA-256 (it is not on
+    # PyPI) and hash-verified at runtime by app.privacy_engine.name_model.
     "presidio-analyzer==2.2.366",
     "spacy==3.8.21",
+    "en_core_web_sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl#sha256=1932429db727d4bff3deed6b34cfc05df17794f4a52eeb26cf8928f7c1a0fb85",
 ]
 
 [project.optional-dependencies]
