@@ -411,6 +411,23 @@
  {"id": "clean-63", "kind": "clean", "text": "code: def add(a, b): return a + b\nresult_count = 42", "must_mask": []},
  {"id": "clean-64", "kind": "clean", "text": "यह एक साधारण परीक्षण वाक्य है और इसमें कोई पहचानकर्ता नहीं है।", "must_mask": []},
  {"id": "clean-65", "kind": "clean", "text": "Extracted DOCX paragraph: the service starts at 09:30 and stops at 17:00.", "must_mask": []},
- {"id": "clean-66", "kind": "clean", "text": "Extracted PDF page 8: response size remained 2048 bytes over 3 runs.", "must_mask": []}
+ {"id": "clean-66", "kind": "clean", "text": "Extracted PDF page 8: response size remained 2048 bytes over 3 runs.", "must_mask": []},
+ {"id": "upi-7", "kind": "upi", "text": "Pay to UPI asha.verma@okaxis.", "must_mask": ["asha.verma@okaxis"]},
+ {"id": "upi-8", "kind": "upi", "text": "Refund via UPI (kavya.menon@ybl) today.", "must_mask": ["kavya.menon@ybl"]},
+ {"id": "upi-9", "kind": "upi", "text": "UPI 9812345678@paytm; then confirm.", "must_mask": ["9812345678@paytm"]},
+ {"id": "bank-8", "kind": "bank", "text": "Account number 5010 0234 5678 91 on file.", "must_mask": ["5010 0234 5678 91"]},
+ {"id": "bank-9", "kind": "bank", "text": "A/c 5010-0234-5678-91 for NEFT.", "must_mask": ["5010-0234-5678-91"]},
+ {"id": "bank-10", "kind": "bank", "text": "Beneficiary account 9120 1004 5678 901 listed.", "must_mask": ["9120 1004 5678 901"]},
+ {"id": "password-14", "kind": "password", "text": "use passcode Tundra#771 to unlock.", "must_mask": ["Tundra#771"]},
+ {"id": "password-15", "kind": "password", "text": "enter the password Monsoon#2026 now.", "must_mask": ["Monsoon#2026"]},
+ {"id": "indian_mobile-9", "kind": "indian_mobile", "text": "Call (+91) 98765 43210 for help.", "must_mask": ["(+91) 98765 43210"]},
+ {"id": "indian_mobile-10", "kind": "indian_mobile", "text": "Reach (+91)9876543210 anytime.", "must_mask": ["(+91)9876543210"]},
+ {"id": "clean-67", "kind": "clean", "text": "Reset your password from Settings when you are ready.", "must_mask": []},
+ {"id": "clean-68", "kind": "clean", "text": "Enter the password here to continue.", "must_mask": []},
+ {"id": "clean-69", "kind": "clean", "text": "Use password managers wherever possible.", "must_mask": []},
+ {"id": "clean-70", "kind": "clean", "text": "Enter the passcode shown on screen.", "must_mask": []},
+ {"id": "clean-71", "kind": "clean", "text": "Use passcode authentication for guests.", "must_mask": []},
+ {"id": "clean-72", "kind": "clean", "text": "Account 12/01/2026 was the statement date.", "must_mask": []},
+ {"id": "clean-73", "kind": "clean", "text": "The current account closed on 31/12/2026.", "must_mask": []}
  ]
 }

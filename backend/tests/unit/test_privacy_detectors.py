@@ -288,10 +288,45 @@ def test_upi_needs_known_handle_or_label() -> None:
     assert Category.UPI_ID not in _categories("handle asha@randombank here")
 
 
+@pytest.mark.parametrize("punctuation", [".", ",", ")", ";", "!", "?", ".\nNext line."])
+def test_upi_followed_by_sentence_punctuation_is_masked(punctuation: str) -> None:
+    """A UPI ID at the end of a sentence must still be masked.
+
+    The trailing period is sentence punctuation, not part of the handle; the
+    masked span must exclude it so the text is not over-redacted.
+    """
+    text = f"Pay to UPI asha.verma@okaxis{punctuation}"
+    findings = [f for f in detect(text) if f.category is Category.UPI_ID]
+    assert findings, f"UPI not detected before {punctuation!r}"
+    assert findings[0].match == "asha.verma@okaxis"
+
+
+def test_email_is_never_matched_as_upi_even_with_punctuation() -> None:
+    """A dotted-domain email must stay an email, never a UPI ID."""
+    for text in (
+        "write to asha.verma@example.com.",
+        "mail (asha.verma@example.com)",
+        "reply to asha.verma@example.com; thanks",
+    ):
+        categories = _categories(text)
+        assert Category.EMAIL in categories, text
+        assert Category.UPI_ID not in categories, text
+
+
 def test_bank_account_needs_keyword_context() -> None:
     assert Category.BANK_ACCOUNT in _categories("Account number 50100234567891")
     assert Category.BANK_ACCOUNT in _categories("A/c 912010045678901 for NEFT")
     assert Category.BANK_ACCOUNT not in _categories("reference 50100234567891")
+
+
+def test_bank_account_grouped_with_spaces_or_dashes() -> None:
+    assert Category.BANK_ACCOUNT in _categories("Account number 5010 0234 5678 91")
+    assert Category.BANK_ACCOUNT in _categories("A/c 5010-0234-5678-91 for NEFT")
+    assert Category.BANK_ACCOUNT in _categories("Savings 5010 0234 5678 91 opened")
+    # Grouping with no account keyword nearby is not an account number.
+    assert Category.BANK_ACCOUNT not in _categories("reference 5010 0234 5678 91")
+    # A grouped run whose compacted length is out of range is not an account.
+    assert Category.BANK_ACCOUNT not in _categories("Account 5010 0234")
 
 
 def test_indian_mobile_prefix_and_bare() -> None:
@@ -301,6 +336,15 @@ def test_indian_mobile_prefix_and_bare() -> None:
     # A bare 10-digit number is still caught by the retained US-style phone rule;
     # the Indian-specific rule only adds confidence for prefixed/separated forms.
     assert Category.PHONE in _categories("order 9812345678 shipped")
+
+
+def test_indian_mobile_with_bracketed_country_code() -> None:
+    """The country code may be bracketed: "(+91) 98765 43210"."""
+    findings = [f for f in detect("Call (+91) 98765 43210 now") if f.category is Category.PHONE]
+    assert findings, "bracketed country-code phone not detected"
+    assert findings[0].match == "(+91) 98765 43210"
+    assert Category.PHONE in _categories("Phone: (+91)9876543210.")
+    assert Category.PHONE in _categories("Reach (+91) 98765 43210, thanks")
 
 
 def test_indian_mobile_near_misses() -> None:
@@ -382,3 +426,36 @@ def test_password_in_prose() -> None:
     assert Category.PASSWORD_ASSIGNMENT in _categories("login password CyanFox42 used")
     # The word 'password' with no actual value nearby is not a finding.
     assert Category.PASSWORD_ASSIGNMENT not in _categories("the password policy is strict")
+
+
+def test_password_in_imperative_prose() -> None:
+    """Instructions like "use passcode X" / "enter the password X" are credentials."""
+    assert Category.PASSWORD_ASSIGNMENT in _categories("use passcode Tundra#771")
+    assert Category.PASSWORD_ASSIGNMENT in _categories("enter the password Monsoon#2026")
+    assert Category.PASSWORD_ASSIGNMENT in _categories("set pwd=Winter#2026Secure now")
+    assert Category.PASSWORD_ASSIGNMENT in _categories("type the password Roadrunner#2026")
+    # A following function word or ordinary noun is not a credential value.
+    for text in (
+        "reset your password from Settings",
+        "enter the password here",
+        "use the password manager",
+        "Use password managers wherever possible.",
+        "Enter the passcode shown on screen.",
+        "Use passcode authentication for guests.",
+    ):
+        assert Category.PASSWORD_ASSIGNMENT not in _categories(text), text
+
+
+def test_date_near_account_is_not_a_bank_account() -> None:
+    """A date adjacent to an account label must not be swallowed as an account ID."""
+    for text in (
+        "Account 12-01-2026",
+        "Account 2026-12-01-2026",
+        "Current account 2026-12-01 31-12-2026",
+        "Account 2026-12-01 5010 0234 5678 91",
+    ):
+        assert Category.BANK_ACCOUNT not in _categories(text), text
+    # A date may still be categorized as a date, but it is not a bank account.
+    assert Category.BANK_ACCOUNT not in _categories("Account 2026-12-01")
+    # A genuine grouped account after the date remains detectable.
+    assert Category.BANK_ACCOUNT in _categories("Account date 2026-12-01, number 5010 0234 5678 91")

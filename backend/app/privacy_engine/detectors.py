@@ -80,6 +80,55 @@ _PASSWORD_PROSE_QUALIFIED = re.compile(
     rf"[\"']?{_AEGIS_MARKER_SKIP}"
     r"(?P<value>[^\s\"',;}\]]{4,})"
 )
+# Imperative instructions: "use passcode X", "enter the password X", "set pwd X".
+# A narrow verb set keeps ordinary prose such as "reset your password from
+# Settings" from being flagged, and the value is rejected when it is a following
+# function word (see ``_PROSE_VALUE_STOPWORDS``).
+_PASSWORD_PROSE_IMPERATIVE = re.compile(
+    r"(?i)\b(?:use|enter|type|set|try|provide|specify|input|paste)\s+"
+    r"(?:the\s+|your\s+|a\s+|an\s+)?"
+    r"(?:password|passwd|pwd|passcode|pass ?phrase)\s+"
+    rf"[\"']?{_AEGIS_MARKER_SKIP}"
+    r"(?P<value>[^\s\"',;}\]]{4,})"
+)
+# Words that frequently follow a password noun in prose but are not credentials
+# ("the password from the vault", "enter the password here").
+_PROSE_VALUE_STOPWORDS = frozenset(
+    {
+        "from",
+        "here",
+        "there",
+        "below",
+        "above",
+        "when",
+        "then",
+        "into",
+        "onto",
+        "with",
+        "your",
+        "their",
+        "this",
+        "that",
+        "the",
+        "and",
+        "for",
+        "you",
+        "please",
+        "again",
+        "twice",
+        "reset",
+        "policy",
+        "field",
+        "prompt",
+        "value",
+        "box",
+        "manager",
+        "screen",
+        "page",
+        "settings",
+        "vault",
+    }
+)
 # Restrict names to explicit contact and business contexts to avoid masking headings.
 _NAME_PART = r"[A-Z][a-zA-Z'’-]{1,48}"
 _CONTACT = re.compile(
@@ -124,22 +173,33 @@ _PAN_CANDIDATE = re.compile(r"(?<![A-Za-z0-9])[A-Z]{5}[0-9]{4}[A-Z](?![A-Za-z0-9
 _GSTIN = re.compile(r"(?<![A-Za-z0-9])(\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z])(?![A-Za-z0-9])")
 _IFSC = re.compile(r"(?<![A-Za-z0-9])([A-Z]{4}0[A-Z0-9]{6})(?![A-Za-z0-9])")
 # UPI: local part then @handle. The handle has letters only and no dot, so an
-# ordinary email (a dot after the @) never matches.
-_UPI = re.compile(r"(?<![A-Za-z0-9._%+\-])([A-Za-z0-9._\-]{2,64}@[A-Za-z]{2,64})(?![A-Za-z0-9.\-])")
+# ordinary email (a dot after the @) never matches. A trailing sentence period
+# ("...@okaxis.") must still be caught: the lookahead rejects a following letter,
+# digit or hyphen, and a dot only when it is followed by another domain character
+# (so "…@okaxis.com" stays an email, not a UPI ID). The handle itself excludes
+# the period, so the sentence punctuation is left outside the masked span.
+_UPI = re.compile(
+    r"(?<![A-Za-z0-9._%+\-])([A-Za-z0-9._\-]{2,64}@[A-Za-z]{2,64})"
+    r"(?![A-Za-z0-9\-])(?!\.[A-Za-z0-9])"
+)
 # UPI mentioned explicitly, then a looser candidate nearby.
 _UPI_LABEL = re.compile(r"(?i)\b(?:upi|vpa)\b")
-# Bank account: 9-18 digits, only near an account keyword (bounded window).
-_BANK_ACCOUNT = re.compile(r"(?<!\d)(\d{9,18})(?!\d)")
+# Bank account: 9-18 digits, unseparated or grouped with single spaces/dashes
+# (e.g. "5010 0234 5678 91" or "5010-0234-5678-91"), only near an account
+# keyword (bounded window). Group length is checked in code after compaction.
+_BANK_ACCOUNT = re.compile(r"(?<!\d)(\d{9,18}|\d{2,4}(?:[ -]\d{2,4}){2,4})(?!\d)")
 _BANK_LABEL = re.compile(
     r"(?i)\b(?:account|a/c|acct|savings|current|beneficiary|ifsc)\b"
 )
-# Indian mobile: optional +91/91/0 prefix, then a 6-9 leading digit and 9 more
-# digits, with an optional single separator after the prefix and after the first
-# five digits. The retained US-style rule already catches bare 10-digit runs; this
-# rule adds the prefixed/separated Indian forms with higher confidence.
+# Indian mobile: optional +91/91/0 prefix (bare or bracketed) then a 6-9 leading
+# digit and 9 more digits, with an optional single separator after the prefix and
+# after the first five digits. The retained US-style rule already catches bare
+# 10-digit runs; this rule adds the prefixed/separated Indian forms with higher
+# confidence, including the bracketed country code "(+91)".
 _INDIAN_MOBILE_STRONG = re.compile(
     r"(?<!\d)(?P<mobile>"
-    r"(?:\+91|91|0)[ -]?[6-9]\d{4}[ -]?\d{5}"
+    r"\(\+91\)[ -]?[6-9]\d{4}[ -]?\d{5}"
+    r"|(?:\+91|91|0)[ -]?[6-9]\d{4}[ -]?\d{5}"
     r"|[6-9]\d{4}[ -]\d{5}"
     r")(?!\d)"
 )
@@ -477,12 +537,24 @@ def detect(text: str) -> list[Finding]:
     for pattern, detector, confidence in (
         (_PASSWORD_PROSE, "password_prose", 0.7),
         (_PASSWORD_PROSE_QUALIFIED, "password_prose_qualified", 0.65),
+        (_PASSWORD_PROSE_IMPERATIVE, "password_prose_imperative", 0.65),
     ):
         for match in pattern.finditer(text):
             if any(start <= match.start() < end for start, end in prose_spans):
                 continue
             start, end = match.span("value")
             value = text[start:end]
+            if value.lower() in _PROSE_VALUE_STOPWORDS:
+                # "enter the password from Settings" names no credential.
+                continue
+            if (
+                detector == "password_prose_imperative"
+                and not any(char.isdigit() or not char.isalnum() for char in value)
+            ):
+                # Imperative prose values must look credential-like; ordinary
+                # nouns/adjectives ("password managers", "passcode shown") are
+                # not credentials. Assignment-style prose remains unchanged.
+                continue
             if not _looks_like_value(value):
                 continue
             prose_spans.add((start, end))
@@ -600,19 +672,36 @@ def detect(text: str) -> list[Finding]:
             )
         )
 
-    # Bank account: 9-18 digits near an account keyword.
+    # Bank account: 9-18 digits near an account keyword, either unseparated or
+    # grouped with single spaces/dashes. The compacted digit run must be 9-18
+    # digits; a separator only counts when a digit follows it (so "…, IFSC" is
+    # not swallowed as a group).
     for match in _BANK_ACCOUNT.finditer(text):
-        if not _label_near(text, match.start(), _BANK_LABEL, window=40):
+        raw = match.group(1)
+        compact = re.sub(r"[ -]", "", raw)
+        if not (9 <= len(compact) <= 18):
+            continue
+        start, end = match.span(1)
+        # Dates can sit near an account label and the permissive grouped pattern
+        # can swallow their separators into a nominal 9–18 digit run. Reject a
+        # candidate containing an ISO date; a real account grouped after the date
+        # remains eligible as its own match.
+        if any(
+            date_match.start() >= start and date_match.end() <= end
+            for date_match in _ISO_DATE.finditer(text, start, end)
+        ):
+            continue
+        if not _label_near(text, start, _BANK_LABEL, window=40):
             continue
         findings.append(
             Finding(
                 category=Category.BANK_ACCOUNT,
-                start=match.start(1),
-                end=match.end(1),
+                start=start,
+                end=end,
                 detector="bank_account",
                 confidence=0.8,
-                line=_line_of(text, match.start(1)),
-                match=match.group(1),
+                line=_line_of(text, start),
+                match=raw,
             )
         )
 
