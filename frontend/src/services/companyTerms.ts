@@ -4,6 +4,12 @@ export interface CompanyTerms {
   terms: string[];
   total: number;
   limit: number;
+  /** Counts from the last change; never term values. */
+  added: number;
+  removed: number;
+  skipped: number;
+  skip_reasons: Record<string, number>;
+  approvals_cancelled: number;
 }
 
 export function listCompanyTerms(): Promise<CompanyTerms> {

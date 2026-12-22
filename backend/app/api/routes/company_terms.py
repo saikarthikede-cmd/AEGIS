@@ -16,11 +16,13 @@ from app.core.exceptions import AegisError
 from app.privacy_engine.company_terms import MAX_COMPANY_TERM_LENGTH, MAX_COMPANY_TERMS
 from app.privacy_engine.company_terms_service import (
     CompanyTermsError,
+    TermsChange,
     add_company_terms,
     import_company_terms_text,
     load_company_terms,
     remove_company_terms,
 )
+from app.provider_gateway.approval_service import revoke_unconsumed
 
 router = APIRouter(
     prefix="/company-terms",
@@ -33,6 +35,12 @@ class CompanyTermsOut(BaseModel):
     terms: list[str]
     total: int
     limit: int
+    # Import/add feedback: how many lines were skipped and why (counts only).
+    added: int = 0
+    removed: int = 0
+    skipped: int = 0
+    skip_reasons: dict[str, int] = Field(default_factory=dict)
+    approvals_cancelled: int = 0
 
 
 class AddTermsIn(BaseModel):
@@ -57,8 +65,41 @@ def _invalid(message: str) -> AegisError:
     return error
 
 
-def _outcome(terms: list[str]) -> CompanyTermsOut:
-    return CompanyTermsOut(terms=terms, total=len(terms), limit=MAX_COMPANY_TERMS)
+def _outcome(
+    terms: list[str], change: TermsChange | None = None, *, cancelled: int = 0
+) -> CompanyTermsOut:
+    change = change or TermsChange(terms=terms)
+    return CompanyTermsOut(
+        terms=terms,
+        total=len(terms),
+        limit=MAX_COMPANY_TERMS,
+        added=change.added,
+        removed=change.removed,
+        skipped=change.skipped,
+        skip_reasons=change.skip_reasons,
+        approvals_cancelled=cancelled,
+    )
+
+
+def _apply_change(session: SessionDep, change: TermsChange) -> int:
+    """Cancel stale approvals and record a counts-only audit event when the list moved."""
+    if not change.changed:
+        return 0
+    cancelled = revoke_unconsumed(session, reason="company_terms_changed")
+    record_event(
+        session,
+        "company_terms.changed",
+        payload={
+            "total": len(change.terms),
+            "added": change.added,
+            "removed": change.removed,
+            "skipped": change.skipped,
+            "skip_reasons": change.skip_reasons,
+            "approvals_cancelled": len(cancelled),
+        },
+    )
+    session.commit()
+    return len(cancelled)
 
 
 @router.get("", response_model=CompanyTermsOut)
@@ -75,12 +116,11 @@ def add_terms(payload: AddTermsIn, blobs: BlobFactoryDep, session: SessionDep) -
         if len(term) > MAX_COMPANY_TERM_LENGTH:
             raise _invalid(f"Each term must be at most {MAX_COMPANY_TERM_LENGTH} characters")
     try:
-        terms = add_company_terms(blobs, payload.terms)
+        change = add_company_terms(blobs, payload.terms)
     except CompanyTermsError as exc:
         raise _invalid(str(exc)) from exc
-    record_event(session, "company_terms.changed", payload={"total": len(terms)})
-    session.commit()
-    return _outcome(terms)
+    cancelled = _apply_change(session, change)
+    return _outcome(change.terms, change, cancelled=cancelled)
 
 
 @router.post("/import", response_model=CompanyTermsOut)
@@ -88,12 +128,11 @@ def import_terms(
     payload: ImportTermsIn, blobs: BlobFactoryDep, session: SessionDep
 ) -> CompanyTermsOut:
     try:
-        terms = import_company_terms_text(blobs, payload.text)
+        change = import_company_terms_text(blobs, payload.text)
     except CompanyTermsError as exc:
         raise _invalid(str(exc)) from exc
-    record_event(session, "company_terms.changed", payload={"total": len(terms)})
-    session.commit()
-    return _outcome(terms)
+    cancelled = _apply_change(session, change)
+    return _outcome(change.terms, change, cancelled=cancelled)
 
 
 @router.post("/remove", response_model=CompanyTermsOut)
@@ -101,9 +140,8 @@ def remove_terms(
     payload: RemoveTermsIn, blobs: BlobFactoryDep, session: SessionDep
 ) -> CompanyTermsOut:
     try:
-        terms = remove_company_terms(blobs, payload.terms)
+        change = remove_company_terms(blobs, payload.terms)
     except CompanyTermsError as exc:
         raise _invalid(str(exc)) from exc
-    record_event(session, "company_terms.changed", payload={"total": len(terms)})
-    session.commit()
-    return _outcome(terms)
+    cancelled = _apply_change(session, change)
+    return _outcome(change.terms, change, cancelled=cancelled)

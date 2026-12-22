@@ -23,6 +23,43 @@ import { modeLabel } from "../lib/format";
 const inputClass =
   "w-full rounded-lg border border-edge bg-surface-950 px-3 py-2 text-sm text-slate-200 outline-none placeholder:text-slate-600 focus:border-accent-500/60";
 
+const SKIP_REASON_LABELS: Record<string, string> = {
+  blank: "blank line",
+  duplicate: "already in the list",
+  too_long: "too long",
+};
+
+function formatSkips(skipReasons: Record<string, number>): string {
+  const parts = Object.entries(skipReasons)
+    .filter(([, count]) => count > 0)
+    .map(([reason, count]) => `${count} ${SKIP_REASON_LABELS[reason] ?? reason}`);
+  return parts.join(", ");
+}
+
+function describeSkips(result: { skipped: number; skip_reasons: Record<string, number> }): string {
+  if (result.skipped <= 0) return "";
+  const detail = formatSkips(result.skip_reasons);
+  return detail
+    ? `Skipped ${result.skipped} line(s): ${detail}.`
+    : `Skipped ${result.skipped} line(s).`;
+}
+
+function describeImport(result: {
+  added: number;
+  skipped: number;
+  skip_reasons: Record<string, number>;
+  approvals_cancelled: number;
+}): string {
+  const parts: string[] = [`Added ${result.added} word(s).`];
+  if (result.skipped > 0) parts.push(describeSkips(result));
+  if (result.approvals_cancelled > 0) {
+    parts.push(
+      `Pending approvals cancelled: ${result.approvals_cancelled} (the list changed).`,
+    );
+  }
+  return parts.join(" ");
+}
+
 function Row({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex items-start justify-between gap-6 border-b border-edge py-2.5 last:border-0">
@@ -178,6 +215,7 @@ export function SettingsPage() {
   const [recogniseInput, setRecogniseInput] = useState("");
   const [companyTerms, setCompanyTerms] = useState<string[]>([]);
   const [companyTermsLimit, setCompanyTermsLimit] = useState(5000);
+  const [companyImportNotice, setCompanyImportNotice] = useState<string | null>(null);
   const [newTerm, setNewTerm] = useState("");
   const [importText, setImportText] = useState("");
 
@@ -208,10 +246,18 @@ export function SettingsPage() {
     const term = newTerm.trim();
     if (!term) return;
     setError(null);
+    setCompanyImportNotice(null);
     try {
       const updated = await addCompanyTerms([term]);
       setCompanyTerms(updated.terms);
       setNewTerm("");
+      if (updated.skipped > 0) {
+        setCompanyImportNotice(describeSkips(updated));
+      } else if (updated.approvals_cancelled > 0) {
+        setCompanyImportNotice(
+          `Pending approvals cancelled: ${updated.approvals_cancelled}.`,
+        );
+      }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not add the term.");
     }
@@ -219,9 +265,15 @@ export function SettingsPage() {
 
   async function removeTerm(term: string) {
     setError(null);
+    setCompanyImportNotice(null);
     try {
       const updated = await removeCompanyTerms([term]);
       setCompanyTerms(updated.terms);
+      if (updated.approvals_cancelled > 0) {
+        setCompanyImportNotice(
+          `Pending approvals cancelled: ${updated.approvals_cancelled}.`,
+        );
+      }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not remove the term.");
     }
@@ -230,10 +282,12 @@ export function SettingsPage() {
   async function importTerms() {
     if (!importText.trim()) return;
     setError(null);
+    setCompanyImportNotice(null);
     try {
       const updated = await importCompanyTerms(importText);
       setCompanyTerms(updated.terms);
       setImportText("");
+      setCompanyImportNotice(describeImport(updated));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not import the list.");
     }
@@ -457,6 +511,11 @@ export function SettingsPage() {
                   className="text-xs text-slate-400"
                 />
               </div>
+              {companyImportNotice ? (
+                <p role="status" className="mt-2 text-xs text-accent-300">
+                  {companyImportNotice}
+                </p>
+              ) : null}
             </div>
           </Card>
 

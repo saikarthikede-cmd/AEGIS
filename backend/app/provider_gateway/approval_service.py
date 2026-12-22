@@ -175,6 +175,32 @@ def revoke_for_document(session: Session, document_id: str) -> list[str]:
     return revoked
 
 
+def revoke_unconsumed(session: Session, *, reason: str) -> list[str]:
+    """Revoke every pending or approved-but-unsent approval.
+
+    Called when the company word list changes: a payload preview built against the
+    old list may now be under-masked, so no stale authorization may survive. Only
+    approvals that have not been sent (``consumed_at`` is null) are revoked, so an
+    already-transmitted request is not rewritten. ``reason`` is stored for audit
+    traceability; it carries no values.
+    """
+    approvals = list(
+        session.execute(
+            select(Approval).where(
+                Approval.decision.in_(("pending", "approved")),
+                Approval.consumed_at.is_(None),
+            )
+        ).scalars()
+    )
+    revoked: list[str] = []
+    for approval in approvals:
+        approval.decision = "revoked"
+        approval.detail_json = json.dumps({"revoked_reason": reason}, sort_keys=True)
+        revoked.append(approval.id)
+    session.flush()
+    return revoked
+
+
 def reject_pending(session: Session, approval_id: str) -> Approval:
     """Reject a pending approval; approved or consumed records cannot be changed."""
     approval = find_approval(session, approval_id)

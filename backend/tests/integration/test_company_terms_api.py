@@ -47,7 +47,91 @@ def test_import_from_text(client: TestClient) -> None:
         json={"text": "Acme Corp\n\n  Bluepeak Insurance  \nAcme Corp\n"},
     )
     assert response.status_code == 200, response.text
-    assert response.json()["terms"] == ["Acme Corp", "Bluepeak Insurance"]
+    body = response.json()
+    assert body["terms"] == ["Acme Corp", "Bluepeak Insurance"]
+    assert body["added"] == 2
+    # One blank line and one duplicate are accounted for, by reason only.
+    assert body["skipped"] == 2
+    assert body["skip_reasons"] == {"blank": 1, "duplicate": 1}
+
+
+def test_import_reports_too_long_lines(client: TestClient) -> None:
+    long_term = "X" * (MAX_COMPANY_TERM_LENGTH + 1)
+    response = client.post(
+        "/api/v1/company-terms/import",
+        json={"text": f"Good Term\n{long_term}\n"},
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["terms"] == ["Good Term"]
+    assert body["skip_reasons"] == {"too_long": 1}
+    assert body["skipped"] == 1
+    assert long_term not in response.text
+
+
+def test_list_change_cancels_pending_approvals(client: TestClient, app) -> None:
+    """Any list change cancels pending approvals and records a counts-only event."""
+    from app.provider_gateway.approval_models import Approval
+    from app.provider_gateway.approval_service import create_approval
+
+    session = app.state.db.session_factory()
+    try:
+        workspace = client.post("/api/v1/workspaces", json={"name": "Terms WS"}).json()
+        pending = create_approval(
+            session,
+            workspace_id=workspace["id"],
+            workspace_mode="controlled_external",
+            classification="internal",
+            provider="groq",
+            agent="architecture_analysis",
+            task="review",
+            policy_version="2",
+            payload_hash="a" * 64,
+        )
+        session.commit()
+        pending_id = pending.id
+    finally:
+        session.close()
+
+    response = client.post("/api/v1/company-terms", json={"terms": ["Zentrix Logistics"]})
+    assert response.status_code == 200, response.text
+    assert response.json()["approvals_cancelled"] == 1
+
+    session = app.state.db.session_factory()
+    try:
+        approval = session.get(Approval, pending_id)
+        assert approval is not None and approval.decision == "revoked"
+    finally:
+        session.close()
+
+    events = client.get(
+        "/api/v1/audit/events", params={"event_type": "company_terms.changed"}
+    )
+    assert events.status_code == 200
+    assert events.json()["total"] >= 1
+    # The audit payload carries counts only, never term values.
+    assert "Zentrix Logistics" not in events.text
+
+
+def test_unchanged_list_does_not_cancel_or_audit(client: TestClient) -> None:
+    """Adding a duplicate changes nothing: no cancellation, no audit event."""
+    client.post("/api/v1/company-terms", json={"terms": ["Zentrix Logistics"]})
+    before = client.get(
+        "/api/v1/audit/events", params={"event_type": "company_terms.changed"}
+    ).json()["total"]
+
+    response = client.post(
+        "/api/v1/company-terms/import", json={"text": "Zentrix Logistics\n\n"}
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["added"] == 0
+    assert body["approvals_cancelled"] == 0
+
+    after = client.get(
+        "/api/v1/audit/events", params={"event_type": "company_terms.changed"}
+    ).json()["total"]
+    assert after == before
 
 
 def test_overlong_term_rejected(client: TestClient) -> None:
