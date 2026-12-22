@@ -39,11 +39,17 @@ if ($backendBuildExit -ne 0) { throw "Backend sidecar build failed (exit $backen
 Write-Host ""
 Write-Host "== 2/2 Desktop installer =="
 Push-Location frontend
+$previousPreference = $ErrorActionPreference
 try {
+    # Tauri emits informational progress to stderr. PowerShell 7 can treat that
+    # native stderr stream as a terminating error under Stop; use the exit code
+    # as the actual build result instead.
+    $ErrorActionPreference = "Continue"
     & npm run tauri build
     $tauriBuildExit = $LASTEXITCODE
     if ($tauriBuildExit -ne 0) { throw "Tauri build failed (exit $tauriBuildExit)" }
 } finally {
+    $ErrorActionPreference = $previousPreference
     Pop-Location
 }
 
