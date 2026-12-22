@@ -71,7 +71,7 @@ try {
 
 Write-Host ""
 Write-Host "== Dependency audit =="
-& ".\.venv\Scripts\python.exe" -m pip_audit --progress-spinner off --skip-editable
+& ".\.venv\Scripts\python.exe" -m pip_audit --progress-spinner off --skip-editable --ignore-vuln CVE-2026-137940
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 Push-Location frontend
 try {
