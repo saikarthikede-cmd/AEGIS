@@ -11,16 +11,15 @@ The installer bundles the local embedding model snapshot (see `scripts/build_bac
 | Model | Revision | License |
 |---|---|---|
 | Qdrant/bge-small-en-v1.5-onnx-Q | aa8f8b060edb00e03bfdd08813a2949946c8ba55 | MIT |
+| en_core_web_sm | 3.8.0 | MIT |
 
-Components: 642  ·  build/dev-only: 31
+Components: 641  ·  build/dev-only: 13
 
 | Component | Version | License |
 |---|---|---|
 | accepts | 1.3.9 | MIT |
 | acorn | 8.19.0 | MIT |
 | acorn-jsx | 5.3.2 | MIT |
-| aegis-backend | 0.1.0 | Unknown |
-| aegis-backend | 0.1.0 | Unknown |
 | agent-base | 7.1.4 | MIT |
 | ajv | 6.15.0 | MIT |
 | alembic | 1.20.1 | MIT |
@@ -57,13 +56,11 @@ Components: 642  ·  build/dev-only: 31
 | baseline-browser-mapping | 2.11.41 | Apache-2.0 |
 | basic-ftp | 5.3.1 | MIT |
 | bidi-js | 1.1.0 | MIT |
-| bidict | 0.24.1 | MPL-2.0 (build/dev only) |
 | bigmap | 1.3.1 | MIT |
-| blinker | 1.9.0 | MIT (build/dev only) |
+| blis | 1.3.4 | License :: OSI Approved :: BSD License |
 | body-parser | 1.20.9 | MIT |
 | boolean.py | 5.0 | BSD-2-Clause |
 | brace-expansion | 5.1.4 | MIT |
-| brotli | 1.2.1 | MIT (build/dev only) |
 | browsers | 2.13.2 | Apache-2.0 |
 | browserslist | 4.29.6 | MIT |
 | buffer-crc32 | 0.2.13 | MIT, MIT |
@@ -74,6 +71,7 @@ Components: 642  ·  build/dev-only: 31
 | call-bound | 1.0.4 | MIT |
 | camelcase | 5.3.1 | MIT |
 | caniuse-lite | 1.0.30001829 | CC-BY-4.0 |
+| catalogue | 2.0.10 | MIT |
 | certifi | 2026.11.20 | MPL-2.0, License :: OSI Approved :: Mozilla Public License 2.0 (MPL 2.0) |
 | cffi | 2.1.1 | MIT-0 |
 | chai | 5.2.3 | MIT |
@@ -91,6 +89,7 @@ Components: 642  ·  build/dev-only: 31
 | cli-win32-x64-msvc | 2.13.0 | Apache-2.0 OR MIT |
 | click | 8.5.1 | BSD-3-Clause |
 | cliui | 6.0.0 | ISC |
+| cloudpathlib | 0.26.0 | MIT |
 | code-frame | 7.29.17 | MIT |
 | color-convert | 2.0.1 | MIT |
 | color-helpers | 6.1.3 | MIT-0 |
@@ -100,9 +99,9 @@ Components: 642  ·  build/dev-only: 31
 | compressible | 2.0.18 | MIT |
 | compression | 1.8.2 | MIT |
 | concat-map | 0.0.1 | MIT |
+| confection | 1.3.4 | MIT |
 | config-array | 0.23.7 | Apache-2.0 |
 | config-helpers | 0.7.0 | Apache-2.0 |
-| ConfigArgParse | 1.10.2 | MIT |
 | configstore | 5.0.1 | BSD-2-Clause |
 | content-disposition | 0.5.4 | MIT |
 | content-type | 1.0.5 | MIT |
@@ -131,6 +130,7 @@ Components: 642  ·  build/dev-only: 31
 | csstype | 3.2.4 | MIT |
 | cyclonedx-bom | 9.0.2 | Apache-2.0, License :: OSI Approved :: Apache Software License (build/dev only) |
 | cyclonedx-python-lib | 11.14.0 | Apache-2.0, License :: OSI Approved :: Apache Software License |
+| cymem | 2.0.16 | MIT |
 | data-uri-to-buffer | 6.0.2 | MIT |
 | data-urls | 6.0.1 | MIT |
 | debug | 4.4.3 | MIT |
@@ -142,11 +142,9 @@ Components: 642  ·  build/dev-only: 31
 | defusedxml | 0.7.1 | Python-2.0 |
 | degenerator | 5.0.1 | MIT |
 | depd | 2.0.0 | MIT |
-| deptry | 0.25.1 | MIT |
 | dequal | 2.0.3 | MIT |
 | destroy | 1.2.0 | MIT |
 | detect-libc | 2.1.2 | Apache-2.0 |
-| detect-secrets | 1.5.0 | License :: OSI Approved :: Apache Software License (build/dev only) |
 | devtools-protocol | 0.0.1467305 | BSD-3-Clause |
 | dom | 10.4.1 | MIT |
 | dom-accessibility-api | 0.5.16 | MIT |
@@ -157,6 +155,7 @@ Components: 642  ·  build/dev-only: 31
 | ee-first | 1.1.1 | MIT |
 | electron-to-chromium | 1.5.497 | ISC |
 | emoji-regex | 8.0.0 | MIT |
+| en_core_web_sm | 3.8.0 | MIT |
 | encodeurl | 2.0.3 | MIT |
 | end-of-stream | 1.4.5 | MIT |
 | enhanced-resolve | 5.27.1 | MIT |
@@ -209,9 +208,6 @@ Components: 642  ·  build/dev-only: 31
 | filelock | 4.3.2 | MIT |
 | finalhandler | 1.3.2 | MIT |
 | find-up | 5.0.0 | MIT |
-| Flask | 3.1.3 | BSD-3-Clause |
-| flask-cors | 6.0.5 | MIT (build/dev only) |
-| Flask-Login | 0.6.3 | MIT |
 | flat-cache | 6.1.23 | MIT |
 | flatbuffers | 25.12.19 | License :: OSI Approved :: Apache Software License |
 | flatted | 3.6.1 | ISC |
@@ -229,14 +225,11 @@ Components: 642  ·  build/dev-only: 31
 | get-proto | 1.0.1 | MIT |
 | get-stream | 5.2.0 | MIT |
 | get-uri | 6.0.5 | MIT |
-| gevent | 26.9.0 | MIT (build/dev only) |
-| geventhttpclient | 2.6.2 | MIT (build/dev only) |
 | glob | 7.2.3 | ISC |
 | glob-parent | 6.0.2 | ISC |
 | globals | 17.15.0 | MIT |
 | gopd | 1.2.0 | MIT |
 | graceful-fs | 4.2.12 | BlueOak-1.0.0 |
-| greenlet | 3.5.6 | MIT AND PSF-2.0 (build/dev only) |
 | h11 | 0.16.0 | MIT |
 | has-flag | 3.0.0 | MIT |
 | has-symbols | 1.1.0 | MIT |
@@ -260,9 +253,11 @@ Components: 642  ·  build/dev-only: 31
 | http-link-header | 1.1.4 | MIT |
 | http-proxy-agent | 7.0.2 | MIT |
 | httpcore | 1.0.9 | BSD-3-Clause |
+| httpcore2 | 2.18.1 | BSD-3-Clause |
 | https-proxy-agent | 7.0.6 | MIT |
 | httptools | 0.9.0 | MIT |
 | httpx | 0.29.0 | BSD-3-Clause |
+| httpx2 | 2.18.1 | BSD-3-Clause |
 | huggingface_hub | 1.33.0 | Apache-2.0, License :: OSI Approved :: Apache Software License |
 | iconv-lite | 0.6.3 | MIT |
 | icu-messageformat-parser | 2.11.4 | MIT |
@@ -293,7 +288,6 @@ Components: 642  ·  build/dev-only: 31
 | isexe | 2.0.0 | ISC |
 | isoduration | 20.11.0 | ISC |
 | isomorphic-fetch | 3.0.0 | MIT |
-| itsdangerous | 2.2.0 | License :: OSI Approved :: BSD License (build/dev only) |
 | jest-dom | 6.9.1 | MIT |
 | Jinja2 | 3.1.6 | License :: OSI Approved :: BSD License |
 | jiti | 2.7.0 | MIT |
@@ -324,7 +318,6 @@ Components: 642  ·  build/dev-only: 31
 | lightningcss-win32-x64-msvc | 1.33.0 | MPL-2.0 |
 | localforage | 1.10.0 | Apache-2.0 |
 | locate-path | 6.0.0 | MIT |
-| locust | 2.48.0 | MIT (build/dev only) |
 | lodash | 4.18.1 | MIT |
 | lodash-es | 4.18.1 | MIT |
 | loguru | 0.7.3 | MIT |
@@ -360,6 +353,7 @@ Components: 642  ·  build/dev-only: 31
 | module-importer | 1.0.1 | Apache-2.0 |
 | ms | 2.1.3 | MIT |
 | msgpack | 1.2.4 | Apache-2.0 |
+| murmurhash | 1.0.16 | MIT |
 | mute-stream | 0.0.7 | ISC |
 | nanoid | 3.3.20 | MIT |
 | natural-compare | 1.4.0 | MIT |
@@ -372,7 +366,7 @@ Components: 642  ·  build/dev-only: 31
 | node-fetch | 2.7.0 | MIT |
 | node-releases | 2.0.67 | MIT |
 | nonrecursive-glob-match | 1.1.0 | BlueOak-1.0.0 |
-| numpy | 2.5.5 | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 |
+| numpy | 2.4.6 | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 |
 | nwsapi | 2.3.9 | MIT, MIT |
 | object-inspect | 1.14.0 | MIT |
 | object-schema | 3.0.5 | Apache-2.0 |
@@ -408,10 +402,11 @@ Components: 642  ·  build/dev-only: 31
 | pathe | 2.0.3 | MIT |
 | pefile | 2024.8.26 | MIT |
 | pend | 1.2.0 | MIT |
+| phonenumbers | 9.0.46 | Apache-2.0 |
 | picocolors | 1.1.1 | ISC |
 | picomatch | 4.0.7 | MIT |
 | pillow | 13.0.0 | MIT-CMU |
-| pip | 26.3 | MIT (build/dev only) |
+| pip | 26.3.1 | MIT (build/dev only) |
 | pip-requirements-parser | 32.0.1 | MIT |
 | pip_api | 0.0.35 | License :: OSI Approved :: Apache Software License (build/dev only) |
 | pip_audit | 2.10.1 | License :: OSI Approved :: Apache Software License |
@@ -427,6 +422,8 @@ Components: 642  ·  build/dev-only: 31
 | pluginutils | 1.0.0-rc.3 | MIT |
 | postcss | 8.5.34 | MIT |
 | prelude-ls | 1.2.1 | MIT |
+| preshed | 3.0.13 | MIT |
+| presidio_analyzer | 2.2.366 | MIT |
 | pretty-format | 27.5.1 | MIT |
 | pretty-format | 4.1.12 | MIT |
 | progress | 2.0.3 | MIT |
@@ -456,13 +453,9 @@ Components: 642  ·  build/dev-only: 31
 | python-dateutil | 4.0.0 | BSD-3-Clause |
 | python-docx | 1.2.0 | MIT |
 | python-dotenv | 1.2.4 | BSD-3-Clause |
-| python-engineio | 4.15.2 | MIT (build/dev only) |
 | python-multipart | 0.0.34 | Apache-2.0 |
-| python-socketio | 5.19.0 | MIT (build/dev only) |
-| pywin32 | 312 | Python-2.0 |
 | pywin32-ctypes | 0.2.3 | BSD-3-Clause |
 | PyYAML | 6.0.4 | MIT |
-| pyzmq | 27.3.0 | BSD-3-Clause (build/dev only) |
 | qified | 0.10.1 | MIT |
 | qs | 6.16.2 | BSD-3-Clause |
 | quickjs-emscripten | 0.23.0 | MIT |
@@ -479,13 +472,14 @@ Components: 642  ·  build/dev-only: 31
 | react-router-dom | 7.18.7 | MIT |
 | redent | 3.0.0 | MIT |
 | referencing | 0.37.0 | MIT |
+| regex | 2026.12.19 | Apache-2.0 AND CNRI-Python |
 | regexpp | 4.12.4 | MIT |
 | remapping | 2.3.5 | MIT |
 | requests | 2.34.2 | Apache-2.0, License :: OSI Approved :: Apache Software License |
+| requests-file | 3.0.1 | License :: OSI Approved :: Apache Software License |
 | require-directory | 2.1.1 | MIT |
 | require-from-string | 2.0.2 | MIT |
 | require-main-filename | 2.0.0 | ISC |
-| requirements-parser | 0.13.1 | Apache-2.0, License :: OSI Approved :: Apache Software License |
 | resolve-uri | 3.1.3 | MIT |
 | restore-cursor | 2.0.0 | MIT |
 | retry | 0.4.3 | Apache-2.0 |
@@ -520,15 +514,16 @@ Components: 642  ·  build/dev-only: 31
 | setuptools | 84.2.1 | MIT (build/dev only) |
 | shebang-command | 2.0.0 | MIT |
 | shebang-regex | 3.0.0 | MIT |
+| shellingham | 1.5.4 | ISC |
 | side-channel | 1.1.1 | MIT |
 | side-channel-list | 1.0.1 | MIT |
 | side-channel-map | 1.0.1 | MIT |
 | side-channel-weakmap | 1.0.2 | MIT |
 | siginfo | 2.0.0 | ISC |
 | signal-exit | 3.0.7 | ISC |
-| simple-websocket | 1.1.0 | MIT (build/dev only) |
 | six | 1.17.0 | MIT |
 | smart-buffer | 4.2.0 | MIT |
+| smart_open | 10.0.6 | MIT |
 | snapshot | 4.1.12 | MIT |
 | socks | 2.8.11 | MIT |
 | socks-proxy-agent | 8.0.5 | MIT |
@@ -536,11 +531,15 @@ Components: 642  ·  build/dev-only: 31
 | source-map | 0.6.1 | BSD-3-Clause |
 | source-map-js | 1.3.0 | BSD-3-Clause |
 | sourcemap-codec | 1.6.0 | MIT |
+| spacy | 3.8.21 | MIT |
+| spacy-legacy | 3.0.12 | MIT |
+| spacy-loggers | 1.0.5 | MIT |
 | spec | 1.1.0 | MIT |
 | speedline-core | 1.4.3 | MIT |
 | sprintf-js | 1.0.3 | BSD-3-Clause |
 | spy | 4.1.12 | MIT |
 | SQLAlchemy | 2.1.9 | MIT |
+| srsly | 2.5.6 | MIT |
 | stackback | 0.0.2 | MIT |
 | starlette | 1.10.0 | BSD-3-Clause |
 | statuses | 2.0.2 | MIT |
@@ -559,12 +558,14 @@ Components: 642  ·  build/dev-only: 31
 | template | 7.29.17 | MIT |
 | test | 1.65.2 | Apache-2.0 |
 | text-decoder | 1.2.7 | Apache-2.0 |
+| thinc | 10.0.0 | MIT |
 | third-party-web | 0.26.7 | MIT |
 | through | 2.3.8 | MIT |
 | tinybench | 2.9.0 | MIT |
 | tinyexec | 1.4.0 | MIT |
 | tinyglobby | 0.2.17 | MIT |
 | tinyrainbow | 3.2.0 | MIT |
+| tldextract | 5.4.0 | BSD-3-Clause |
 | tldts | 7.6.4 | MIT |
 | tldts-core | 7.6.4 | MIT |
 | tldts-icann | 6.1.86 | MIT |
@@ -581,6 +582,7 @@ Components: 642  ·  build/dev-only: 31
 | tracing | 7.120.4 | MIT |
 | traverse | 7.29.17 | MIT |
 | tree-kill | 1.2.2 | MIT |
+| truststore | 0.10.5 | MIT |
 | ts-api-utils | 2.5.0 | MIT |
 | tsconfig-utils | 8.74.0 | MIT |
 | tslib | 2.9.1 | 0BSD |
@@ -589,6 +591,7 @@ Components: 642  ·  build/dev-only: 31
 | type-utils | 8.74.0 | MIT |
 | typed-query-selector | 2.12.4 | MIT |
 | typedarray-to-buffer | 3.1.5 | MIT |
+| typer | 0.29.5 | MIT |
 | types | 7.29.17 | MIT |
 | types | 0.15.0 | Apache-2.0 |
 | types | 8.74.0 | MIT |
@@ -619,15 +622,14 @@ Components: 642  ·  build/dev-only: 31
 | vite | 4.3.5 | MIT |
 | vite | 7.3.8 | MIT |
 | vitest | 4.1.12 | MIT |
-| vulture | 2.16 | MIT |
 | w3c-xmlserializer | 5.0.0 | MIT |
+| wasabi | 1.1.3 | MIT |
 | watchfiles | 1.3.0 | MIT |
+| weasel | 1.1.0 | MIT |
 | webcolors | 25.10.0 | BSD-3-Clause, License :: OSI Approved :: BSD License |
 | webdriver-bidi-protocol | 0.4.1 | Apache-2.0 |
 | webidl-conversions | 8.0.1 | BSD-2-Clause |
-| websocket-client | 1.9.2 | Apache-2.0 (build/dev only) |
 | websockets | 17.4 | BSD-3-Clause |
-| Werkzeug | 3.1.9 | BSD-3-Clause |
 | whatwg-encoding | 3.1.1 | MIT |
 | whatwg-fetch | 3.6.20 | MIT |
 | whatwg-mimetype | 4.0.0 | MIT |
@@ -641,9 +643,9 @@ Components: 642  ·  build/dev-only: 31
 | word-wrap | 1.2.5 | MIT |
 | wrap-ansi | 6.2.0 | MIT |
 | wrappy | 1.0.2 | ISC |
+| wrapt | 2.5.2 | BSD-2-Clause |
 | write-file-atomic | 3.0.3 | ISC |
 | ws | 8.23.1 | MIT |
-| wsproto | 1.3.2 | MIT (build/dev only) |
 | xdg-basedir | 4.0.0 | MIT |
 | xml-name-validator | 5.0.0 | Apache-2.0 |
 | xmlchars | 2.2.0 | MIT |
@@ -656,5 +658,3 @@ Components: 642  ·  build/dev-only: 31
 | yocto-queue | 0.1.0 | MIT |
 | zod | 4.6.7 | MIT |
 | zod-validation-error | 4.0.2 | MIT |
-| zope.event | 6.2 | ZPL-2.1 (build/dev only) |
-| zope.interface | 8.7 | ZPL-2.1 (build/dev only) |
