@@ -43,6 +43,7 @@ def install_outbound_socket_guard() -> bool:
 
     real_connect = socket.socket.connect
     real_connect_ex = socket.socket.connect_ex
+    real_sendto = socket.socket.sendto
     real_create_connection = socket.create_connection
     real_getaddrinfo = socket.getaddrinfo
 
@@ -56,6 +57,12 @@ def install_outbound_socket_guard() -> bool:
             raise OSError("outbound network is blocked (AEGIS_BLOCK_OUTBOUND_SOCKETS)")
         return real_connect_ex(self, address)
 
+    def _guarded_sendto(self, data, *args):  # type: ignore[no-untyped-def]
+        address = args[-1] if args else None
+        if isinstance(address, tuple) and not _is_loopback_host(address[0]):
+            raise OSError("outbound network is blocked (AEGIS_BLOCK_OUTBOUND_SOCKETS)")
+        return real_sendto(self, data, *args)
+
     def _guarded_create_connection(address, *args, **kwargs):  # type: ignore[no-untyped-def]
         if isinstance(address, tuple) and not _is_loopback_host(address[0]):
             raise OSError("outbound network is blocked (AEGIS_BLOCK_OUTBOUND_SOCKETS)")
@@ -68,6 +75,7 @@ def install_outbound_socket_guard() -> bool:
 
     socket.socket.connect = _guarded_connect  # type: ignore[method-assign]
     socket.socket.connect_ex = _guarded_connect_ex  # type: ignore[method-assign]
+    socket.socket.sendto = _guarded_sendto  # type: ignore[method-assign]
     socket.create_connection = _guarded_create_connection  # type: ignore[assignment]
     socket.getaddrinfo = _guarded_getaddrinfo  # type: ignore[assignment]
     _installed = True

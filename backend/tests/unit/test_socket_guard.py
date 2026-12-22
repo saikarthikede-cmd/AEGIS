@@ -39,6 +39,23 @@ def test_guard_blocks_non_loopback_connections(monkeypatch) -> None:
         monkeypatch.setattr(socket_guard, "_installed", False)
 
 
+def test_guard_blocks_udp_sendto(monkeypatch) -> None:
+    monkeypatch.setenv("AEGIS_BLOCK_OUTBOUND_SOCKETS", "1")
+    monkeypatch.setattr(socket_guard, "_installed", False)
+    original_sendto = socket.socket.sendto
+    try:
+        socket_guard.install_outbound_socket_guard()
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            with pytest.raises(OSError):
+                sock.sendto(b"probe", ("203.0.113.10", 53))
+        finally:
+            sock.close()
+    finally:
+        socket.socket.sendto = original_sendto
+        monkeypatch.setattr(socket_guard, "_installed", False)
+
+
 def test_guard_allows_loopback(monkeypatch) -> None:
     monkeypatch.setenv("AEGIS_BLOCK_OUTBOUND_SOCKETS", "1")
     monkeypatch.setattr(socket_guard, "_installed", False)
