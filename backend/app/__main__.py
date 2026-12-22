@@ -17,6 +17,12 @@ from app.core.paths import is_frozen
 
 def main() -> None:
     settings = get_settings()
+    # Optional, test-only outbound-socket guard so the packaged binary can be
+    # proven to run detection with the network blocked. No-op unless the
+    # AEGIS_BLOCK_OUTBOUND_SOCKETS environment variable is set.
+    from app.core.socket_guard import install_outbound_socket_guard
+
+    install_outbound_socket_guard()
     if is_frozen() or not settings.dev_mode:
         # Import the constructed app directly. In packaged builds the reloader is
         # unavailable and string-based imports can miss frozen hidden modules.

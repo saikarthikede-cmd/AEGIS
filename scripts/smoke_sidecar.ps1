@@ -28,6 +28,9 @@ $env:AEGIS_PORT = "$port"
 $env:AEGIS_ENVIRONMENT = "production"
 $env:AEGIS_DEV_MODE = "false"
 $env:AEGIS_API_TOKEN = $token
+# Prove detection (including offline name detection) works with outbound sockets
+# blocked. The guard allows loopback so the local API and this client still work.
+$env:AEGIS_BLOCK_OUTBOUND_SOCKETS = "true"
 
 Write-Host "Starting packaged backend on $base"
 $logOut = Join-Path $root "artifacts\sidecar-smoke.out"
@@ -73,6 +76,52 @@ try {
         throw "SECURITY FAILURE: dev token was written in a packaged run"
     }
 
+    # Offline name detection: upload a made-up document containing a person name,
+    # parse it, then scan. The scan must mask the name even with outbound sockets
+    # blocked, proving the bundled model loads and runs offline.
+    $docBody = "Synthetic review notes. The reviewer was Asha Verma, who approved the change."
+    $docPath = Join-Path $env:TEMP "aegis-sidecar-names.txt"
+    Set-Content -LiteralPath $docPath -Value $docBody -Encoding UTF8
+    try {
+        # PowerShell 5.1 has no -Form; build the multipart body manually.
+        $boundary = [System.Guid]::NewGuid().ToString()
+        $fileBytes = [System.IO.File]::ReadAllBytes($docPath)
+        $enc = [System.Text.Encoding]::GetEncoding("iso-8859-1")
+        $fileText = $enc.GetString($fileBytes)
+        $bodyLines = @(
+            "--$boundary",
+            'Content-Disposition: form-data; name="file"; filename="aegis-sidecar-names.txt"',
+            "Content-Type: text/plain",
+            "",
+            $fileText,
+            "--$boundary--",
+            ""
+        ) -join "`r`n"
+        $uploadHeaders = $headers.Clone()
+        $uploadHeaders["Content-Type"] = "multipart/form-data; boundary=$boundary"
+        $uploaded = Invoke-RestMethod -Method Post `
+            -Uri "$base/workspaces/$($workspace.id)/documents" -Headers $uploadHeaders `
+            -Body $bodyLines
+        Invoke-RestMethod -Method Post `
+            -Uri "$base/workspaces/$($workspace.id)/documents/$($uploaded.id)/parse" `
+            -Headers $headers | Out-Null
+        $report = Invoke-RestMethod -Method Post `
+            -Uri "$base/workspaces/$($workspace.id)/documents/$($uploaded.id)/privacy/scan" `
+            -Headers $headers
+    } finally {
+        Remove-Item -LiteralPath $docPath -ErrorAction SilentlyContinue
+    }
+
+    $personFindings = @($report.findings | Where-Object { $_.category -eq "person" })
+    if ($personFindings.Count -lt 1) {
+        throw "OFFLINE NAME DETECTION FAILED: no person finding in packaged sidecar with sockets blocked"
+    }
+    $nameSpan = $docBody.Substring($personFindings[0].start, $personFindings[0].end - $personFindings[0].start)
+    Write-Host "Offline name detection: found '$nameSpan' (category=person) with sockets blocked"
+    if ($nameSpan -ne "Asha Verma") {
+        throw "OFFLINE NAME DETECTION FAILED: unexpected person span '$nameSpan'"
+    }
+
     Write-Host ""
     Write-Host "SIDECAR SMOKE TEST PASSED"
 } finally {
@@ -82,4 +131,5 @@ try {
     Remove-Item Env:AEGIS_DATA_DIR -ErrorAction SilentlyContinue
     Remove-Item Env:AEGIS_PORT -ErrorAction SilentlyContinue
     Remove-Item Env:AEGIS_API_TOKEN -ErrorAction SilentlyContinue
+    Remove-Item Env:AEGIS_BLOCK_OUTBOUND_SOCKETS -ErrorAction SilentlyContinue
 }

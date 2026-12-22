@@ -73,10 +73,16 @@ $buildCommitPath = Join-Path $root "backend\app\_build_commit.py"
     "BUILD_COMMIT = ""$commit"""
 ) | Set-Content -Path $buildCommitPath -Encoding utf8
 try {
+# PyInstaller writes INFO logging to stderr; under PowerShell's
+# $ErrorActionPreference = "Stop" that native stderr is treated as a terminating
+# error. Relax the preference for this call and rely on the exit code instead.
+$previousPreference = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
 & $python -m PyInstaller --noconfirm --clean `
     --distpath packaging\dist --workpath packaging\build `
     packaging\aegis_backend.spec
 $buildExit = $LASTEXITCODE
+$ErrorActionPreference = $previousPreference
 if ($buildExit -ne 0) {
     throw "PyInstaller failed (exit $buildExit)"
 }
