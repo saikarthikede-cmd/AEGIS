@@ -4,10 +4,9 @@ Fails the build when detection drops below the owner's targets. The visible
 sample set is necessary, not sufficient: the owner's reviewer scores a held-out
 set separately, so these thresholds are a floor, never a guarantee.
 
-Person-name recall is the one target this slice cannot meet: it depends on
-Presidio (task D4), which is deliberately out of scope here. It is guarded by an
-explicit xfail so the gap is visible in the test output rather than hidden, and so
-it flips to a pass the day name detection lands.
+Person-name recall comes from the offline Presidio/spaCy detector (task D4). The
+scorer enables it with a provisioned model snapshot so the person target is
+measured against the real name detector.
 """
 
 from __future__ import annotations
@@ -18,7 +17,7 @@ from pathlib import Path
 import pytest
 
 from app.privacy_engine.company_terms import set_company_terms
-from app.privacy_engine.detectors import detect
+from app.privacy_engine.detectors import configure_name_detection, detect
 
 SAMPLES_PATH = Path(__file__).resolve().parent / "data" / "detection_samples.json"
 
@@ -37,10 +36,11 @@ _MUST_BE_TOTAL = {
 _OTHER_KINDS = {"gstin", "ifsc", "indian_mobile", "public_ip", "private_ip", "email"}
 
 
-def _score() -> tuple[dict[str, list[int]], list[str], list[str]]:
+def _score(name_model_cache: Path) -> tuple[dict[str, list[int]], list[str], list[str]]:
     payload = json.loads(SAMPLES_PATH.read_text(encoding="utf-8"))
     samples = payload["samples"]
     set_company_terms(payload.get("company_terms", []))
+    configure_name_detection(enabled=True, model_dir=name_model_cache)
 
     totals: dict[str, list[int]] = {}
     missed: list[str] = []
@@ -71,8 +71,8 @@ def _ratio(totals: dict[str, list[int]], kinds: set[str]) -> tuple[int, int]:
 
 
 @pytest.fixture(scope="module")
-def scored() -> tuple[dict[str, list[int]], list[str], list[str]]:
-    return _score()
+def scored(name_model_cache) -> tuple[dict[str, list[int]], list[str], list[str]]:
+    return _score(name_model_cache)
 
 
 def test_must_total_kinds_are_all_caught(scored) -> None:
@@ -101,11 +101,8 @@ def test_clean_samples_are_not_wrongly_flagged(scored) -> None:
     assert original.isdisjoint(noisy), f"regression on original clean samples: {noisy}"
 
 
-@pytest.mark.xfail(
-    reason="Person-name recall depends on Presidio (task D4), out of scope for D1-D3",
-    strict=False,
-)
 def test_person_names_at_least_90_percent(scored) -> None:
+    """Person recall comes from the offline Presidio/spaCy detector (D4.1)."""
     totals, missed, _ = scored
     caught, total = _ratio(totals, {"person"})
     assert total > 0 and caught / total >= 0.90, f"missed: {sorted(set(missed))}"

@@ -19,15 +19,27 @@ This snapshot is retained as historical evidence; it is not current status.
 
 ### Added (v1.2 — trustworthy detection and one screen)
 
+- **D4.1 offline person-name detection.** Presidio 2.2.366 + spaCy 3.8.21 with a
+  single bundled `en_core_web_sm` 3.8.0 model, restricted to the `PERSON` entity
+  (only the spaCy recognizer is registered, so no `tldextract` network path is
+  reachable). The model is a hash-verified snapshot loaded from disk; if it is
+  missing or fails verification, detection fails closed (plain 503
+  `name_detection_unavailable`) rather than silently skipping names. A bundled
+  common Indian given-name/surname list is a second signal for adjacent
+  capitalised word pairs. spaCy pins `numpy<2.5`, so the lock moved 2.5.5→2.4.6
+  after proving search and the full suite still pass. Model comparison (`sm` vs
+  `md`, with and without the list) and the packaged-sidecar offline proof are in
+  the B4 report.
 - **D5 company word list.** An application-scoped client/project word list that
   applies to every workspace. Routes under `/api/v1/company-terms` (list, add,
   import, remove); stored encrypted in a purpose-bound blob
   (`encrypted_storage/app_blobs.py`, `for_purpose("company-terms")`), never in
   SQLite and never in logs. Matching is case-insensitive, whole-word, NFKC
   normalised, and treats runs of whitespace and possessives as matches. Covered by
-  backup (all blobs) and master-key rotation (new `APP_BLOBS` registry). Audit
-  records `company_terms.changed` with counts only. Full D5 sequencing/report in
-  the v1.2 build notes.
+  backup (all blobs) and master-key rotation (new `APP_BLOBS` registry). Import
+  reports how many lines were skipped and why; any list change cancels pending and
+  approved-but-unsent approvals. Audit records `company_terms.changed` with counts
+  only. Full D5 sequencing/report in the v1.2 build notes.
 - **D3 detection fixes and samples.** GSTIN checks the state code is 01–38;
   password identifiers accept hyphens; the weak-value (pass/token/key) check
   counts a symbol as a character class; the Aadhaar labelled fallback masks a

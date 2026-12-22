@@ -127,10 +127,29 @@ def self_test() -> list[str]:
     return failures
 
 
+def _provision_name_model(data_dir: Path) -> Path | None:
+    """Provision the bundled spaCy name model for the verification run.
+
+    Returns the snapshot directory, or ``None`` when spaCy/the model is not
+    installed (in which case name detection is disabled for this scanner run
+    rather than failing closed; this tool proves raw-value leakage, not names).
+    """
+    try:
+        import en_core_web_sm  # type: ignore[import-not-found]
+    except ImportError:
+        return None
+    from app.privacy_engine.name_model import provision_name_model
+
+    source = Path(en_core_web_sm.__file__).parent / "en_core_web_sm-3.8.0"
+    if not source.is_dir():
+        return None
+    target = data_dir / "models" / "spacy"
+    provision_name_model(source, target)
+    return target
+
+
 def run_flow_and_scan(data_dir: Path) -> ScanResult:
     """Run the flow against ``data_dir`` and return which planted values leaked."""
-    # Import inside the function so the script can be invoked from the repo root
-    # with the backend on the path (``backend`` is on sys.path via PYTHONPATH).
     from fastapi.testclient import TestClient
 
     from app.api.routes import approvals, intelligence
@@ -143,6 +162,7 @@ def run_flow_and_scan(data_dir: Path) -> ScanResult:
     from app.provider_gateway.preview_service import read_pending_payload
     from app.workspace.models import Workspace as WorkspaceModel
 
+    name_model = _provision_name_model(data_dir)
     settings = Settings(
         environment="test",
         dev_mode=False,
@@ -150,6 +170,8 @@ def run_flow_and_scan(data_dir: Path) -> ScanResult:
         operating_mode="strict_local",
         external_egress_enabled=True,
         log_level="DEBUG",
+        name_detection_enabled=name_model is not None,
+        name_model_cache=name_model,
         _env_file=None,
     )
     app = create_app(settings)

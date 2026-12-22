@@ -78,6 +78,7 @@ backend/app/_build_commit.py
 # Provisioned model weights are filled by scripts/build_backend.ps1 at build time
 # and must never be committed (large, and reproducible from a pinned revision).
 packaging/model-cache/
+packaging/spacy-model-cache/
 
 # --- Local reference material (spec briefs, planning documents) ---
 Claude outputs/

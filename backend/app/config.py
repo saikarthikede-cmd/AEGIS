@@ -64,6 +64,19 @@ def _has_model_manifest(directory: Path) -> bool:
         return False
 
 
+# Must match app.privacy_engine.name_model.MANIFEST_NAME. Kept as a literal so
+# config import stays light (names.py pulls in Presidio/spaCy lazily).
+_NAME_MANIFEST_NAME = "aegis-name-model-manifest.json"
+
+
+def _has_name_manifest(directory: Path) -> bool:
+    """True when ``directory`` holds a provisioned name model (manifest present)."""
+    try:
+        return (directory / _NAME_MANIFEST_NAME).is_file()
+    except OSError:
+        return False
+
+
 class Settings(BaseSettings):
     """Runtime settings for the AEGIS backend."""
 
@@ -92,6 +105,11 @@ class Settings(BaseSettings):
 
     embedding_model: str = "BAAI/bge-small-en-v1.5"
     embedding_model_cache: Path | None = None
+    # v1.2 D4: offline person-name detection via a bundled, hash-verified spaCy
+    # model. Enabled by default; when enabled but the model cannot load, detection
+    # fails closed (a clear error) rather than silently skipping names.
+    name_detection_enabled: bool = True
+    name_model_cache: Path | None = None
     # External transmission stays disabled unless an operator explicitly enables
     # it after G4 approval. The gateway also checks this flag at send time.
     external_egress_enabled: bool = False
@@ -176,6 +194,36 @@ class Settings(BaseSettings):
         if not meipass:
             return None
         return Path(meipass) / "models" / "fastembed"
+
+    @property
+    def effective_name_model_cache(self) -> Path:
+        """Resolve the name-model snapshot directory, in priority order.
+
+        1. An explicit ``name_model_cache`` always wins.
+        2. A provisioned copy under the data directory (has a manifest).
+        3. The copy bundled in the installer (``sys._MEIPASS``) when frozen and
+           it has a manifest.
+        4. Otherwise the data-directory path (where provisioning will write).
+        """
+        if self.name_model_cache is not None:
+            return self.name_model_cache
+        data_cache = self.data_dir / "models" / "spacy"
+        if _has_name_manifest(data_cache):
+            return data_cache
+        bundled = self._bundled_name_model_cache
+        if bundled is not None and _has_name_manifest(bundled):
+            return bundled
+        return data_cache
+
+    @property
+    def _bundled_name_model_cache(self) -> Path | None:
+        """The read-only name-model copy shipped inside the frozen installer."""
+        if not is_frozen():
+            return None
+        meipass = getattr(sys, "_MEIPASS", None)
+        if not meipass:
+            return None
+        return Path(meipass) / "models" / "spacy"
 
     @property
     def allowed_origins(self) -> list[str]:

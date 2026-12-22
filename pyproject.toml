@@ -23,6 +23,11 @@ dependencies = [
     "python-docx==1.2.0",
     "fastembed==0.9.1",
     "faiss-cpu==1.16.0",
+    # v1.2 D4: offline person-name detection. Presidio runs a single spaCy
+    # recognizer; no other Presidio recognizer (or its tldextract network path)
+    # is loaded. The spaCy English model is bundled and hash-verified at runtime.
+    "presidio-analyzer==2.2.366",
+    "spacy==3.8.21",
 ]
 
 [project.optional-dependencies]

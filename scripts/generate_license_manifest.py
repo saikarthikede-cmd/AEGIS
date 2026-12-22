@@ -156,6 +156,7 @@ def main() -> int:
         "| Model | Revision | License |",
         "|---|---|---|",
         "| Qdrant/bge-small-en-v1.5-onnx-Q | aa8f8b060edb00e03bfdd08813a2949946c8ba55 | MIT |",
+        "| en_core_web_sm | 3.8.0 | MIT |",
         "",
         f"Components: {len(rows)}  ·  build/dev-only: {len(build_only)}",
         "",

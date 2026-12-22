@@ -39,6 +39,19 @@ else:
         file=sys.stderr,
     )
 
+# Bundle the provisioned spaCy name-model snapshot (config.effective_name_model_cache
+# finds it under sys._MEIPASS/models/spacy in frozen builds).
+NAME_MODEL_CACHE = ROOT / "packaging" / "spacy-model-cache"
+if (NAME_MODEL_CACHE / "aegis-name-model-manifest.json").is_file():
+    datas.append((str(NAME_MODEL_CACHE), "models/spacy"))
+else:
+    print(
+        "WARNING: packaging/spacy-model-cache has no name-model manifest; the "
+        "installer will not include offline name detection. Run "
+        "scripts/build_backend.ps1.",
+        file=sys.stderr,
+    )
+
 hiddenimports = list(collect_submodules("app"))
 hiddenimports += [
     # Uvicorn loads these dynamically by string.
@@ -63,6 +76,23 @@ hiddenimports += [
     "docx",
     "cryptography",
     "huggingface_hub",
+    # Offline name detection (v1.2 D4.1): Presidio + spaCy and its native stack.
+    "presidio_analyzer",
+    "presidio_analyzer.predefined_recognizers",
+    "spacy",
+    "spacy.lang.en",
+    "thinc",
+    "blis",
+    "cymem",
+    "preshed",
+    "murmurhash",
+    "srsly",
+    "srsly.msgpack.util",
+    "catalogue",
+    "confection",
+    "weasel",
+    "spacy_legacy",
+    "spacy_loggers",
 ]
 
 # FastEmbed and onnxruntime ship package data that their hooks usually collect;
@@ -71,6 +101,16 @@ try:
     from PyInstaller.utils.hooks import collect_data_files
 
     datas += collect_data_files("fastembed", include_py_files=False)
+except Exception:  # pragma: no cover - best effort, hooks usually cover this
+    pass
+
+# spaCy loads its language data and the model's config from package data; collect
+# both explicitly so a hook change cannot silently drop them.
+try:
+    from PyInstaller.utils.hooks import collect_data_files
+
+    datas += collect_data_files("spacy", include_py_files=False)
+    datas += collect_data_files("en_core_web_sm", include_py_files=False)
 except Exception:  # pragma: no cover - best effort, hooks usually cover this
     pass
 

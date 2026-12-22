@@ -106,6 +106,28 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         from app.privacy_engine.company_terms_service import load_company_terms
 
         load_company_terms(app.state.blobs)
+
+        # Configure offline name detection and warm the model in a background
+        # thread so /health never waits for it. Fail-closed: if the model cannot
+        # load, detection raises when used and preview is refused with a plain
+        # message (D4 rule 7).
+        from app.privacy_engine.detectors import configure_name_detection
+
+        configure_name_detection(
+            enabled=settings.name_detection_enabled,
+            model_dir=settings.effective_name_model_cache,
+        )
+        if settings.name_detection_enabled:
+            import threading
+
+            from app.privacy_engine.names import warm_name_detector
+
+            threading.Thread(
+                target=warm_name_detector,
+                args=(settings.effective_name_model_cache,),
+                name="aegis-name-warmup",
+                daemon=True,
+            ).start()
     except BaseException:
         database.dispose()
         raise

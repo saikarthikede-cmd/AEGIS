@@ -45,6 +45,23 @@ if ($verifyExit -ne 0) {
     throw "Model snapshot verification failed (exit $verifyExit). Delete packaging\model-cache and rebuild."
 }
 
+# Bundle the offline name-detection model (v1.2 D4.1). Copy the installed pinned
+# spaCy model into packaging\spacy-model-cache with a hash manifest, then verify
+# it. A failed verification aborts the build: a corrupt model must never ship.
+$nameModelCache = Join-Path $root "packaging\spacy-model-cache"
+Write-Host "Provisioning offline name-detection model into packaging\spacy-model-cache..."
+& $python -m app.privacy_engine.name_model $nameModelCache
+$nameProvisionExit = $LASTEXITCODE
+if ($nameProvisionExit -ne 0) {
+    throw "Name-model provisioning failed (exit $nameProvisionExit). Is en_core_web_sm installed?"
+}
+Write-Host "Verifying name-model snapshot hashes..."
+& $python -m app.privacy_engine.name_model $nameModelCache --verify
+$nameVerifyExit = $LASTEXITCODE
+if ($nameVerifyExit -ne 0) {
+    throw "Name-model verification failed (exit $nameVerifyExit). Delete packaging\spacy-model-cache and rebuild."
+}
+
 Write-Host "Building backend sidecar..."
 # Include the source commit inside the frozen sidecar. The Tauri parent also
 # passes this value at runtime, but the embedded fallback makes packaged identity

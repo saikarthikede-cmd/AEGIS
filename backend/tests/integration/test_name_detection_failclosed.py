@@ -1,0 +1,61 @@
+"""Name detection fails closed in the running app (v1.2 D4.1, rule 7).
+
+When name detection is enabled but the model cannot be loaded, detection must
+raise rather than silently skip names, so a preview or scan is refused instead of
+producing an under-masked payload.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.config import Settings
+from app.main import create_app
+from app.privacy_engine import names
+from app.privacy_engine.detectors import configure_name_detection, detect
+
+pytestmark = pytest.mark.integration
+
+
+def test_scan_is_refused_when_name_model_is_missing(tmp_path: Path) -> None:
+    settings = Settings(
+        environment="test",
+        dev_mode=False,
+        data_dir=tmp_path / "data",
+        operating_mode="strict_local",
+        log_level="WARNING",
+        name_detection_enabled=True,
+        name_model_cache=tmp_path / "missing-model",
+        _env_file=None,
+    )
+    app = create_app(settings)
+    with TestClient(app) as client:
+        client.headers.update({"X-AEGIS-Token": app.state.api_token})
+        workspace = client.post("/api/v1/workspaces", json={"name": "Fail Closed"}).json()
+        uploaded = client.post(
+            f"/api/v1/workspaces/{workspace['id']}/documents",
+            files={"file": ("a.txt", b"Contact Asha Verma about the invoice.", "text/plain")},
+        ).json()
+        client.post(
+            f"/api/v1/workspaces/{workspace['id']}/documents/{uploaded['id']}/parse"
+        )
+        response = client.post(
+            f"/api/v1/workspaces/{workspace['id']}/documents/{uploaded['id']}/privacy/scan"
+        )
+    # Detection fails closed: the scan does not silently succeed with names missing.
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "name_detection_unavailable"
+
+
+def test_detect_raises_when_enabled_without_model(tmp_path: Path) -> None:
+    names.reset_name_detector()
+    configure_name_detection(enabled=True, model_dir=tmp_path / "absent")
+    try:
+        with pytest.raises(names.NameDetectionUnavailable):
+            detect("Contact Asha Verma now.")
+    finally:
+        configure_name_detection(enabled=False, model_dir=None)
+        names.reset_name_detector()

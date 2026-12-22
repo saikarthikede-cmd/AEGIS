@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import math
 import re
+import threading
 from collections import Counter
 from pathlib import Path
 
@@ -265,6 +266,30 @@ def _load_upi_handles() -> frozenset[str]:
 
 
 _KNOWN_UPI_HANDLES = _load_upi_handles()
+
+
+# --- name detection configuration (v1.2 D4.1) --------------------------------
+# The name detector is process-wide state set at startup (see lifecycle.py).
+# Keeping it out of the per-call signature avoids threading a settings object
+# through every detector and test. It defaults to disabled so unit tests that do
+# not provision the model never touch spaCy; the running app enables it.
+_name_detection_enabled: bool = False
+_name_model_dir: Path | None = None
+_name_config_lock = threading.RLock()
+
+
+def configure_name_detection(*, enabled: bool, model_dir: Path | None) -> None:
+    """Enable/disable offline name detection for this process."""
+    global _name_detection_enabled, _name_model_dir
+    with _name_config_lock:
+        _name_detection_enabled = enabled
+        _name_model_dir = Path(model_dir) if model_dir is not None else None
+
+
+def name_detection_enabled() -> bool:
+    with _name_config_lock:
+        return _name_detection_enabled
+
 
 
 # --- helpers -----------------------------------------------------------------
@@ -775,6 +800,14 @@ def detect(text: str) -> list[Finding]:
     from app.privacy_engine.company_terms import detect_company_terms
 
     findings += detect_company_terms(text)
+
+    # Offline person-name detection (v1.2 D4.1). Configured at startup; disabled
+    # by default in this module so pure unit tests do not load the model. When
+    # enabled and the model cannot load, this raises and the caller fails closed.
+    if _name_detection_enabled and _name_model_dir is not None:
+        from app.privacy_engine.names import detect_names
+
+        findings += detect_names(text, _name_model_dir)
 
     # IPv4: a valid dotted quad that is neither private, loopback, 0.0.0.0 nor
     # preceded by a version word, is a *public* IP.

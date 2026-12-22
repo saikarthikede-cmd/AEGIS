@@ -1,0 +1,225 @@
+"""Offline person-name detection via Presidio + spaCy (v1.2 task D4.1).
+
+Design decisions (see ``docs/DECISIONS.md`` D19):
+
+- **Offline.** The analyzer is built with a registry that contains *only* the
+  spaCy recognizer, and only the ``PERSON`` entity is requested. Presidio's other
+  recognizers (URL, email, ...) are never registered, so the ``tldextract`` code
+  path that can fetch data from the network is never reached.
+- **Hash-verified.** The model is loaded from a bundled snapshot whose manifest
+  is verified first (:mod:`app.privacy_engine.name_model`). Loading never
+  downloads: a missing or tampered snapshot raises :class:`NameDetectionUnavailable`.
+- **Fail closed.** :func:`detect_names` raises rather than returning an empty
+  list when name detection is enabled but the model cannot load, so callers
+  refuse a preview instead of silently under-masking.
+- **Lazy and warm.** The analyzer is built once per process, under a lock, and can
+  be warmed in a background thread at startup so health never waits for it.
+- **Second signal.** spaCy's NER misses many Indian names. Two adjacent
+  capitalised words where either token is in the bundled common-name list are
+  also treated as a person name (``detect_names`` does this itself; the list is
+  data, not code).
+"""
+
+from __future__ import annotations
+
+import contextlib
+import re
+import threading
+from pathlib import Path
+
+from app.core.exceptions import SecurityUnavailableError
+from app.privacy_engine.contracts import Category, Finding
+from app.privacy_engine.name_model import verify_name_model_snapshot
+
+# Above this size a document is scanned in overlapping windows so a single very
+# long input cannot exhaust memory or hit spaCy's max-length guard.
+MAX_WINDOW = 100_000
+WINDOW_OVERLAP = 500
+
+_NAME_LIST_PATH = Path(__file__).with_name("data") / "indian_names.txt"
+
+# Two adjacent capitalised tokens. The Indian-name list can confirm a pair whose
+# tokens spaCy's NER does not label; a token must start with a capital and be a
+# plausible name word (letters and optional internal apostrophe/hyphen).
+_CAPITALISED = re.compile(r"[^\W\d_][\w'’-]*", re.UNICODE)
+
+
+class NameDetectionUnavailable(SecurityUnavailableError):
+    """Name detection is enabled but the model is missing or failed verification.
+
+    Subclasses ``SecurityUnavailableError`` so the API returns a plain 503 and the
+    operation is refused (fail closed) rather than silently under-masking.
+    """
+
+    code = "name_detection_unavailable"
+
+    def __init__(self, message: str = "Name detection is not available") -> None:
+        super().__init__(message)
+
+
+def _load_name_list() -> frozenset[str]:
+    try:
+        lines = _NAME_LIST_PATH.read_text(encoding="utf-8").splitlines()
+    except OSError:  # pragma: no cover - data file ships beside the module
+        return frozenset()
+    return frozenset(
+        line.strip().casefold()
+        for line in lines
+        if line.strip() and not line.lstrip().startswith("#")
+    )
+
+
+_KNOWN_NAMES = _load_name_list()
+
+
+class NameDetector:
+    """Wraps a Presidio analyzer restricted to the spaCy ``PERSON`` recognizer."""
+
+    def __init__(self, model_dir: Path) -> None:
+        # Verify before importing spaCy/Presidio so a bad snapshot fails fast and
+        # never reaches model code.
+        verify_name_model_snapshot(model_dir)
+        from presidio_analyzer import AnalyzerEngine, RecognizerRegistry
+        from presidio_analyzer.nlp_engine import SpacyNlpEngine
+        from presidio_analyzer.predefined_recognizers import SpacyRecognizer
+
+        nlp_engine = SpacyNlpEngine(
+            models=[{"lang_code": "en", "model_name": str(model_dir)}]
+        )
+        nlp_engine.load()
+        registry = RecognizerRegistry(supported_languages=["en"])
+        registry.add_recognizer(SpacyRecognizer(supported_entities=["PERSON"]))
+        self._analyzer = AnalyzerEngine(
+            registry=registry,
+            nlp_engine=nlp_engine,
+            supported_languages=["en"],
+            log_decision_process=False,
+        )
+
+    def _analyze(self, text: str) -> list[tuple[int, int]]:
+        results = self._analyzer.analyze(
+            text=text, language="en", entities=["PERSON"]
+        )
+        return [(result.start, result.end) for result in results]
+
+    def _known_name_spans(self, text: str) -> list[tuple[int, int]]:
+        """Adjacent capitalised word pairs where either word is a common name."""
+        tokens = [
+            (match.start(), match.end(), match.group(0))
+            for match in _CAPITALISED.finditer(text)
+        ]
+        spans: list[tuple[int, int]] = []
+        for (start, _end, word), (next_start, next_end, next_word) in zip(
+            tokens, tokens[1:], strict=False
+        ):
+            if not word[:1].isupper() or not next_word[:1].isupper():
+                continue
+            # Require a single separating space so "A. B" or "A, B" is not joined.
+            if text[_end:next_start] != " ":
+                continue
+            if word.casefold() in _KNOWN_NAMES or next_word.casefold() in _KNOWN_NAMES:
+                spans.append((start, next_end))
+        return spans
+
+    def find(self, text: str) -> list[Finding]:
+        if not text:
+            return []
+        findings: list[Finding] = []
+        for window_start, window in _windows(text):
+            spans = set(self._analyze(window))
+            spans.update(self._known_name_spans(window))
+            for start, end in sorted(spans):
+                if end <= start:
+                    continue
+                absolute_start = window_start + start
+                findings.append(
+                    Finding(
+                        category=Category.PERSON,
+                        start=absolute_start,
+                        end=window_start + end,
+                        detector="presidio_person",
+                        confidence=0.85,
+                        line=text.count("\n", 0, absolute_start) + 1,
+                        match=text[absolute_start : window_start + end],
+                    )
+                )
+        return _dedupe(findings)
+
+
+def _windows(text: str) -> list[tuple[int, str]]:
+    if len(text) <= MAX_WINDOW:
+        return [(0, text)]
+    windows: list[tuple[int, str]] = []
+    step = MAX_WINDOW - WINDOW_OVERLAP
+    for start in range(0, len(text), step):
+        windows.append((start, text[start : start + MAX_WINDOW]))
+        if start + MAX_WINDOW >= len(text):
+            break
+    return windows
+
+
+def _dedupe(findings: list[Finding]) -> list[Finding]:
+    """Drop duplicate/overlapping spans, keeping the widest at each start."""
+    best: dict[int, Finding] = {}
+    for finding in findings:
+        current = best.get(finding.start)
+        if current is None or finding.end > current.end:
+            best[finding.start] = finding
+    return [best[start] for start in sorted(best)]
+
+
+_detector: NameDetector | None = None
+_detector_lock = threading.Lock()
+_detector_error: str | None = None
+
+
+def _build(model_dir: Path) -> NameDetector:
+    return NameDetector(model_dir)
+
+
+def get_name_detector(model_dir: Path) -> NameDetector:
+    """Return the process-wide detector, building it at most once.
+
+    Raises :class:`NameDetectionUnavailable` if the snapshot cannot be verified
+    or loaded. A previously observed failure is re-raised so a later call does
+    not silently succeed with a partially initialised analyzer.
+    """
+    global _detector, _detector_error
+    if _detector is not None:
+        return _detector
+    with _detector_lock:
+        if _detector is not None:
+            return _detector
+        if _detector_error is not None:
+            raise NameDetectionUnavailable()
+        try:
+            _detector = _build(model_dir)
+        except Exception as exc:  # noqa: BLE001 - normalise to a safe, plain error
+            _detector_error = "name_model_unavailable"
+            raise NameDetectionUnavailable() from exc
+        return _detector
+
+
+def reset_name_detector() -> None:
+    """Clear the cached detector (tests and after re-provisioning)."""
+    global _detector, _detector_error
+    with _detector_lock:
+        _detector = None
+        _detector_error = None
+
+
+def detect_names(text: str, model_dir: Path) -> list[Finding]:
+    """Return ``PERSON`` findings for ``text`` using the bundled model.
+
+    Raises :class:`NameDetectionUnavailable` when the model cannot be loaded, so
+    callers fail closed rather than silently skipping name detection.
+    """
+    if not text:
+        return []
+    return get_name_detector(model_dir).find(text)
+
+
+def warm_name_detector(model_dir: Path) -> None:
+    """Best-effort warm-up for a background thread; never raises."""
+    with contextlib.suppress(Exception):
+        get_name_detector(model_dir)
