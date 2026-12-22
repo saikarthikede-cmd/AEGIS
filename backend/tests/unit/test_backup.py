@@ -163,6 +163,41 @@ def test_rotation_reencrypts_blobs_under_new_key(tmp_path) -> None:
     assert new_store.get(readable[0])
 
 
+def test_rotation_reencrypts_application_company_terms(tmp_path) -> None:
+    settings = _build_app_with_data(tmp_path)
+    from app.core.database import Database
+    from app.encrypted_storage.backup import collect_rotation_plan
+    from app.encrypted_storage.keyring import Keyring
+    from app.privacy_engine.company_terms_service import (
+        load_company_terms,
+        save_company_terms,
+    )
+
+    app = create_app(settings)
+    with TestClient(app):
+        save_company_terms(app.state.blobs, ["Zentrix Logistics", "Project Kestrel"])
+
+    old_key = Keyring(settings.secrets_dir).master_key()
+    db = Database(settings.database_path)
+    session = db.session_factory()
+    try:
+        plan = collect_rotation_plan(session)
+    finally:
+        session.close()
+        db.dispose()
+
+    rotate_master_key(settings.data_dir, plan, port=FREE_PORT)
+
+    # After rotation the app-level blob must decrypt under the new key.
+    new_key = Keyring(settings.secrets_dir).master_key()
+    new_blobs = BlobStoreFactory(settings.blobs_dir, new_key)
+    assert load_company_terms(new_blobs) == ["Zentrix Logistics", "Project Kestrel"]
+    # And it must NOT decrypt under the old key.
+    old_blobs = BlobStoreFactory(settings.blobs_dir, old_key)
+    with pytest.raises(BlobStoreError):
+        old_blobs.for_purpose("company-terms").get("company-terms:v1")
+
+
 def test_recover_rotation_restores_previous_tree(tmp_path) -> None:
     data_dir = tmp_path / "data"
     (data_dir / "secrets").mkdir(parents=True)

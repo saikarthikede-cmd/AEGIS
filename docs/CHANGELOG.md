@@ -17,6 +17,23 @@ This snapshot is retained as historical evidence; it is not current status.
 
 ## [Unreleased]
 
+### Added (v1.2 — trustworthy detection and one screen)
+
+- **D5 company word list.** An application-scoped client/project word list that
+  applies to every workspace. Routes under `/api/v1/company-terms` (list, add,
+  import, remove); stored encrypted in a purpose-bound blob
+  (`encrypted_storage/app_blobs.py`, `for_purpose("company-terms")`), never in
+  SQLite and never in logs. Matching is case-insensitive, whole-word, NFKC
+  normalised, and treats runs of whitespace and possessives as matches. Covered by
+  backup (all blobs) and master-key rotation (new `APP_BLOBS` registry). Audit
+  records `company_terms.changed` with counts only. Full D5 sequencing/report in
+  the v1.2 build notes.
+- **D3 detection fixes and samples.** GSTIN checks the state code is 01–38;
+  password identifiers accept hyphens; the weak-value (pass/token/key) check
+  counts a symbol as a character class; the Aadhaar labelled fallback masks a
+  12-digit group with a leading 0/1. Added table, multi-line/split-value, config,
+  and mixed Hindi-English samples plus PDF/DOCX-style extracted text.
+
 ### Current local verification (2026-12-21)
 
 Uncommitted A1 working tree based on commit `2189883`. 399 backend tests, 88.34% coverage;

@@ -18,6 +18,7 @@ matching is linear in the input for a realistic list.
 from __future__ import annotations
 
 import re
+import threading
 import unicodedata
 from collections.abc import Iterable
 
@@ -39,11 +40,28 @@ def _term_tokens(term: str) -> tuple[str, ...]:
     return tuple(_normalise_word(token) for token in _TOKEN.findall(term))
 
 
+class _CompanyTermNode:
+    """One node in a token trie; terminal entries retain their original terms."""
+
+    __slots__ = ("children", "terms")
+
+    def __init__(self) -> None:
+        self.children: dict[str, _CompanyTermNode] = {}
+        self.terms: list[str] = []
+
+
 class _CompanyTermIndex:
-    """First-word index of normalised term token sequences."""
+    """Token trie for matching up to 5,000 normalised terms in linear text time.
+
+    A first-word bucket scans every term sharing that word at every matching
+    position. Common words (e.g. "Client") make that quadratic in practice.
+    The trie consumes each subsequent text token once per start position and
+    stops as soon as the prefix diverges; work is bounded by max term length
+    (200 characters), not the number of registered terms.
+    """
 
     def __init__(self, terms: Iterable[str]) -> None:
-        self._by_first: dict[str, list[tuple[str, ...]]] = {}
+        self._root = _CompanyTermNode()
         self._raw: list[str] = []
         for term in terms:
             cleaned = term.strip()
@@ -55,7 +73,10 @@ class _CompanyTermIndex:
             if len(self._raw) >= MAX_COMPANY_TERMS:
                 break
             self._raw.append(cleaned)
-            self._by_first.setdefault(tokens[0], []).append(tokens)
+            node = self._root
+            for token in tokens:
+                node = node.children.setdefault(token, _CompanyTermNode())
+            node.terms.append(cleaned)
 
     def __bool__(self) -> bool:
         return bool(self._raw)
@@ -65,21 +86,22 @@ class _CompanyTermIndex:
         return list(self._raw)
 
     def find(self, text: str) -> list[Finding]:
-        if not self._by_first:
+        if not self._raw:
             return []
-        tokens = [(m.group(0), m.start(), m.end(), _normalise_word(m.group(0)))
-                  for m in _TOKEN.finditer(text)]
+        tokens = [
+            (m.group(0), m.start(), m.end(), _normalise_word(m.group(0)))
+            for m in _TOKEN.finditer(text)
+        ]
         findings: list[Finding] = []
-        for index, (_raw, start, _end, norm) in enumerate(tokens):
-            candidates = self._by_first.get(norm)
-            if not candidates:
-                continue
-            for sequence in candidates:
-                length = len(sequence)
-                if index + length > len(tokens):
-                    continue
-                if all(tokens[index + offset][3] == sequence[offset] for offset in range(length)):
-                    match_end = tokens[index + length - 1][2]
+        for start_index, (_raw, start, _end, _norm) in enumerate(tokens):
+            node = self._root
+            end_index = start_index
+            while end_index < len(tokens):
+                node = node.children.get(tokens[end_index][3])  # type: ignore[assignment]
+                if node is None:
+                    break
+                if node.terms:
+                    match_end = tokens[end_index][2]
                     value = text[start:match_end]
                     findings.append(
                         Finding(
@@ -92,10 +114,12 @@ class _CompanyTermIndex:
                             match=value,
                         )
                     )
+                end_index += 1
         return findings
 
 
 _index: _CompanyTermIndex = _CompanyTermIndex(())
+_index_lock = threading.RLock()
 
 
 def set_company_terms(terms: Iterable[str]) -> None:
@@ -110,15 +134,20 @@ def set_company_terms(terms: Iterable[str]) -> None:
         seen.add(key)
         unique.append(cleaned)
     global _index
-    _index = _CompanyTermIndex(unique)
+    new_index = _CompanyTermIndex(unique)
+    with _index_lock:
+        _index = new_index
 
 
 def registered_company_terms() -> list[str]:
-    return _index.terms
+    with _index_lock:
+        return _index.terms
 
 
 def detect_company_terms(text: str) -> list[Finding]:
     """Return COMPANY_TERM findings for the registered terms; empty if none."""
     if not text:
         return []
-    return _index.find(text)
+    with _index_lock:
+        index = _index
+    return index.find(text)

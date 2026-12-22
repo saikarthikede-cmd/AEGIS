@@ -101,6 +101,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.started_at = time.monotonic()
 
         _write_dev_token(settings, api_token)
+        # Load the application-scoped company word list before serving requests.
+        # (In memory mode no file exists and load_company_terms registers an empty list.)
+        from app.privacy_engine.company_terms_service import load_company_terms
+
+        load_company_terms(app.state.blobs)
     except BaseException:
         database.dispose()
         raise

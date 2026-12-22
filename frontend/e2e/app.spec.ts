@@ -70,6 +70,9 @@ async function mockApi(page: import("@playwright/test").Page) {
     }
     if (path === "/agents") return json({ items: agentItems, total: agentItems.length });
     if (path === "/egress") return json({ enabled: false, user_controlled: true });
+    if (path === "/company-terms") {
+      return json({ terms: ["Zentrix Logistics"], total: 1, limit: 5000 });
+    }
     if (path === "/providers") {
       return json({
         items: [
@@ -331,6 +334,8 @@ test("settings offers the sending switch, build identity and provider list", asy
   await expect(page.getByText("test-commit", { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Groq" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Google Gemini" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Company words" })).toBeVisible();
+  await expect(page.getByText("Zentrix Logistics")).toBeVisible();
 });
 
 test("privacy center sanitizes and offers a masked download", async ({ page }) => {

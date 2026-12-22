@@ -29,6 +29,7 @@ certification/independent pen-test work remain out of scope/pending.
 | 4 | Provider gateway, approval binding, multiple providers, agents | Complete for the main flow (sending default OFF; user-controlled switch in Settings); current suite 399 backend tests passing |
 | 5 | Integration, security regression suite, packaging, demo | In progress; backend E2E/security incl. a full mocked send, sidecar + bundled model, installer smoke and benchmark done; G5 pending |
 | 6 | User-facing workflow completion | All 11 routes implemented; workspace mode/classification editable; Playwright E2E + axe pass; manual desktop verification pending |
+| v1.2 | Detection quality + company word list + one screen | In progress on `release/v1.2` (D1–D3, D5, D4.0 spike done; D4.1 not started). See the v1.2 progress snapshot. |
 
 ## Phase 0 — verified items
 
@@ -249,3 +250,10 @@ This section records the count at the time of the Phase 5 run. Current suite cou
 - One owner-approved synthetic live Groq request (G4) succeeded: real HTTPS, policy allow, signed approval, credential from Windows Credential Manager, brokered result (2,201 chars, `suggested`), metadata-only audit, raw synthetic values absent from the payload.
 
 
+
+## v1.2 progress snapshot (2026-12-22; uncommitted on release/v1.2)
+
+- **D1-D3:** visible made-up corpus is 158 rows / 113 sensitive values / 56 clean rows; scorer 96/113, person 2/19, clean false positives 0/56. Added table-like, multi-line, mixed Hindi-English and PDF/DOCX-style examples. Corrected GSTIN state range 01-38, Aadhaar labelled leading 0/1 fallback, hyphenated/leading-digit password identifiers (bounded to avoid regex backtracking), and weak-value symbol classes. Held-out detection quality is not verified.
+- **D5:** company words list/add/import/remove routes, encrypted app-level blob, Settings UI, count-only audit events, backup inclusion and master-key rotation support. A 5,000-term/100 KB dense-match probe initially took 11.15 s with a first-word bucket; replaced with a token trie, measured 0.073 s for 4,000 matches. Synthetic terms only.
+- **D4.0:** clean Windows Python 3.13 spike installed Presidio 2.2.366, spaCy 3.8.21, en_core_web_sm 3.8.0 (14.55 MiB installed). D4.1 not started pending owner model decision.
+- **A3 clean-PC v1.1 test remains pending** (deferred, not cancelled).

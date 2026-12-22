@@ -38,18 +38,18 @@ def _safe_name(namespace: str, blob_id: str) -> str:
     return digest
 
 
-class WorkspaceBlobStore:
-    """An encrypted store scoped to a single workspace."""
+class _EncryptedBlobStore:
+    """Shared encrypted-blob logic for a single namespace (workspace or app)."""
 
-    def __init__(self, root: Path, master_key: bytes, workspace_id: str) -> None:
-        if not workspace_id:
-            raise ValueError("workspace_id is required")
-        if not _SAFE_WORKSPACE_ID.fullmatch(workspace_id):
-            raise ValueError("workspace_id contains unsupported characters")
-        self._namespace = workspace_id
-        self._key = derive_key(master_key, f"workspace:{workspace_id}")
-        self._root = root / workspace_id
-        self._aad_prefix = f"blob:{workspace_id}:".encode()
+    def __init__(self, root: Path, key: bytes, namespace: str, aad_prefix: bytes) -> None:
+        if not namespace:
+            raise ValueError("namespace is required")
+        if not _SAFE_WORKSPACE_ID.fullmatch(namespace):
+            raise ValueError("namespace contains unsupported characters")
+        self._key = key
+        self._namespace = namespace
+        self._root = root / namespace
+        self._aad_prefix = aad_prefix
 
     def _path(self, blob_id: str) -> Path:
         name = _safe_name(self._namespace, blob_id)
@@ -98,7 +98,7 @@ class WorkspaceBlobStore:
         return True
 
     def iter_blob_paths(self) -> list[Path]:
-        """Return every stored blob file path in this workspace.
+        """Return every stored blob file path in this namespace.
 
         Blob IDs cannot be recovered from file names (they are hashed), so callers
         that need IDs (e.g. rotation, which must reproduce the GCM AAD) derive them
@@ -109,7 +109,7 @@ class WorkspaceBlobStore:
         return sorted(path for path in self._root.rglob("*.bin"))
 
     def relative_blob_path(self, path: str) -> str:
-        """Return a blob file's path relative to this workspace root."""
+        """Return a blob file's path relative to this namespace root."""
         root = self._root.resolve()
         return Path(path).resolve().relative_to(root).as_posix()
 
@@ -121,7 +121,7 @@ class WorkspaceBlobStore:
         """True if a blob file exists on disk (does not authenticate it)."""
         return self._path(blob_id).is_file()
 
-    def copy_blob_from(self, source: WorkspaceBlobStore, blob_id: str) -> bool:
+    def copy_blob_from(self, source: _EncryptedBlobStore, blob_id: str) -> bool:
         """Read ``blob_id`` from ``source`` and re-encrypt it into this store.
 
         Returns ``False`` if the blob is absent in the source (a normal condition
@@ -136,7 +136,7 @@ class WorkspaceBlobStore:
         return True
 
     def destroy(self) -> int:
-        """Delete every blob in the workspace. Returns the number removed."""
+        """Delete every blob in the namespace. Returns the number removed."""
         removed = 0
         if not self._root.exists():
             return 0
@@ -158,8 +158,53 @@ class WorkspaceBlobStore:
         return removed
 
 
+class WorkspaceBlobStore(_EncryptedBlobStore):
+    """An encrypted store scoped to a single workspace."""
+
+    def __init__(self, root: Path, master_key: bytes, workspace_id: str) -> None:
+        if not workspace_id:
+            raise ValueError("workspace_id is required")
+        if not _SAFE_WORKSPACE_ID.fullmatch(workspace_id):
+            raise ValueError("workspace_id contains unsupported characters")
+        super().__init__(
+            root,
+            derive_key(master_key, f"workspace:{workspace_id}"),
+            workspace_id,
+            f"blob:{workspace_id}:".encode(),
+        )
+
+
+# Reserved namespace for application-level (not per-workspace) encrypted blobs,
+# e.g. the company word list. It lives under the same ``blobs`` root so backup
+# and rotation cover it like any other blob.
+APP_NAMESPACE = "_app"
+
+
+class PurposeBlobStore(_EncryptedBlobStore):
+    """An application-level store for one purpose, key-bound to that purpose.
+
+    Used for data that is not scoped to a workspace. Each purpose gets its own
+    namespace directory (``<blobs>/_app_<purpose>/``) and its own derived key, so
+    blobs for different purposes never share a directory or a key, and the
+    associated data binds the purpose.
+    """
+
+    def __init__(self, root: Path, master_key: bytes, purpose: str) -> None:
+        if not purpose:
+            raise ValueError("purpose is required")
+        if not _SAFE_WORKSPACE_ID.fullmatch(purpose):
+            raise ValueError("purpose contains unsupported characters")
+        super().__init__(
+            root,
+            derive_key(master_key, f"purpose:{purpose}"),
+            f"{APP_NAMESPACE}_{purpose}",
+            f"purpose:{purpose}:".encode(),
+        )
+        self.purpose = purpose
+
+
 class BlobStoreFactory:
-    """Creates workspace-scoped stores from a single master key."""
+    """Creates workspace- and purpose-scoped stores from a single master key."""
 
     def __init__(self, root: Path, master_key: bytes) -> None:
         self._root = root
@@ -167,6 +212,10 @@ class BlobStoreFactory:
 
     def for_workspace(self, workspace_id: str) -> WorkspaceBlobStore:
         return WorkspaceBlobStore(self._root, self._master_key, workspace_id)
+
+    def for_purpose(self, purpose: str) -> PurposeBlobStore:
+        """Application-level encrypted store bound to ``purpose``."""
+        return PurposeBlobStore(self._root, self._master_key, purpose)
 
     def derive_purpose_key(self, purpose: str) -> bytes:
         """Derive a 32-byte sub-key bound to ``purpose`` from the master key.

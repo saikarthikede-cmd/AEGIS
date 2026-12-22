@@ -369,6 +369,29 @@ remains in encrypted blob storage and is retrieved through the existing
 Requires auth. Returns the active policy version, allowlisted providers and agents,
 and the default decision (`deny`).
 
+### GET /company-terms
+
+Requires auth. Returns the application-scoped company/project word list (applies to
+all workspaces): `{ "terms": [...], "total": n, "limit": 5000 }`. The list is stored
+encrypted on disk and is never sent anywhere.
+
+### POST /company-terms
+
+Requires auth. Adds one or more terms. Request `{ "terms": ["Acme Corp", "Project Kestrel"] }`.
+Terms are trimmed; blanks, over-long terms (> 200 chars) and case-insensitive duplicates
+are ignored/rejected; at most 5,000 terms. Returns the updated list. Audit records a
+`company_terms.changed` event with counts only, never the values.
+
+### POST /company-terms/import
+
+Requires auth. Imports one term per line from a pasted list: `{ "text": "Acme Corp\nX\n" }`.
+Returns the updated list.
+
+### POST /company-terms/remove
+
+Requires auth. Removes terms case-insensitively: `{ "terms": ["acme corp"] }`. Unknown
+terms are ignored. Returns the updated list.
+
 ### POST /policies/evaluate
 
 Requires auth. **Dry run**: evaluates the deterministic default-deny policy for a

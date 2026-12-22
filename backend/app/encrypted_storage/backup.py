@@ -544,6 +544,27 @@ def rotate_master_key(
                 raise BackupError(
                     f"Workspace {workspace_id} has unreferenced blobs; refusing rotation"
                 )
+        # Re-encrypt application-level (non-workspace) blobs under the new key too.
+        from app.encrypted_storage.app_blobs import APP_BLOBS
+
+        for purpose, _blob_id in APP_BLOBS:
+            old_app = old_factory.for_purpose(purpose)
+            new_app = new_factory.for_purpose(purpose)
+            expected_app: set[str] = set()
+            for _, app_blob_id in (b for b in APP_BLOBS if b[0] == purpose):
+                expected_app.add(
+                    old_app.relative_blob_path(str(old_app.path_for(app_blob_id)))
+                )
+                if old_app.has(app_blob_id):
+                    new_app.copy_blob_from(old_app, app_blob_id)
+                    rotated += 1
+            on_disk_app = {
+                old_app.relative_blob_path(str(path)) for path in old_app.iter_blob_paths()
+            }
+            if on_disk_app - expected_app:
+                raise BackupError(
+                    f"Unreferenced application blobs for purpose {purpose}; refusing rotation"
+                )
         (staging / MASTER_KEY_FILE).write_bytes(
             dpapi.protect(new_master, description="AEGIS master key")
         )

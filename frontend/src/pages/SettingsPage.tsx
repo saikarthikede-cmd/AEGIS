@@ -12,6 +12,12 @@ import {
   setProviderModel,
 } from "../services/providers";
 import type { ProviderInfo } from "../services/providers";
+import {
+  addCompanyTerms,
+  importCompanyTerms,
+  listCompanyTerms,
+  removeCompanyTerms,
+} from "../services/companyTerms";
 import { modeLabel } from "../lib/format";
 
 const inputClass =
@@ -170,13 +176,23 @@ export function SettingsPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [keyHint, setKeyHint] = useState<string | null>(null);
   const [recogniseInput, setRecogniseInput] = useState("");
+  const [companyTerms, setCompanyTerms] = useState<string[]>([]);
+  const [companyTermsLimit, setCompanyTermsLimit] = useState(5000);
+  const [newTerm, setNewTerm] = useState("");
+  const [importText, setImportText] = useState("");
 
   const reload = useCallback(async () => {
     setLoading(true);
     try {
-      const [status, providerList] = await Promise.all([getEgressStatus(), listProviders()]);
+      const [status, providerList, terms] = await Promise.all([
+        getEgressStatus(),
+        listProviders(),
+        listCompanyTerms(),
+      ]);
       setEgress(status);
       setProviders(providerList.items);
+      setCompanyTerms(terms.terms);
+      setCompanyTermsLimit(terms.limit);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not load settings.");
     } finally {
@@ -187,6 +203,47 @@ export function SettingsPage() {
   useEffect(() => {
     void reload();
   }, [reload]);
+
+  async function addTerm() {
+    const term = newTerm.trim();
+    if (!term) return;
+    setError(null);
+    try {
+      const updated = await addCompanyTerms([term]);
+      setCompanyTerms(updated.terms);
+      setNewTerm("");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not add the term.");
+    }
+  }
+
+  async function removeTerm(term: string) {
+    setError(null);
+    try {
+      const updated = await removeCompanyTerms([term]);
+      setCompanyTerms(updated.terms);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not remove the term.");
+    }
+  }
+
+  async function importTerms() {
+    if (!importText.trim()) return;
+    setError(null);
+    try {
+      const updated = await importCompanyTerms(importText);
+      setCompanyTerms(updated.terms);
+      setImportText("");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not import the list.");
+    }
+  }
+
+  function onImportFile(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    void file.text().then(setImportText);
+  }
 
   async function toggleSending() {
     if (!egress) return;
@@ -314,6 +371,94 @@ export function SettingsPage() {
               />
             ))}
           </div>
+
+          <Card className="p-4">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div>
+                <h2 className="text-sm font-semibold text-slate-200">Company words</h2>
+                <p className="mt-1 text-xs text-slate-500">
+                  Client and project names to mask everywhere. Stored encrypted on this PC and never
+                  sent anywhere.
+                </p>
+              </div>
+              <Badge tone="accent">
+                {companyTerms.length} / {companyTermsLimit}
+              </Badge>
+            </div>
+
+            <div className="mt-3 flex gap-2">
+              <input
+                type="text"
+                value={newTerm}
+                onChange={(event) => setNewTerm(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") void addTerm();
+                }}
+                placeholder="Add a company or project name"
+                aria-label="New company word"
+                className={inputClass}
+              />
+              <button
+                onClick={() => void addTerm()}
+                disabled={!newTerm.trim()}
+                className="shrink-0 rounded-lg border border-edge px-3 py-1.5 text-sm text-slate-300 hover:bg-surface-800 disabled:opacity-50"
+              >
+                Add
+              </button>
+            </div>
+
+            {companyTerms.length > 0 ? (
+              <ul className="mt-3 flex flex-wrap gap-2">
+                {companyTerms.map((term) => (
+                  <li
+                    key={term}
+                    className="flex items-center gap-2 rounded-full border border-edge bg-surface-900 px-3 py-1 text-xs text-slate-300"
+                  >
+                    <span>{term}</span>
+                    <button
+                      onClick={() => void removeTerm(term)}
+                      aria-label={`Remove ${term}`}
+                      className="text-slate-500 hover:text-warn-300"
+                    >
+                      ×
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-3 text-xs text-slate-500">No company words yet.</p>
+            )}
+
+            <div className="mt-4">
+              <label className="mb-1 block text-xs text-slate-400" htmlFor="company-import">
+                Paste a list (one per line) or import a .txt file
+              </label>
+              <textarea
+                id="company-import"
+                value={importText}
+                onChange={(event) => setImportText(event.target.value)}
+                rows={3}
+                className={inputClass}
+                placeholder={"Acme Corp\nProject Kestrel"}
+              />
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <button
+                  onClick={() => void importTerms()}
+                  disabled={!importText.trim()}
+                  className="rounded-lg border border-edge px-3 py-1.5 text-sm text-slate-300 hover:bg-surface-800 disabled:opacity-50"
+                >
+                  Import list
+                </button>
+                <input
+                  type="file"
+                  accept=".txt,text/plain"
+                  onChange={onImportFile}
+                  aria-label="Import company words from a text file"
+                  className="text-xs text-slate-400"
+                />
+              </div>
+            </div>
+          </Card>
 
           <Card className="p-4">
             <h2 className="text-sm font-semibold text-slate-200">About this build</h2>
