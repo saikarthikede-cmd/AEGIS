@@ -231,6 +231,11 @@ def test_aadhaar_requires_verhoeff_or_label() -> None:
     assert Category.AADHAAR in _categories("Aadhaar 234567890123 noted")  # labelled, bad check
     # A 12-digit run with a failing check and no label is not reported.
     assert Category.AADHAAR not in _categories("reference 234567890123 today")
+    # Labelled fallback still fires for a group whose first digit is 0 or 1.
+    assert Category.AADHAAR in _categories("Aadhaar 034567890124 noted")
+    assert Category.AADHAAR in _categories("UID 1345 6789 0124 on file")
+    # Unlabelled, leading 0/1, failing check: not reported.
+    assert Category.AADHAAR not in _categories("group 034567890124 unlabelled")
 
 
 def test_pan_requires_shape_and_fourth_letter() -> None:
@@ -245,6 +250,27 @@ def test_pan_requires_shape_and_fourth_letter() -> None:
 def test_gstin_requires_checksum() -> None:
     assert Category.GSTIN in _categories("GSTIN: 29ABCPK1234F1Z1")
     assert Category.GSTIN not in _categories("GSTIN: 29ABCPK1234F1Z2")
+
+
+def test_gstin_state_code_must_be_01_to_38() -> None:
+    def _check(first14: str) -> str:
+        alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+        total = 0
+        for index, char in enumerate(first14):
+            product = alphabet.index(char) * (2 if index % 2 else 1)
+            quotient, remainder = divmod(product, 36)
+            total += quotient + remainder
+        return alphabet[(36 - total % 36) % 36]
+
+    for valid_state in ("01", "29", "38"):
+        first14 = f"{valid_state}ABCPK1234F1Z"
+        value = first14 + _check(first14)
+        assert Category.GSTIN in _categories(f"GSTIN {value}"), valid_state
+    for bad_state in ("00", "39", "99"):
+        first14 = f"{bad_state}ABCPK1234F1Z"
+        value = first14 + _check(first14)
+        # The checksum is still valid, but the state code is out of range.
+        assert Category.GSTIN not in _categories(f"GSTIN {value}"), bad_state
 
 
 def test_ifsc_shape() -> None:
@@ -277,11 +303,30 @@ def test_indian_mobile_prefix_and_bare() -> None:
     assert Category.PHONE in _categories("order 9812345678 shipped")
 
 
+def test_indian_mobile_near_misses() -> None:
+    # 9 digits, a leading 5, and non-mobile lengths are not phone numbers.
+    assert Category.PHONE not in _categories("code 512345678 here")
+    assert Category.PHONE not in _categories("value 98765 short")
+    assert Category.PHONE not in _categories("serial 98765432101234 long")
+
+
 def test_amex_and_issuer_cards() -> None:
     assert Category.CREDIT_CARD in _categories("Amex 3782 822463 10005")
     assert Category.CREDIT_CARD in _categories("card 4111 1111 1111 1111")
     # 15 digits with a non-Amex prefix are not cards.
     assert Category.CREDIT_CARD not in _categories("id 1234 567890 12345")
+
+
+def test_card_issuer_and_luhn_near_misses() -> None:
+    # Valid issuer/length but a failing Luhn check is not a card.
+    assert Category.CREDIT_CARD not in _categories("order 4111111111111112")
+    # No known issuer prefix.
+    assert Category.CREDIT_CARD not in _categories("num 1234567890123")
+    # Visa with an unsupported length (14 digits).
+    assert Category.CREDIT_CARD not in _categories("num 41111111111111")
+    # RuPay (65) and a 19-digit Visa are supported.
+    assert Category.CREDIT_CARD in _categories("num 6521000000000007")
+    assert Category.CREDIT_CARD in _categories("num 4111111111111111110")
 
 
 def test_public_ipv4_excludes_private_and_version() -> None:
@@ -300,6 +345,10 @@ def test_password_setting_matches_whole_identifier() -> None:
         "export SMTP_PASS=mailer-Pa55",
         '"smtpPass": "Harbour-Lights-9"',
         "client_secret = 'Zebra!Passw0rd'",
+        # Hyphens are allowed in the identifier (e.g. DB-PASSWORD, pass-word).
+        "DB-PASSWORD=Sup3rSecret!",
+        "my-app-password = Sup3rSecret!",
+        "1ST_PASSWORD=Roadrunner#2026",
     ):
         assert Category.PASSWORD_ASSIGNMENT in _categories(text), text
 
@@ -314,6 +363,17 @@ def test_password_setting_ignores_placeholders_and_refs() -> None:
         'token = "changeme"',
     ):
         assert Category.PASSWORD_ASSIGNMENT not in _categories(text), text
+
+
+def test_weak_password_value_classes_include_symbols() -> None:
+    # A weak word (pass/token/key) needs >= 8 chars and >= 2 character classes;
+    # a symbol counts as a class.
+    assert Category.PASSWORD_ASSIGNMENT in _categories("key = Aaaa!Bbb")  # lower + symbol
+    assert Category.PASSWORD_ASSIGNMENT in _categories("pass = abcdef1!")  # lower+digit+symbol
+    # Single-class or too-short values are not credentials.
+    assert Category.PASSWORD_ASSIGNMENT not in _categories("key = aaaaaaaa")  # lower only
+    assert Category.PASSWORD_ASSIGNMENT not in _categories("token = 12345678")  # digits only
+    assert Category.PASSWORD_ASSIGNMENT not in _categories("key = Aaa!Bbb")  # 7 chars
 
 
 def test_password_in_prose() -> None:

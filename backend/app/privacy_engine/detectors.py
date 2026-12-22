@@ -48,7 +48,10 @@ _AEGIS_MARKER_SKIP = rf"(?!(?:{_MARKER_OR_TOKEN})(?![^\s\"',;}}\].)]))"
 # Passwords assigned in config-style text. Unlike v1.1 this no longer starts with
 # ``\b`` (``_`` is a word character, so ``DB_PASSWORD=`` never matched). The whole
 # identifier is captured so it can be normalised and its last word inspected.
-_SETTING_IDENTIFIER = r"[\"']?(?P<ident>[A-Za-z_][A-Za-z0-9_.]*)[\"']?"
+# The identifier length is bounded: an unbounded ``[\w.\-]+`` before an optional
+# separator backtracks quadratically on a long separator-free run (e.g. repeated
+# ``123-456-``), so a deterministic DoS guard caps it. Real identifiers are short.
+_SETTING_IDENTIFIER = r"[\"']?(?P<ident>[A-Za-z0-9_.\-]{1,64})[\"']?"
 _SETTING_SEP = r"\s*[:=]\s*"
 _SETTING_VALUE = (
     rf"[\"']?{_AEGIS_MARKER_SKIP}(?P<value>"
@@ -107,8 +110,10 @@ _IPV4_CANDIDATE = re.compile(
 )
 _IPV4_VERSION_PREFIX = re.compile(r"(?i)\b(?:version|ver|v)\s*$")
 
-# Aadhaar: 12 digits, first digit 2-9, optional single space or dash every 4.
-_AADHAAR = re.compile(r"(?<!\d)([2-9]\d{3}[ -]?\d{4}[ -]?\d{4})(?!\d)")
+# Aadhaar: 12 digits, optional single space or dash in groups of 4. The first
+# digit and the Verhoeff check are applied in code so a labelled group with a
+# leading 0 or 1 (or a failing check) can still be masked.
+_AADHAAR_CANDIDATE = re.compile(r"(?<!\d)(\d{4}[ -]?\d{4}[ -]?\d{4})(?!\d)")
 # Aadhaar/UIN mention label; a 12-digit group nearby is masked even if the check
 # fails (owner rule). The window is bounded to keep this linear.
 _AADHAAR_LABEL = re.compile(r"(?i)\b(?:aadhaar|aadhar|uid)\b")
@@ -286,6 +291,12 @@ def _verhoeff_valid(digits: str) -> bool:
 def _gstin_valid(value: str) -> bool:
     if len(value) != 15:
         return False
+    # State code is 01..38 (inclusive).
+    if not value[:2].isdigit():
+        return False
+    state = int(value[:2])
+    if not 1 <= state <= 38:
+        return False
     total = 0
     for index, char in enumerate(value[:14]):
         try:
@@ -376,6 +387,7 @@ def _weak_value_ok(value: str) -> bool:
             any(c.islower() for c in value),
             any(c.isupper() for c in value),
             any(c.isdigit() for c in value),
+            any(not c.isalnum() for c in value),
         )
     )
     return len(value) >= 8 and classes >= 2
@@ -500,12 +512,18 @@ def detect(text: str) -> list[Finding]:
     findings += _find_all(_SSN, text, Category.SSN, "ssn", 0.7)
     findings += _find_all(_IPV4_PRIVATE, text, Category.IPV4_PRIVATE, "ipv4_private", 0.7)
 
-    # Aadhaar: a valid 12-digit number (Verhoeff), or a 12-digit group within 40
-    # characters after the words Aadhaar/UID even if the check fails.
-    for match in _AADHAAR.finditer(text):
-        compact = re.sub(r"[ -]", "", match.group(1))
-        labelled = _label_near(text, match.start(), _AADHAAR_LABEL, window=40)
-        if not (_verhoeff_valid(compact) or labelled):
+    # Aadhaar: a valid 12-digit number (first digit 2-9, Verhoeff), or a 12-digit
+    # group within 40 characters after the words Aadhaar/UID even if the first
+    # digit or check fails (owner rule: mask on the label).
+    for match in _AADHAAR_CANDIDATE.finditer(text):
+        raw = match.group(1)
+        compact = re.sub(r"[ -]", "", raw)
+        if len(compact) != 12 or not compact.isdigit():
+            continue
+        leading_ok = compact[0] in "23456789"
+        verhoeff_ok = leading_ok and _verhoeff_valid(compact)
+        labelled = _label_near(text, match.start(1), _AADHAAR_LABEL, window=40)
+        if not (verhoeff_ok or labelled):
             continue
         start, end = match.span(1)
         findings.append(
@@ -513,8 +531,8 @@ def detect(text: str) -> list[Finding]:
                 category=Category.AADHAAR,
                 start=start,
                 end=end,
-                detector="aadhaar_verhoeff" if _verhoeff_valid(compact) else "aadhaar_labelled",
-                confidence=0.9 if _verhoeff_valid(compact) else 0.75,
+                detector="aadhaar_verhoeff" if verhoeff_ok else "aadhaar_labelled",
+                confidence=0.9 if verhoeff_ok else 0.75,
                 line=_line_of(text, start),
                 match=text[start:end],
             )

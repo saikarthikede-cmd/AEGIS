@@ -165,6 +165,104 @@ def test_touching_findings_are_kept_separate(tmp_path: Path) -> None:
     assert result.tokenized_count == 2
 
 
+def test_overlap_ip_inside_connection_string_leaves_no_public_ip(tmp_path: Path) -> None:
+    """A public IP overlapping a connection string is merged into the secret span."""
+    from app.privacy_engine.contracts import DetectionReport, Finding
+
+    text = "conn postgres://u:p@203.0.113.45:5432/db end"
+    ip = "203.0.113.45"
+    conn_text = "postgres://u:p@203.0.113.45:5432/db"
+    conn = Finding(
+        category=Category.CONNECTION_STRING,
+        start=text.index(conn_text),
+        end=text.index(conn_text) + len(conn_text),
+        detector="t",
+        confidence=0.9,
+        line=1,
+        match=conn_text,
+    )
+    public_ip = Finding(
+        category=Category.IPV4_PUBLIC,
+        start=text.index(ip),
+        end=text.index(ip) + len(ip),
+        detector="t",
+        confidence=0.7,
+        line=1,
+        match=ip,
+    )
+    report = DetectionReport(findings=(conn, public_ip), by_category={})
+    result = sanitize(text, report, vault=_vault(tmp_path, "ws"))
+    assert ip not in result.text
+    assert "[REDACTED:connection_string]" in result.text
+    assert result.redacted_count == 1
+
+
+def test_overlap_name_and_upi_id_is_masked_once(tmp_path: Path) -> None:
+    """A name overlapping a UPI ID is merged; no part of either stays visible."""
+    from app.privacy_engine.contracts import DetectionReport, Finding
+
+    text = "pay Asha Verma@okaxis now"
+    upi_text = "Verma@okaxis"
+    person_text = "Asha Verma"
+    person = Finding(
+        category=Category.PERSON,
+        start=text.index(person_text),
+        end=text.index(person_text) + len(person_text),
+        detector="t",
+        confidence=0.7,
+        line=1,
+        match=person_text,
+    )
+    upi = Finding(
+        category=Category.UPI_ID,
+        start=text.index(upi_text),
+        end=text.index(upi_text) + len(upi_text),
+        detector="t",
+        confidence=0.9,
+        line=1,
+        match=upi_text,
+    )
+    report = DetectionReport(findings=(person, upi), by_category={})
+    result = sanitize(text, report, vault=_vault(tmp_path, "ws"))
+    assert "Asha" not in result.text and "@okaxis" not in result.text
+    # The UPI ID is the stronger (secret) category and wins the merge.
+    assert "[REDACTED:upi_id]" in result.text
+    assert result.redacted_count == 1
+
+
+def test_overlap_secret_over_name_tail_masks_secret(tmp_path: Path) -> None:
+    """A secret overlapping the tail of a name is masked with the secret category."""
+    from app.privacy_engine.contracts import DetectionReport, Finding
+
+    secret_text = "AKIAIOSFODNN7EXAMPLE"
+    text = f"owner {secret_text} was seen"
+    # Name span covers the first 5 characters of the secret's tail region.
+    person = Finding(
+        category=Category.PERSON,
+        start=text.index(secret_text),
+        end=text.index(secret_text) + 5,
+        detector="t",
+        confidence=0.7,
+        line=1,
+        match=secret_text[:5],
+    )
+    secret = Finding(
+        category=Category.AWS_ACCESS_KEY,
+        start=text.index(secret_text),
+        end=text.index(secret_text) + len(secret_text),
+        detector="t",
+        confidence=0.95,
+        line=1,
+        match=secret_text,
+    )
+    report = DetectionReport(findings=(person, secret), by_category={})
+    result = sanitize(text, report, vault=_vault(tmp_path, "ws"))
+    assert secret_text not in result.text
+    assert "[REDACTED:aws_access_key]" in result.text
+    assert result.redacted_count == 1
+    assert result.tokenized_count == 0
+
+
 def test_tokenmap_rejects_malformed_decrypted_entries(tmp_path: Path) -> None:
     blobs = BlobStoreFactory(tmp_path / "blobs", b"K" * 32)
     store = blobs.for_workspace("ws")
