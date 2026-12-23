@@ -7,6 +7,7 @@ import {
   executeApprovedPreview,
   registerTauriApprovalKey,
   rejectPreview,
+  revealToken,
 } from "../services/approvals";
 import type { ApprovalPreview } from "../services/approvals";
 import { getBrokeredResult } from "../services/history";
@@ -19,6 +20,31 @@ import type { ProviderInfo } from "../services/providers";
 
 const inputClass =
   "w-full rounded-lg border border-edge bg-surface-950 px-3 py-2 text-sm text-slate-200 outline-none focus:border-accent-500/60";
+
+function highlightReview(text: string, items: ApprovalPreview["items"]): React.ReactNode[] {
+  const marker = /\[\[AEGIS:TOKEN:[0-9a-f]{32}\]\]|\[REDACTED:[a-z0-9_]+\]/g;
+  const parts: React.ReactNode[] = [];
+  let cursor = 0;
+  let index = 0;
+  for (const match of text.matchAll(marker)) {
+    const start = match.index ?? 0;
+    const value = match[0];
+    if (start > cursor) parts.push(text.slice(cursor, start));
+    const item = items.find((entry) => value === entry.id || value.includes(entry.category));
+    parts.push(
+      <mark
+        key={`review-mark-${index++}`}
+        title={item ? `${item.label} · ${item.category}` : "Sensitive item"}
+        className="rounded bg-warn-400/20 px-0.5 text-warn-200"
+      >
+        {value}{item ? ` (${item.label})` : ""}
+      </mark>,
+    );
+    cursor = start + value.length;
+  }
+  if (cursor < text.length) parts.push(text.slice(cursor));
+  return parts;
+}
 
 export function ApprovalPage() {
   const [workspaces, setWorkspaces] = useState<WorkspaceList["items"]>([]);
@@ -39,6 +65,13 @@ export function ApprovalPage() {
   const [previewErrorCode, setPreviewErrorCode] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [selectedText, setSelectedText] = useState("");
+  const [alwaysHide, setAlwaysHide] = useState(false);
+  const [extraMasks, setExtraMasks] = useState<string[]>([]);
+  const [unmaskIds, setUnmaskIds] = useState<string[]>([]);
+  const [revealed, setRevealed] = useState<Record<string, string>>({});
+  const [showExactBytes, setShowExactBytes] = useState(false);
+  const [resultShowMasked, setResultShowMasked] = useState(false);
 
   const provider = providers.find((item) => item.name === providerName) ?? null;
 
@@ -49,6 +82,10 @@ export function ApprovalPage() {
     setPreviewErrorCode(null);
     setNotice(null);
     setError(null);
+    setSelectedText("");
+    setRevealed({});
+    setShowExactBytes(false);
+    setResultShowMasked(false);
   }
 
   const reload = useCallback(async () => {
@@ -141,13 +178,90 @@ export function ApprovalPage() {
         limit: 8,
         max_tokens: 2048,
         completion_tokens: 4096,
+        extra_masks: extraMasks,
+        unmask: unmaskIds,
       });
       setPreview(result);
+      setRevealed({});
     } catch (cause) {
       if (cause instanceof ApiError) {
         setPreviewErrorCode(cause.code);
       }
       setError(cause instanceof Error ? cause.message : "Could not build a preview.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function addSelectedMask() {
+    const term = selectedText.trim();
+    if (term.length < 2 || term.length > 200) {
+      setError("Select between 2 and 200 characters to hide.");
+      return;
+    }
+    setError(null);
+    setNotice(null);
+    try {
+      if (alwaysHide) {
+        await apiRequest("/company-terms", {
+          method: "POST",
+          body: JSON.stringify({ terms: [term] }),
+        });
+        setNotice("Added to Company words. Earlier approvals were invalidated.");
+      }
+      const nextMasks = [...new Set([...extraMasks, term])].slice(0, 50);
+      setExtraMasks(nextMasks);
+      setSelectedText("");
+      await rebuildPreview(nextMasks, unmaskIds);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not add the mask.");
+    }
+  }
+
+  async function setItemUnmasked(itemId: string, checked: boolean) {
+    const next = checked
+      ? [...new Set([...unmaskIds, itemId])].slice(0, 200)
+      : unmaskIds.filter((value) => value !== itemId);
+    setUnmaskIds(next);
+    await rebuildPreview(extraMasks, next);
+  }
+
+  async function revealItem(itemId: string) {
+    try {
+      const result = await revealToken(workspaceId, itemId);
+      setRevealed((current) => ({ ...current, [itemId]: result.value }));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "This item cannot be revealed.");
+    }
+  }
+
+  async function rebuildPreview(nextMasks = extraMasks, nextUnmask = unmaskIds) {
+    if (!workspaceId || !query.trim() || !task.trim()) return;
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    setPreview(null);
+    setStage("pending");
+    setResult(null);
+    try {
+      const updated = await createApprovalPreview({
+        workspace_id: workspaceId,
+        query: query.trim(),
+        provider: providerName,
+        agent,
+        task: task.trim(),
+        limit: 8,
+        max_tokens: 2048,
+        completion_tokens: 4096,
+        extra_masks: nextMasks,
+        unmask: nextUnmask,
+      });
+      setPreview(updated);
+      setRevealed({});
+      setShowExactBytes(false);
+    } catch (cause) {
+      if (cause instanceof ApiError) setPreviewErrorCode(cause.code);
+      setError(cause instanceof Error ? cause.message : "Could not rebuild the preview.");
     } finally {
       setBusy(false);
     }
@@ -180,7 +294,7 @@ export function ApprovalPage() {
     setStage("sending");
     try {
       const execution = await executeApprovedPreview(preview);
-      const brokered = await getBrokeredResult(workspaceId, execution.result_id);
+      const brokered = await getBrokeredResult(workspaceId, execution.result_id, true);
       setResult(brokered);
       setNotice(`Provider response received. Validation status: ${brokered.status}. Review it as untrusted output.`);
     } catch (cause) {
@@ -334,9 +448,59 @@ export function ApprovalPage() {
                 <p>Policy version: {preview.policy.policy_version}</p>
                 <p>Approval expires: {preview.expires_at ?? "not approvable"}</p>
               </div>
-              <pre className="mt-4 max-h-[28rem] overflow-auto whitespace-pre-wrap break-words rounded-lg border border-edge bg-surface-950 p-4 font-mono text-xs text-slate-200">{preview.payload}</pre>
+              <section className="mt-4 space-y-3" aria-label="Readable message review">
+                <div>
+                  <h3 className="text-xs font-semibold text-slate-300">System message</h3>
+                  <pre className="mt-1 whitespace-pre-wrap break-words rounded-lg border border-edge bg-surface-950 p-3 text-xs text-slate-200">{preview.review?.system_message ?? ""}</pre>
+                </div>
+                <div>
+                  <h3 className="text-xs font-semibold text-slate-300">User message (masked)</h3>
+                  <pre
+                    onMouseUp={() => setSelectedText(window.getSelection()?.toString() ?? "")}
+                    className="mt-1 whitespace-pre-wrap break-words rounded-lg border border-edge bg-surface-950 p-3 text-xs text-slate-200 selection:bg-accent-500/40"
+                  >{highlightReview(preview.review?.user_message ?? "", preview.items ?? [])}</pre>
+                  <p className="mt-1 text-[11px] text-slate-500">Select text to add another mask. Highlights show category labels only; raw values are not included in item metadata.</p>
+                </div>
+              </section>
+              {selectedText ? (
+                <div className="mt-3 rounded-lg border border-edge p-3">
+                  <p className="text-xs text-slate-300">Selected text: <span className="font-mono">{selectedText.slice(0, 200)}</span></p>
+                  <label className="mt-2 flex items-center gap-2 text-xs text-slate-400">
+                    <input type="checkbox" checked={alwaysHide} onChange={(event) => setAlwaysHide(event.target.checked)} />
+                    Always hide this (add to Company words)
+                  </label>
+                  <button disabled={busy} onClick={() => void addSelectedMask()} className="mt-2 rounded-lg border border-edge px-3 py-1.5 text-xs text-slate-200 disabled:opacity-50">Also hide this</button>
+                </div>
+              ) : null}
+              {preview.items?.length ? (
+                <div className="mt-4 rounded-lg border border-edge p-3">
+                  <h3 className="text-xs font-semibold text-slate-300">Detected items</h3>
+                  <ul className="mt-2 space-y-2">
+                    {preview.items.map((item) => (
+                      <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span className="text-slate-300">{item.label} · {item.category} · {item.action}{item.count > 1 ? ` ×${item.count}` : ""}</span>
+                        <span className="flex items-center gap-3">
+                          {item.can_unmask ? (
+                            <>
+                              <label className="flex items-center gap-1 text-slate-400">
+                                <input type="checkbox" checked={unmaskIds.includes(item.id)} disabled={busy || stage !== "pending"} onChange={(event) => void setItemUnmasked(item.id, event.target.checked)} />
+                                Show it for this send
+                              </label>
+                              <button type="button" onClick={() => void revealItem(item.id)} className="text-accent-300 hover:underline">Check what this was</button>
+                              {revealed[item.id] ? <span role="status" className="font-mono text-warn-300">{revealed[item.id]}</span> : null}
+                            </>
+                          ) : <span className="text-slate-500">Secrets can never be shown</span>}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+              <details className="mt-3 rounded-lg border border-edge" open={showExactBytes} onToggle={(event) => setShowExactBytes((event.currentTarget as HTMLDetailsElement).open)}>
+                <summary className="cursor-pointer px-3 py-2 text-xs text-slate-400">Exact bytes (source of SHA-256)</summary>
+                <pre className="max-h-[28rem] overflow-auto whitespace-pre-wrap break-words border-t border-edge bg-surface-950 p-4 font-mono text-xs text-slate-200">{preview.payload}</pre>
+              </details>
               <div className="mt-3">
-                <h3 className="text-xs font-semibold text-slate-300">Source references</h3>
                 <ul className="mt-1 space-y-1 text-[11px] text-slate-500">
                   {preview.source_refs.map((source, index) => <li key={`${String(source.chunk_id)}-${index}`}>{String(source.filename)} · {String(source.chunk_id)} · chars {String(source.char_start)}–{String(source.char_end)}</li>)}
                 </ul>
@@ -370,7 +534,15 @@ export function ApprovalPage() {
                       Flags: {[...result.leak_categories, ...result.injection_signals].join(", ")}
                     </div>
                   ) : null}
-                  <pre className="mt-3 max-h-96 overflow-auto whitespace-pre-wrap break-words text-xs text-slate-200">{result.text}</pre>
+                  {result.restored_text ? (
+                    <div className="mt-2 flex items-center justify-between gap-2 text-xs text-slate-400">
+                      <span>Real values restored on this computer only ({result.restored_count ?? 0}; unresolved {result.unresolved_count ?? 0})</span>
+                      <button type="button" onClick={() => setResultShowMasked((current) => !current)} className="text-accent-300 hover:underline">
+                        {resultShowMasked ? "Show restored values" : "Show masked version"}
+                      </button>
+                    </div>
+                  ) : null}
+                  <pre className="mt-3 max-h-96 overflow-auto whitespace-pre-wrap break-words text-xs text-slate-200">{result.restored_text && !resultShowMasked ? result.restored_text : result.text}</pre>
                   <p className="mt-2 text-[11px] text-slate-500">Result ID: {result.result_id} · payload {result.payload_hash}</p>
                 </div>
               ) : null}

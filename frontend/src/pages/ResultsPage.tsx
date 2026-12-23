@@ -16,6 +16,7 @@ export function ResultsPage() {
   const [selected, setSelected] = useState<BrokeredResult | null>(null);
   const [loading, setLoading] = useState(true);
   const [detailLoading, setDetailLoading] = useState(false);
+  const [showMasked, setShowMasked] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -56,10 +57,11 @@ export function ResultsPage() {
   async function openResult(result: ResultSummary) {
     if (!workspaceId) return;
     setSelected(null);
+    setShowMasked(false);
     setDetailLoading(true);
     setError(null);
     try {
-      setSelected(await getBrokeredResult(workspaceId, result.result_id));
+      setSelected(await getBrokeredResult(workspaceId, result.result_id, true));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not load encrypted result.");
     } finally {
@@ -173,13 +175,22 @@ export function ResultsPage() {
                 This is untrusted model output, not verified fact or executable instruction. Check
                 claims against local source material.
               </p>
+              {selected.restored_text !== undefined && selected.restored_text !== null ? (
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-accent-500/30 bg-accent-500/10 px-3 py-2">
+                  <span className="text-xs text-accent-300">Real values restored on this computer only · {selected.restored_count ?? 0} restored · {selected.unresolved_count ?? 0} unresolved</span>
+                  <button type="button" onClick={() => setShowMasked((value) => !value)} className="text-xs text-accent-300 hover:underline">
+                    {showMasked ? "Show restored text" : "Show masked version"}
+                  </button>
+                  <button type="button" onClick={() => void navigator.clipboard.writeText(showMasked ? selected.text : selected.restored_text ?? selected.text)} className="text-xs text-slate-300 hover:underline">Copy visible text</button>
+                </div>
+              ) : null}
               {selected.leak_categories.length || selected.injection_signals.length ? (
                 <div className="mt-3 rounded border border-danger-400/30 bg-danger-400/10 p-3 text-xs text-danger-300">
                   Flags: {[...selected.leak_categories, ...selected.injection_signals].join(", ")}
                 </div>
               ) : null}
               <pre className="mt-3 max-h-[32rem] overflow-auto whitespace-pre-wrap break-words rounded-lg border border-edge bg-surface-950 p-4 font-mono text-xs text-slate-200">
-                {selected.text}
+                {selected.restored_text && !showMasked ? selected.restored_text : selected.text}
               </pre>
               {selected.source_refs.length ? (
                 <div className="mt-3">

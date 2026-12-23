@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import base64
+import contextlib
 import json
 from datetime import timedelta
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.audit_engine.ledger_service import workspace_cumulative_bytes
@@ -17,12 +19,13 @@ from app.local_intelligence.contracts import EmbeddingProvider
 from app.local_intelligence.service import search_workspace
 from app.policy_engine import engine
 from app.policy_engine.contracts import Classification, DisclosureRequest
-from app.privacy_engine.contracts import SECRET_CATEGORIES
+from app.privacy_engine.contracts import SECRET_CATEGORIES, Category, Finding
 from app.privacy_engine.detectors import detect
 from app.privacy_engine.sanitizer import sanitize
+from app.privacy_engine.service import build_report
 from app.privacy_engine.tokenmap import TokenVault
 from app.provider_gateway.approval_models import Approval, approval_payload_blob_id
-from app.provider_gateway.approval_service import create_approval
+from app.provider_gateway.approval_service import create_approval, reject_pending
 from app.provider_gateway.contracts import ProviderRequest
 from app.provider_gateway.openai_compatible import OpenAICompatibleProvider
 from app.workspace.models import Workspace
@@ -42,6 +45,88 @@ def build_user_message(question: str, sources: str) -> str:
     question-like or instruction-like line inside a source is not privileged.
     """
     return f"QUESTION\n{question}\n\n{SOURCES_HEADER}\n{sources}"
+
+
+def _apply_unmask(
+    text: str, unmask: list[str], vault: TokenVault
+) -> tuple[str, int]:
+    """Replace reversible tokens with their local value for this send only.
+
+    Tokens are only ever created for reversible (non-secret) categories, so this
+    can never re-expose a secret. Unknown or not-in-text tokens are ignored.
+    """
+    applied = 0
+    for item_id in unmask:
+        value = vault.resolve(item_id)
+        if value is None or item_id not in text:
+            continue
+        text = text.replace(item_id, value)
+        applied += 1
+    return text, applied
+
+
+
+def _user_marked_findings(text: str, extra_masks: list[str] | None) -> list[Finding]:
+    """Create USER_MARKED findings for each configured literal substring."""
+    from app.privacy_engine.contracts import Category, Finding
+
+    findings: list[Finding] = []
+    for raw in extra_masks or []:
+        term = raw.strip()
+        if not 2 <= len(term) <= 200:
+            raise ValueError("extra_mask_invalid_length")
+        offset = 0
+        while (start := text.find(term, offset)) >= 0:
+            end = start + len(term)
+            findings.append(
+                Finding(
+                    category=Category.USER_MARKED,
+                    start=start,
+                    end=end,
+                    detector="user_marked",
+                    confidence=1.0,
+                    line=text.count("\n", 0, start) + 1,
+                    match=text[start:end],
+                )
+            )
+            offset = end
+    return findings
+
+
+def _review_items(
+    findings: list[Finding], vault: TokenVault, unmask: list[str] | None
+) -> tuple[list[dict[str, object]], set[str]]:
+    """Build value-free items and selected reversible item ids."""
+    wanted = set(unmask or [])
+    unique: dict[str, dict[str, object]] = {}
+    category_counts: dict[Category, int] = {}
+    for finding in findings:
+        category = finding.category
+        secret = category in SECRET_CATEGORIES
+        if secret:
+            item_id = f"secret:{category.value}:{finding.start}:{finding.end}"
+            action, can_unmask = "redacted", False
+        else:
+            item_id = vault.token_for(category, finding.match)
+            action, can_unmask = "tokenized", True
+        if item_id in unique:
+            unique[item_id]["count"] = int(unique[item_id]["count"]) + 1
+            continue
+        category_counts[category] = category_counts.get(category, 0) + 1
+        unique[item_id] = {
+            "id": item_id,
+            "category": category.value,
+            "label": f"{category.value.replace('_', ' ').title()} {category_counts[category]}",
+            "action": action,
+            "count": 1,
+            "can_unmask": can_unmask,
+        }
+    allowed_unmask = {
+        item_id
+        for item_id, item in unique.items()
+        if item_id in wanted and bool(item["can_unmask"])
+    }
+    return list(unique.values()), allowed_unmask
 
 
 def create_preview(
@@ -64,6 +149,8 @@ def create_preview(
     reasoning_effort: str | None = None,
     egress_enabled: bool = False,
     cumulative_limit_bytes: int | None = None,
+    extra_masks: list[str] | None = None,
+    unmask: list[str] | None = None,
 ) -> dict[str, object]:
     """Retrieve, sanitize, policy-check and persist a pending exact-payload preview.
 
@@ -74,6 +161,26 @@ def create_preview(
     """
     if adapter.name != provider:
         raise ValueError("provider_adapter_mismatch")
+
+    # A review edit always invalidates the previous pending approval before a
+    # new exact payload is built. Never preserve stale consent across a change.
+    previous = session.execute(
+        select(Approval)
+        .where(Approval.workspace_id == workspace.id, Approval.decision == "pending")
+        .order_by(Approval.created_at.desc())
+        .limit(1)
+    ).scalar_one_or_none()
+    if previous is not None:
+        with contextlib.suppress(ValueError):
+            reject_pending(session, previous.id)
+        blobs.for_workspace(workspace.id).delete(approval_payload_blob_id(previous.id))
+        record_event(
+            session,
+            "approval.preview_replaced",
+            workspace_id=workspace.id,
+            payload={"approval_id": previous.id},
+        )
+        session.commit()
     hits = search_workspace(
         session,
         workspace.id,
@@ -92,23 +199,28 @@ def create_preview(
             "No matching content found in this workspace; add or re-index documents."
         )
 
-    # Scan the assembled package, not just individual documents, to cover joins
-    # and boundary effects between chunks. The user's question is sanitized with
-    # the same TokenVault in the same transaction, so the same value maps to the
-    # same token across the question and the sources.
+    # User-entered masks are applied as USER_MARKED findings, so sanitizer and
+    # item metadata use the normal span pipeline instead of string substitution.
+    source_findings = detect(context.text)
+    source_findings.extend(_user_marked_findings(context.text, extra_masks))
+    question_findings = detect(query)
+    question_findings.extend(_user_marked_findings(query, extra_masks))
+
     token_vault = TokenVault.open(workspace.id, blobs=blobs)
     with token_vault.transaction():
-        findings = detect(context.text)
-        from app.privacy_engine.service import build_report
-
-        sanitized = sanitize(context.text, build_report(findings), vault=token_vault)
-        question_findings = detect(query)
-        sanitized_question = sanitize(
-            query, build_report(question_findings), vault=token_vault
-        ).text
+        source_sanitized = sanitize(context.text, build_report(source_findings), vault=token_vault)
+        question_sanitized = sanitize(query, build_report(question_findings), vault=token_vault)
+        all_findings = [*source_findings, *question_findings]
+        items, allowed_unmask = _review_items(all_findings, token_vault, unmask)
+        sanitized_sources, _ = _apply_unmask(
+            source_sanitized.text, sorted(allowed_unmask), token_vault
+        )
+        sanitized_question, _ = _apply_unmask(
+            question_sanitized.text, sorted(allowed_unmask), token_vault
+        )
         token_vault.save()
 
-    user_content = build_user_message(sanitized_question, sanitized.text)
+    user_content = build_user_message(sanitized_question, sanitized_sources)
     # Run the residual-secret check on the whole user message, not just the
     # sources: a secret typed into the question must be caught too.
     residual_secrets = any(
@@ -197,8 +309,26 @@ def create_preview(
                 "payload_hash": digest,
             },
         )
+        if previous is not None:
+            record_event(
+                session,
+                "privacy.review_changed",
+                workspace_id=workspace.id,
+                payload={
+                    "extra_masks": len(extra_masks or []),
+                    "unmask_choices": len(allowed_unmask),
+                    "items": len(items),
+                    "approvals_replaced": 1,
+                },
+            )
         session.commit()
 
+    payload_text = payload_bytes.decode("utf-8")
+    review = {
+        "system_message": system_prompt,
+        "user_message": user_content,
+        "items": items,
+    }
     return {
         "approval_id": approval.id if approval else None,
         "expires_at": approval.expires_at.isoformat() if approval else None,
@@ -207,7 +337,9 @@ def create_preview(
         "agent": agent,
         "task": task,
         "payload_hash": digest,
-        "payload": payload_bytes.decode("utf-8"),
+        "payload": payload_text,
+        "review": review,
+        "items": items,
         "source_refs": list(context.source_refs),
         "policy": decision.to_dict(),
         "approval_required": decision.allowed,

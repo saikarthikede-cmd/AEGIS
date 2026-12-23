@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 
 from sqlalchemy.orm import Session
 
@@ -22,6 +23,8 @@ from app.provider_gateway.registry import get_provider
 from app.provider_gateway.response_validation import validate_response
 from app.provider_gateway.result_broker import store_result
 from app.workspace.models import Workspace
+
+_PAYLOAD_TOKEN_RE = re.compile(r"\[\[AEGIS:TOKEN:[0-9a-f]{32}\]\]")
 
 
 def execute_approved_preview(
@@ -108,6 +111,7 @@ def execute_approved_preview(
         text=response.text,
         validation=validation,
         source_refs=preview_metadata.get("source_refs", []),
+        payload_tokens=_PAYLOAD_TOKEN_RE.findall(request.user_content),
     )
     return {
         "result_id": result_id,

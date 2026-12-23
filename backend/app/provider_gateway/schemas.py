@@ -24,6 +24,24 @@ class PreviewRequest(BaseModel):
     # spend completion tokens on hidden reasoning; too small a value yields an
     # empty answer. This is the value bound into the approved payload.
     completion_tokens: int = Field(default=4096, ge=1, le=32768)
+    # D6 review-before-sending controls. Extra masks become USER_MARKED findings;
+    # unmask lists item ids whose reversible token is left as raw text for this
+    # send only. Neither can unmask a secret (there is no token for those).
+    extra_masks: list[str] = Field(default_factory=list, max_length=50)
+    unmask: list[str] = Field(default_factory=list, max_length=200)
+
+
+class PreviewItemOut(BaseModel):
+    """One highlighted item in a preview, built without any raw value."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    category: str
+    label: str
+    action: str  # redacted | tokenized
+    count: int
+    can_unmask: bool
 
 
 class PreviewResponse(BaseModel):
@@ -40,6 +58,8 @@ class PreviewResponse(BaseModel):
     policy: dict[str, object]
     egress_enabled: bool
     challenge_b64: str | None = None
+    items: list[PreviewItemOut] = Field(default_factory=list)
+    review: dict[str, object] = Field(default_factory=dict)
 
 
 class ApproveRequest(BaseModel):

@@ -8,6 +8,7 @@ const createApprovalPreview = vi.fn();
 const approveExactPreview = vi.fn().mockResolvedValue(undefined);
 const executeApprovedPreview = vi.fn();
 const rejectPreview = vi.fn().mockResolvedValue(undefined);
+const revealToken = vi.fn();
 const getBrokeredResult = vi.fn();
 const listProvidersMock = vi.fn();
 
@@ -28,6 +29,7 @@ vi.mock("../services/approvals", () => ({
   approveExactPreview: (...args: unknown[]) => approveExactPreview(...args),
   executeApprovedPreview: (...args: unknown[]) => executeApprovedPreview(...args),
   rejectPreview: (...args: unknown[]) => rejectPreview(...args),
+  revealToken: (...args: unknown[]) => revealToken(...args),
 }));
 vi.mock("../services/history", () => ({
   getBrokeredResult: (...args: unknown[]) => getBrokeredResult(...args),
@@ -72,11 +74,23 @@ function preview(egressEnabled: boolean) {
     },
     egress_enabled: egressEnabled,
     challenge_b64: "challenge",
+    items: [
+      { id: "[[AEGIS:TOKEN:" + "a".repeat(32) + "]]", category: "email", label: "Email 1", action: "tokenized", count: 1, can_unmask: true },
+      { id: "secret:api_key:1:2", category: "api_key", label: "Api Key 1", action: "redacted", count: 1, can_unmask: false },
+    ],
+    review: {
+      system_message: "Review only the user message.",
+      user_message: "Contact [[AEGIS:TOKEN:" + "a".repeat(32) + "]] about the account.",
+      items: [],
+    },
   };
 }
 
 function setupApi(egressEnabled: boolean) {
   apiRequest.mockImplementation((path: string) => {
+    if (path === "/company-terms") {
+      return Promise.resolve({ terms: [], total: 0, limit: 5000 });
+    }
     if (path === "/workspaces") {
       return Promise.resolve({
         items: [
@@ -171,6 +185,59 @@ describe("ApprovalPage sending status", () => {
     expect(screen.getByRole("button", { name: "Reject" })).toBeDisabled();
   });
 
+  it("shows readable messages, collapsed bytes, and item actions by category", async () => {
+    setupApi(false);
+    revealToken.mockResolvedValue({ value: "alice@example.com" });
+    renderPage();
+    fireEvent.change(await screen.findByLabelText("Question"), { target: { value: "Review this" } });
+    fireEvent.click(screen.getByRole("button", { name: "Build sanitized preview" }));
+
+    await screen.findByText("System message");
+    expect(screen.getByText("User message (masked)")).toBeVisible();
+    const exact = screen.getByText("Exact bytes (source of SHA-256)").closest("details");
+    expect(exact).not.toHaveAttribute("open");
+    expect(screen.getByText(/Email 1 · email · tokenized/)).toBeVisible();
+    expect(screen.getByText(/Secrets can never be shown/)).toBeVisible();
+    expect(screen.getByRole("checkbox", { name: "Show it for this send" })).toBeEnabled();
+    expect(screen.getAllByRole("button", { name: "Check what this was" })).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Check what this was" }));
+    await screen.findByText("alice@example.com");
+    expect(revealToken).toHaveBeenCalledWith("ws-1", expect.stringContaining("AEGIS:TOKEN"));
+  });
+
+  it("sends selected text as an extra mask and always-hide adds a company term", async () => {
+    setupApi(false);
+    renderPage();
+    fireEvent.change(await screen.findByLabelText("Question"), { target: { value: "Review this" } });
+    fireEvent.click(screen.getByRole("button", { name: "Build sanitized preview" }));
+    await screen.findByText("User message (masked)");
+
+    const userMessage = screen.getByText(/Contact/).closest("pre");
+    expect(userMessage).not.toBeNull();
+    fireEvent.mouseUp(userMessage!, { getSelection: () => ({ toString: () => "confidential phrase" }) });
+    // jsdom selection is read via window.getSelection, so supply it directly.
+    Object.defineProperty(window, "getSelection", { configurable: true, value: () => ({ toString: () => "confidential phrase" }) });
+    fireEvent.mouseUp(userMessage!);
+    fireEvent.click(screen.getByLabelText("Always hide this (add to Company words)"));
+    fireEvent.click(screen.getByRole("button", { name: "Also hide this" }));
+    await waitFor(() => expect(createApprovalPreview).toHaveBeenCalledTimes(2));
+    const last = createApprovalPreview.mock.calls.at(-1)?.[0];
+    expect(last.extra_masks).toContain("confidential phrase");
+    expect(apiRequest).toHaveBeenCalledWith("/company-terms", expect.objectContaining({ method: "POST" }));
+  });
+
+  it("allows showing a reversible item only by rebuilding the preview", async () => {
+    setupApi(false);
+    renderPage();
+    fireEvent.change(await screen.findByLabelText("Question"), { target: { value: "Review this" } });
+    fireEvent.click(screen.getByRole("button", { name: "Build sanitized preview" }));
+    await screen.findByText("User message (masked)");
+    fireEvent.click(screen.getByRole("checkbox", { name: "Show it for this send" }));
+    await waitFor(() => expect(createApprovalPreview).toHaveBeenCalledTimes(2));
+    expect(createApprovalPreview.mock.calls.at(-1)?.[0].unmask).toContain("[[AEGIS:TOKEN:" + "a".repeat(32) + "]]");
+    expect(screen.queryByText(/Approval recorded/)).not.toBeInTheDocument();
+  });
+
   it.each([
     ["Question", "A different question"],
     ["Task purpose", "Another task"],
@@ -192,3 +259,5 @@ describe("ApprovalPage sending status", () => {
     expect(executeApprovedPreview).not.toHaveBeenCalled();
   });
 });
+
+

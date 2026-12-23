@@ -71,3 +71,49 @@ def test_detect_raises_when_enabled_with_no_model_dir() -> None:
     finally:
         configure_name_detection(enabled=False, model_dir=None)
         names.reset_name_detector()
+
+
+def test_reveal_returns_only_workspace_token_value_without_audit(client: TestClient, app) -> None:
+    from app.privacy_engine.contracts import Category
+    from app.privacy_engine.tokenmap import TokenVault
+
+    workspace = client.post("/api/v1/workspaces", json={"name": "Reveal"}).json()
+    vault = TokenVault.open(workspace["id"], blobs=app.state.blobs)
+    with vault.transaction():
+        token = vault.token_for(Category.PERSON, "Asha Verma")
+        vault.save()
+
+    before = client.get("/api/v1/audit/events").json()["total"]
+    response = client.post(
+        f"/api/v1/workspaces/{workspace['id']}/privacy/reveal",
+        json={"token": token},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json() == {"value": "Asha Verma"}
+    after = client.get("/api/v1/audit/events").json()["total"]
+    assert after == before
+
+    unknown = client.post(
+        f"/api/v1/workspaces/{workspace['id']}/privacy/reveal",
+        json={"token": "[[AEGIS:TOKEN:" + "0" * 32 + "]]"},
+    )
+    assert unknown.status_code == 409
+    assert unknown.json()["error"]["code"] == "token_not_revealable"
+
+
+def test_reveal_does_not_cross_workspace(client: TestClient, app) -> None:
+    from app.privacy_engine.contracts import Category
+    from app.privacy_engine.tokenmap import TokenVault
+
+    first = client.post("/api/v1/workspaces", json={"name": "Reveal One"}).json()
+    second = client.post("/api/v1/workspaces", json={"name": "Reveal Two"}).json()
+    vault = TokenVault.open(first["id"], blobs=app.state.blobs)
+    with vault.transaction():
+        token = vault.token_for(Category.PERSON, "Asha Verma")
+        vault.save()
+    response = client.post(
+        f"/api/v1/workspaces/{second['id']}/privacy/reveal", json={"token": token}
+    )
+    assert response.status_code == 409
+    assert "Asha Verma" not in response.text
+

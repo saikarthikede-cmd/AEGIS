@@ -77,6 +77,10 @@ class ResultOut(BaseModel):
     notes: list[str]
     source_refs: list[dict[str, int | str]]
     text: str
+    payload_tokens: list[str] = Field(default_factory=list)
+    restored_text: str | None = None
+    restored_count: int | None = None
+    unresolved_count: int | None = None
 
 
 class ContextRequest(BaseModel):

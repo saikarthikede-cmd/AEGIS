@@ -20,16 +20,15 @@ This snapshot is retained as historical evidence; it is not current status.
 ### Added (v1.2 — trustworthy detection and one screen)
 
 - **D4.1 offline person-name detection.** Presidio 2.2.366 + spaCy 3.8.21 with a
-  single bundled `en_core_web_md` 3.8.0 model, restricted to the `PERSON` entity
+  bundled `en_core_web_md` 3.8.0 model, restricted to the `PERSON` entity
   (only the spaCy recognizer is registered, so no `tldextract` network path is
   reachable). The model is a hash-verified snapshot loaded from disk; if it is
   missing or fails verification, detection fails closed (plain 503
-  `name_detection_unavailable`) rather than silently skipping names. A bundled
-  common Indian given-name/surname list is a second signal for adjacent
-  capitalised word pairs. spaCy pins `numpy<2.5`, so the lock moved 2.5.5→2.4.6
-  after proving search and the full suite still pass. Model comparison (`sm` vs
-  `md`, with and without the list) and the packaged-sidecar offline proof are in
-  the B4 report.
+  `name_detection_unavailable`) rather than silently skipping names. The owner
+  chose `md` plus an Indian-name list. The CC BY 4.0-derived lexicon contains
+  17,644 tokens from three `en_IN` shards spanning all 36 states/UTs. The visible
+  AEGIS benchmark scores 62/69: 55/55 names with a listed token and 7/13 without;
+  this is not a held-out estimate. See `docs/NAME_LIST_SOURCE.md`.
 - **D5 company word list.** An application-scoped client/project word list that
   applies to every workspace. Routes under `/api/v1/company-terms` (list, add,
   import, remove); stored encrypted in a purpose-bound blob

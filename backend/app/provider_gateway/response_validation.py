@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
+from app.privacy_engine.contracts import SECRET_CATEGORIES
 from app.privacy_engine.detectors import detect
 
 _INJECTION_PATTERNS = (
@@ -34,24 +35,47 @@ def validate_response(text: str) -> ValidationResult:
     if not text or not text.strip():
         return ValidationResult(status="unsupported", notes=("empty_response",))
 
-    leak_categories = tuple(
-        sorted({finding.category.value for finding in detect(text)})
+    findings = detect(text)
+    secret_categories = tuple(
+        sorted(
+            {
+                finding.category.value
+                for finding in findings
+                if finding.category in SECRET_CATEGORIES
+            }
+        )
+    )
+    reversible_categories = tuple(
+        sorted(
+            {
+                finding.category.value
+                for finding in findings
+                if finding.category not in SECRET_CATEGORIES
+            }
+        )
     )
     injection_signals = tuple(
         pattern.pattern for pattern in _INJECTION_PATTERNS if pattern.search(text)
     )
 
     notes: list[str] = []
-    if leak_categories:
-        notes.append("response_contains_sensitive_looking_values")
+    if secret_categories:
+        notes.append("response_contains_secret_patterns")
+    if reversible_categories:
+        notes.append("response_contains_reversible_personal_data")
     if injection_signals:
         notes.append("possible_prompt_injection")
 
-    if injection_signals or leak_categories:
+    if injection_signals or secret_categories:
         return ValidationResult(
             status="unsupported",
-            leak_categories=leak_categories,
+            leak_categories=secret_categories,
             injection_signals=injection_signals,
             notes=tuple(notes),
         )
-    return ValidationResult(status="suggested", notes=("requires_local_review",))
+    return ValidationResult(
+        status="suggested",
+        leak_categories=(),
+        injection_signals=injection_signals,
+        notes=tuple(notes or ["requires_local_review"]),
+    )

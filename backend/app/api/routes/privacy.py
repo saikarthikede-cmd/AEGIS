@@ -5,18 +5,38 @@ from __future__ import annotations
 import re
 
 from fastapi import APIRouter, Depends, Response, status
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.api.dependencies import BlobFactoryDep, SessionDep, require_token
 from app.core.exceptions import AegisError
 from app.privacy_engine import service
 from app.privacy_engine.contracts import SECRET_CATEGORIES
 from app.privacy_engine.schemas import FindingOut, PrivacyReportOut, SanitizedContentOut
+from app.privacy_engine.tokenmap import TokenVault
 
 router = APIRouter(
     prefix="/workspaces/{workspace_id}/documents/{document_id}/privacy",
     tags=["privacy"],
     dependencies=[Depends(require_token)],
 )
+
+# Reveal uses a workspace route without a document id; it is mounted separately
+# below so it does not widen the document-scoped privacy route.
+reveal_router = APIRouter(
+    prefix="/workspaces/{workspace_id}/privacy",
+    tags=["privacy"],
+    dependencies=[Depends(require_token)],
+)
+
+
+class RevealRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    token: str = Field(min_length=1, max_length=64)
+
+
+class RevealResponse(BaseModel):
+    value: str
+
 
 # Content-Disposition needs an ASCII-safe token; anything else is dropped so a
 # crafted filename cannot inject header content. The body is still the exact
@@ -34,6 +54,28 @@ def _conflict(code: str, message: str) -> AegisError:
     error.code = code
     error.status_code = status.HTTP_409_CONFLICT
     return error
+
+
+@reveal_router.post("/reveal", response_model=RevealResponse)
+def reveal_value(
+    workspace_id: str,
+    payload: RevealRequest,
+    session: SessionDep,
+    blobs: BlobFactoryDep,
+) -> RevealResponse:
+    """Reveal one reversible token from this workspace in this response only.
+
+    Secret categories are irreversibly redacted and have no token, so they can
+    never be revealed. This handler intentionally emits no log or audit event.
+    """
+    from app.workspace import service as workspace_service
+
+    workspace_service.get_workspace(session, workspace_id)
+    vault = TokenVault.open(workspace_id, blobs=blobs)
+    value = vault.resolve(payload.token)
+    if value is None:
+        raise _conflict("token_not_revealable", "This item cannot be revealed")
+    return RevealResponse(value=value)
 
 
 @router.post("/scan", response_model=PrivacyReportOut)

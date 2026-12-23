@@ -135,6 +135,107 @@ def test_preview_is_exact_sanitized_and_pending_until_tauri_signature(
     assert tasks.json()["items"][0]["error_code"] == "external_egress_disabled"
 
 
+def test_preview_items_and_extra_mask_are_value_free(client: TestClient, app, monkeypatch) -> None:
+    monkeypatch.setattr(approvals, "_get_embedder", lambda _: FakeEmbedder())
+    workspace = client.post(
+        "/api/v1/workspaces",
+        json={"name": "D6 Items", "mode": "controlled_external", "classification": "internal"},
+    ).json()
+    _upload_parse(
+        client,
+        workspace["id"],
+        b"Quarterly data is confidential. Contact alice@example.com for the review.",
+    )
+    session = app.state.db.session_factory()
+    build_workspace_index(session, workspace["id"], blobs=app.state.blobs, embedder=FakeEmbedder())
+    session.close()
+
+    base = {
+        "workspace_id": workspace["id"],
+        "query": "Summarize Quarterly data",
+        "provider": "groq",
+        "agent": "architecture_analysis",
+        "task": "review",
+    }
+    first = client.post("/api/v1/approvals/preview", json=base)
+    assert first.status_code == 200, first.text
+    response = client.post(
+        "/api/v1/approvals/preview", json={**base, "extra_masks": ["Quarterly data"]}
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["items"]
+    required_keys = {"id", "category", "label", "action", "count", "can_unmask"}
+    assert all(set(item) == required_keys for item in body["items"])
+    marked = next(item for item in body["items"] if item["category"] == "user_marked")
+    assert marked["action"] == "tokenized"
+    assert "Quarterly data" not in str(body["items"])
+    assert "[[AEGIS:TOKEN:" in body["payload"]
+    assert "Quarterly data" not in body["payload"]
+    assert "user_message" in body["review"] and "system_message" in body["review"]
+    events = client.get(
+        "/api/v1/audit/events", params={"event_type": "privacy.review_changed"}
+    )
+    assert events.status_code == 200
+    assert "Quarterly data" not in events.text
+
+
+def test_unmask_changes_exact_payload_and_rejects_previous_pending(
+    client: TestClient, app, monkeypatch
+) -> None:
+    from app.provider_gateway.approval_models import Approval
+
+    monkeypatch.setattr(approvals, "_get_embedder", lambda _: FakeEmbedder())
+    workspace = client.post(
+        "/api/v1/workspaces",
+        json={"name": "D6 Unmask", "mode": "controlled_external", "classification": "internal"},
+    ).json()
+    _upload_parse(
+        client, workspace["id"], b"Contact alice@example.com about the architecture review."
+    )
+    session = app.state.db.session_factory()
+    build_workspace_index(session, workspace["id"], blobs=app.state.blobs, embedder=FakeEmbedder())
+    session.close()
+
+    request = {
+        "workspace_id": workspace["id"],
+        "query": "Review the architecture",
+        "provider": "groq",
+        "agent": "architecture_analysis",
+        "task": "review",
+    }
+    first = client.post("/api/v1/approvals/preview", json=request)
+    assert first.status_code == 200, first.text
+    first_body = first.json()
+    email_item = next(item for item in first_body["items"] if item["category"] == "email")
+    assert email_item["can_unmask"] is True
+
+    second = client.post(
+        "/api/v1/approvals/preview", json={**request, "unmask": [email_item["id"]]}
+    )
+    assert second.status_code == 200, second.text
+    second_body = second.json()
+    assert first_body["payload_hash"] != second_body["payload_hash"]
+    assert "alice@example.com" in second_body["payload"]
+    assert "alice@example.com" not in first_body["payload"]
+
+    session = app.state.db.session_factory()
+    try:
+        previous = session.get(Approval, first_body["approval_id"])
+        assert previous is not None and previous.decision == "rejected"
+    finally:
+        session.close()
+    replaced = client.get(
+        "/api/v1/audit/events", params={"event_type": "approval.preview_replaced"}
+    )
+    changed = client.get(
+        "/api/v1/audit/events", params={"event_type": "privacy.review_changed"}
+    )
+    assert replaced.status_code == changed.status_code == 200
+    assert replaced.json()["total"] >= 1 and changed.json()["total"] >= 1
+    assert "alice@example.com" not in replaced.text + changed.text
+
+
 def test_preview_rejects_protected_workspace_without_creating_approval(
     client: TestClient, app, monkeypatch
 ) -> None:

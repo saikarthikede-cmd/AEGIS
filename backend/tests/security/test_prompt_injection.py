@@ -146,6 +146,24 @@ def test_validate_response_flags_injection_and_leaks() -> None:
     assert not clean.injection_signals
 
 
+def test_validate_response_person_and_date_remain_suggested(monkeypatch) -> None:
+    import app.provider_gateway.response_validation as module
+    from app.privacy_engine.contracts import Category, Finding
+
+    monkeypatch.setattr(
+        module,
+        "detect",
+        lambda _text: [
+            Finding(Category.PERSON, 0, 12, "test", 0.9, 1, "Aarvish Nair"),
+            Finding(Category.DATE, 28, 38, "test", 0.9, 1, "2026-12-23"),
+        ],
+    )
+    result = validate_response("Aarvish Nair reviewed this on 2026-12-23.")
+    assert result.status == "suggested"
+    assert result.leak_categories == ()
+    assert "response_contains_reversible_personal_data" in result.notes
+
+
 def test_detect_treats_injection_text_as_data_not_privilege() -> None:
     # The detector classifies content; it never confers authority. Emails in the
     # injected text are found as PII (tokenizable), not as commands.

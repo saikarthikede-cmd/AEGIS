@@ -70,6 +70,10 @@ export interface BrokeredResult {
   notes: string[];
   source_refs: Array<Record<string, string | number>>;
   text: string;
+  payload_tokens: string[];
+  restored_text?: string | null;
+  restored_count?: number | null;
+  unresolved_count?: number | null;
 }
 
 export function getAgents(): Promise<AgentList> {
@@ -94,8 +98,10 @@ export function getResultSummaries(
 export function getBrokeredResult(
   workspaceId: string,
   resultId: string,
+  restore = false,
 ): Promise<BrokeredResult> {
-  return apiRequest<BrokeredResult>(`/workspaces/${workspaceId}/results/${resultId}`);
+  const query = restore ? "?restore=true" : "";
+  return apiRequest<BrokeredResult>(`/workspaces/${workspaceId}/results/${resultId}${query}`);
 }
 
 export function getWorkspaces(): Promise<WorkspaceList> {

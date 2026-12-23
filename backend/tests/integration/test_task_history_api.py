@@ -103,6 +103,61 @@ def test_result_index_lists_metadata_without_content(
     assert "text" not in item
 
 
+def test_result_restore_only_payload_tokens_and_unsupported_stays_masked(
+    client: TestClient, app, workspace: dict
+) -> None:
+    from app.privacy_engine.contracts import Category
+    from app.privacy_engine.tokenmap import TokenVault
+
+    token_vault = TokenVault.open(workspace["id"], blobs=app.state.blobs)
+    with token_vault.transaction():
+        email_token = token_vault.token_for(Category.EMAIL, "alice@example.test")
+        not_in_payload = token_vault.token_for(Category.PERSON, "Asha Verma")
+        token_vault.save()
+
+    result_id = store_result(
+        blobs=app.state.blobs,
+        workspace_id=workspace["id"],
+        task="review",
+        agent="architecture_analysis",
+        provider="groq",
+        model="test-model",
+        payload_hash="c" * 64,
+        text=f"Contact {email_token}; unrelated {not_in_payload}.",
+        validation=ValidationResult(status="suggested", notes=("requires_local_review",)),
+        source_refs=[],
+        payload_tokens=[email_token],
+    )
+    restored = client.get(
+        f"/api/v1/workspaces/{workspace['id']}/results/{result_id}?restore=true"
+    )
+    assert restored.status_code == 200, restored.text
+    body = restored.json()
+    assert body["restored_text"] == f"Contact alice@example.test; unrelated {not_in_payload}."
+    assert body["restored_count"] == 1
+    assert body["unresolved_count"] == 1
+
+    unsupported_id = store_result(
+        blobs=app.state.blobs,
+        workspace_id=workspace["id"],
+        task="review",
+        agent="architecture_analysis",
+        provider="groq",
+        model="test-model",
+        payload_hash="d" * 64,
+        text=f"Contact {email_token}.",
+        validation=ValidationResult(status="unsupported", leak_categories=("api_key",)),
+        source_refs=[],
+        payload_tokens=[email_token],
+    )
+    unsupported = client.get(
+        f"/api/v1/workspaces/{workspace['id']}/results/{unsupported_id}?restore=true"
+    )
+    assert unsupported.status_code == 200
+    assert unsupported.json()["restored_text"] == f"Contact {email_token}."
+    assert unsupported.json()["restored_count"] == 0
+
+
 def test_task_and_result_routes_require_token(app, workspace) -> None:
     with TestClient(app) as unauthenticated:
         assert (

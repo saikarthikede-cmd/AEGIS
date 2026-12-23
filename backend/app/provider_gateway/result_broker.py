@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import uuid
 from datetime import UTC, datetime
 
@@ -13,6 +14,7 @@ from app.provider_gateway.response_validation import ValidationResult
 logger = logging.getLogger(__name__)
 
 BROKER_FORMAT_VERSION = 1
+_PAYLOAD_TOKEN_RE = re.compile(r"\[\[AEGIS:TOKEN:[0-9a-f]{32}\]\]")
 
 
 def result_blob_id(result_id: str) -> str:
@@ -31,6 +33,7 @@ def store_result(
     text: str,
     validation: ValidationResult,
     source_refs: list[dict[str, int | str]] | None = None,
+    payload_tokens: list[str] | None = None,
 ) -> str:
     """Persist an external response encrypted. Returns the result id."""
     result_id = str(uuid.uuid4())
@@ -50,6 +53,7 @@ def store_result(
             "injection_signals": list(validation.injection_signals),
             "notes": list(validation.notes),
             "source_refs": source_refs or [],
+            "payload_tokens": sorted(set(payload_tokens or [])),
             "text": text,
         },
         ensure_ascii=False,

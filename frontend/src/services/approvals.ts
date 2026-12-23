@@ -10,6 +10,23 @@ export interface ApprovalPreviewRequest {
   limit: number;
   max_tokens: number;
   completion_tokens?: number;
+  extra_masks?: string[];
+  unmask?: string[];
+}
+
+export interface PreviewItem {
+  id: string;
+  category: string;
+  label: string;
+  action: "redacted" | "tokenized";
+  count: number;
+  can_unmask: boolean;
+}
+
+export interface PreviewReview {
+  system_message: string;
+  user_message: string;
+  items: PreviewItem[];
 }
 
 export interface ApprovalPreview {
@@ -32,6 +49,15 @@ export interface ApprovalPreview {
   };
   egress_enabled: boolean;
   challenge_b64: string | null;
+  items: PreviewItem[];
+  review: PreviewReview;
+}
+
+export function revealToken(workspaceId: string, token: string): Promise<{ value: string }> {
+  return apiRequest<{ value: string }>(`/workspaces/${workspaceId}/privacy/reveal`, {
+    method: "POST",
+    body: JSON.stringify({ token }),
+  });
 }
 
 export async function registerTauriApprovalKey(): Promise<void> {

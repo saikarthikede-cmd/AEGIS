@@ -121,6 +121,16 @@ class TokenVault:
         self._load()
         return self._reverse.get(token)
 
+    def entries(self) -> list[tuple[str, str]]:
+        """Return ``(token, value)`` pairs in the local map (never persisted raw)."""
+        self._load()
+        return list(self._reverse.items())
+
+    def token_for_value(self, value: str) -> str | None:
+        """Return an existing token by its exact value, without creating one."""
+        self._load()
+        return next((token for token, mapped in self._reverse.items() if mapped == value), None)
+
     def save(self) -> None:
         """Flush the encrypted map to the workspace store."""
         self._load()
