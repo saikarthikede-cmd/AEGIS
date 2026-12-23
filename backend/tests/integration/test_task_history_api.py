@@ -101,6 +101,7 @@ def test_result_index_lists_metadata_without_content(
     assert item["task"] == "architecture review"
     assert item["status"] == "suggested"
     assert "text" not in item
+    assert "Synthetic response stored only in the encrypted blob." not in response.text
 
 
 def test_result_restore_only_payload_tokens_and_unsupported_stays_masked(
