@@ -804,7 +804,13 @@ def detect(text: str) -> list[Finding]:
     # Offline person-name detection (v1.2 D4.1). Configured at startup; disabled
     # by default in this module so pure unit tests do not load the model. When
     # enabled and the model cannot load, this raises and the caller fails closed.
-    if _name_detection_enabled and _name_model_dir is not None:
+    if _name_detection_enabled:
+        if _name_model_dir is None:
+            # Enabled but no model path configured: refuse rather than silently
+            # skipping names (fail closed, D4 rule 7).
+            from app.privacy_engine.names import NameDetectionUnavailable
+
+            raise NameDetectionUnavailable()
         from app.privacy_engine.names import detect_names
 
         findings += detect_names(text, _name_model_dir)

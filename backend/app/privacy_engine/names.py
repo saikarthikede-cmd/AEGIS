@@ -42,6 +42,13 @@ _NAME_LIST_PATH = Path(__file__).with_name("data") / "indian_names.txt"
 # tokens spaCy's NER does not label; a token must start with a capital and be a
 # plausible name word (letters and optional internal apostrophe/hyphen).
 _CAPITALISED = re.compile(r"[^\W\d_][\w'’-]*", re.UNICODE)
+# Initial-based names are common in South Asia. Keep the rule narrow: two or
+# more uppercase initials followed by a capitalised surname, optionally preceded
+# by a professional title (e.g. "Dr. A. B. Surname" or "A. B. Surname").
+_INITIALS_NAME = re.compile(
+    r"(?<![\w.])(?:(?:Dr|Mr|Ms|Mrs|Prof)\.\s+)?"
+    r"(?:[A-Z]\.\s+){2,3}[A-Z][A-Za-z'’-]{1,48}\b"
+)
 
 
 class NameDetectionUnavailable(SecurityUnavailableError):
@@ -121,6 +128,10 @@ class NameDetector:
                 spans.append((start, next_end))
         return spans
 
+    def _initial_name_spans(self, text: str) -> list[tuple[int, int]]:
+        """Find initial-based names like ``Dr. A. B. Surname`` and ``A. B. Surname``."""
+        return [(match.start(), match.end()) for match in _INITIALS_NAME.finditer(text)]
+
     def find(self, text: str) -> list[Finding]:
         if not text:
             return []
@@ -128,6 +139,7 @@ class NameDetector:
         for window_start, window in _windows(text):
             spans = set(self._analyze(window))
             spans.update(self._known_name_spans(window))
+            spans.update(self._initial_name_spans(window))
             for start, end in sorted(spans):
                 if end <= start:
                     continue

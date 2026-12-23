@@ -59,3 +59,15 @@ def test_detect_raises_when_enabled_without_model(tmp_path: Path) -> None:
     finally:
         configure_name_detection(enabled=False, model_dir=None)
         names.reset_name_detector()
+
+
+def test_detect_raises_when_enabled_with_no_model_dir() -> None:
+    """Enabled but no model folder set must fail closed, not silently skip."""
+    names.reset_name_detector()
+    configure_name_detection(enabled=True, model_dir=None)
+    try:
+        with pytest.raises(names.NameDetectionUnavailable):
+            detect("Contact Asha Verma now.")
+    finally:
+        configure_name_detection(enabled=False, model_dir=None)
+        names.reset_name_detector()
