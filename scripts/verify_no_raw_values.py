@@ -135,12 +135,12 @@ def _provision_name_model(data_dir: Path) -> Path | None:
     rather than failing closed; this tool proves raw-value leakage, not names).
     """
     try:
-        import en_core_web_sm  # type: ignore[import-not-found]
+        import en_core_web_md  # type: ignore[import-not-found]
     except ImportError:
         return None
     from app.privacy_engine.name_model import provision_name_model
 
-    source = Path(en_core_web_sm.__file__).parent / "en_core_web_sm-3.8.0"
+    source = Path(en_core_web_md.__file__).parent / "en_core_web_md-3.8.0"
     if not source.is_dir():
         return None
     target = data_dir / "models" / "spacy"

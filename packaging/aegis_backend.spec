@@ -110,7 +110,7 @@ try:
     from PyInstaller.utils.hooks import collect_data_files
 
     datas += collect_data_files("spacy", include_py_files=False)
-    datas += collect_data_files("en_core_web_sm", include_py_files=False)
+    datas += collect_data_files("en_core_web_md", include_py_files=False)
 except Exception:  # pragma: no cover - best effort, hooks usually cover this
     pass
 

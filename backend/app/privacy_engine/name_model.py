@@ -16,7 +16,7 @@ import json
 import shutil
 from pathlib import Path
 
-NAME_MODEL_PACKAGE = "en_core_web_sm"
+NAME_MODEL_PACKAGE = "en_core_web_md"
 NAME_MODEL_VERSION = "3.8.0"
 MANIFEST_NAME = "aegis-name-model-manifest.json"
 MANIFEST_VERSION = 1
@@ -105,10 +105,10 @@ def verify_name_model_snapshot(model_dir: Path) -> None:
 
 
 def _installed_model_source() -> Path:
-    """Locate the installed ``en_core_web_sm`` package data directory."""
-    import en_core_web_sm  # type: ignore[import-not-found]
+    """Locate the installed ``en_core_web_md`` package data directory."""
+    import en_core_web_md  # type: ignore[import-not-found]
 
-    base = Path(en_core_web_sm.__file__).parent
+    base = Path(en_core_web_md.__file__).parent
     candidate = base / f"{NAME_MODEL_PACKAGE}-{NAME_MODEL_VERSION}"
     if candidate.is_dir():
         return candidate

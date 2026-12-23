@@ -18,9 +18,9 @@ from app.privacy_engine.name_model import (
 
 
 def _provision(tmp_path: Path) -> Path:
-    import en_core_web_sm  # type: ignore[import-not-found]
+    import en_core_web_md  # type: ignore[import-not-found]
 
-    source = Path(en_core_web_sm.__file__).parent / "en_core_web_sm-3.8.0"
+    source = Path(en_core_web_md.__file__).parent / "en_core_web_md-3.8.0"
     target = tmp_path / "spacy"
     provision_name_model(source, target)
     return target
@@ -68,6 +68,17 @@ def test_detect_names_finds_person(tmp_path: Path, text: str, name: str) -> None
     model = _provision(tmp_path)
     findings = [f for f in names.detect_names(text, model) if f.category is Category.PERSON]
     assert any(f.match == name for f in findings), [f.match for f in findings]
+
+
+def test_detect_names_handles_initials(tmp_path: Path) -> None:
+    model = _provision(tmp_path)
+    for text, expected in (
+        ("Dr. A. B. Surname reviewed the document.", "Dr. A. B. Surname"),
+        ("A. B. Surname approved the change.", "A. B. Surname"),
+        ("Dr. A. B. C. Surname signed the form.", "Dr. A. B. C. Surname"),
+    ):
+        findings = names.detect_names(text, model)
+        assert any(f.match == expected for f in findings), [(f.match) for f in findings]
 
 
 def test_common_name_list_is_the_second_signal(tmp_path: Path, monkeypatch) -> None:

@@ -11,7 +11,7 @@ The installer bundles the local embedding model snapshot (see `scripts/build_bac
 | Model | Revision | License |
 |---|---|---|
 | Qdrant/bge-small-en-v1.5-onnx-Q | aa8f8b060edb00e03bfdd08813a2949946c8ba55 | MIT |
-| en_core_web_sm | 3.8.0 | MIT |
+| en_core_web_md | 3.8.0 | MIT |
 
 Components: 641  ·  build/dev-only: 13
 
@@ -155,7 +155,7 @@ Components: 641  ·  build/dev-only: 13
 | ee-first | 1.1.1 | MIT |
 | electron-to-chromium | 1.5.497 | ISC |
 | emoji-regex | 8.0.0 | MIT |
-| en_core_web_sm | 3.8.0 | MIT |
+| en_core_web_md | 3.8.0 | MIT |
 | encodeurl | 2.0.3 | MIT |
 | end-of-stream | 1.4.5 | MIT |
 | enhanced-resolve | 5.27.1 | MIT |

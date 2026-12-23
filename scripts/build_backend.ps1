@@ -53,7 +53,7 @@ Write-Host "Provisioning offline name-detection model into packaging\spacy-model
 & $python -m app.privacy_engine.name_model $nameModelCache
 $nameProvisionExit = $LASTEXITCODE
 if ($nameProvisionExit -ne 0) {
-    throw "Name-model provisioning failed (exit $nameProvisionExit). Is en_core_web_sm installed?"
+    throw "Name-model provisioning failed (exit $nameProvisionExit). Is en_core_web_md installed?"
 }
 Write-Host "Verifying name-model snapshot hashes..."
 & $python -m app.privacy_engine.name_model $nameModelCache --verify

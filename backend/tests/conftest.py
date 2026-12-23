@@ -20,23 +20,23 @@ from app.main import create_app
 def name_model_cache(tmp_path_factory) -> Path:
     """Provision the bundled spaCy name-model snapshot once for the session.
 
-    Copies the installed ``en_core_web_sm`` package into a temp directory with a
+    Copies the installed ``en_core_web_md`` package into a temp directory with a
     hash manifest, so name detection exercises the same verified-snapshot path a
     packaged build uses. The model is a pinned dependency (see ``pyproject.toml``);
     if it is missing this errors rather than skipping, so a broken install cannot
     silently disable name detection across the suite.
     """
     try:
-        import en_core_web_sm  # type: ignore[import-not-found]
+        import en_core_web_md  # type: ignore[import-not-found]
     except ImportError as exc:  # pragma: no cover - model is a v1.2 dependency
         raise RuntimeError(
-            "en_core_web_sm is not installed; install project dependencies "
+            "en_core_web_md is not installed; install project dependencies "
             "(it is pinned in pyproject.toml)"
         ) from exc
 
     from app.privacy_engine.name_model import provision_name_model
 
-    source = Path(en_core_web_sm.__file__).parent / "en_core_web_sm-3.8.0"
+    source = Path(en_core_web_md.__file__).parent / "en_core_web_md-3.8.0"
     target = tmp_path_factory.mktemp("name-model") / "spacy"
     provision_name_model(source, target)
     return target

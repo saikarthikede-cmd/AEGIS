@@ -20,7 +20,7 @@ This snapshot is retained as historical evidence; it is not current status.
 ### Added (v1.2 — trustworthy detection and one screen)
 
 - **D4.1 offline person-name detection.** Presidio 2.2.366 + spaCy 3.8.21 with a
-  single bundled `en_core_web_sm` 3.8.0 model, restricted to the `PERSON` entity
+  single bundled `en_core_web_md` 3.8.0 model, restricted to the `PERSON` entity
   (only the spaCy recognizer is registered, so no `tldextract` network path is
   reachable). The model is a hash-verified snapshot loaded from disk; if it is
   missing or fails verification, detection fails closed (plain 503
