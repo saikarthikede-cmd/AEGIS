@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Annotated
+
 from pydantic import BaseModel, ConfigDict, Field
 
 
@@ -27,7 +29,9 @@ class PreviewRequest(BaseModel):
     # D6 review-before-sending controls. Extra masks become USER_MARKED findings;
     # unmask lists item ids whose reversible token is left as raw text for this
     # send only. Neither can unmask a secret (there is no token for those).
-    extra_masks: list[str] = Field(default_factory=list, max_length=50)
+    extra_masks: list[Annotated[str, Field(min_length=2, max_length=200)]] = Field(
+        default_factory=list, max_length=50
+    )
     unmask: list[str] = Field(default_factory=list, max_length=200)
 
 

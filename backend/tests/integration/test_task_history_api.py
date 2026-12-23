@@ -136,6 +136,16 @@ def test_result_restore_only_payload_tokens_and_unsupported_stays_masked(
     assert body["restored_text"] == f"Contact alice@example.test; unrelated {not_in_payload}."
     assert body["restored_count"] == 1
     assert body["unresolved_count"] == 1
+    # Restoration exists only in this authenticated response; encrypted result
+    # storage continues to hold the tokenized text and audit remains metadata-only.
+    from app.provider_gateway.result_broker import read_result
+
+    stored = read_result(blobs=app.state.blobs, workspace_id=workspace["id"], result_id=result_id)
+    assert "alice@example.test" not in stored["text"]
+    db_bytes = app.state.settings.database_path.read_bytes()
+    assert b"alice@example.test" not in db_bytes
+    audit = client.get("/api/v1/audit/events").text
+    assert "alice@example.test" not in audit
 
     unsupported_id = store_result(
         blobs=app.state.blobs,
@@ -154,7 +164,8 @@ def test_result_restore_only_payload_tokens_and_unsupported_stays_masked(
         f"/api/v1/workspaces/{workspace['id']}/results/{unsupported_id}?restore=true"
     )
     assert unsupported.status_code == 200
-    assert unsupported.json()["restored_text"] == f"Contact {email_token}."
+    assert unsupported.json()["restored_text"] is None
+    assert unsupported.json()["text"] == f"Contact {email_token}."
     assert unsupported.json()["restored_count"] == 0
 
 

@@ -43,9 +43,7 @@ def get_result(
         return output
     # Unsupported content stays masked and is never restored.
     if output.status == "unsupported":
-        return output.model_copy(
-            update={"restored_text": output.text, "restored_count": 0, "unresolved_count": 0}
-        )
+        return output.model_copy(update={"restored_count": 0, "unresolved_count": 0})
     vault = TokenVault.open(workspace_id, blobs=blobs)
     allowed = set(output.payload_tokens)
     restored_count = 0

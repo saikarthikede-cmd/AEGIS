@@ -100,9 +100,21 @@ def _review_items(
     wanted = set(unmask or [])
     unique: dict[str, dict[str, object]] = {}
     category_counts: dict[Category, int] = {}
+    secret_spans = [
+        (finding.start, finding.end)
+        for finding in findings
+        if finding.category in SECRET_CATEGORIES
+    ]
     for finding in findings:
         category = finding.category
         secret = category in SECRET_CATEGORIES
+        if not secret and any(
+            finding.start < secret_end and secret_start < finding.end
+            for secret_start, secret_end in secret_spans
+        ):
+            # Sanitizer overlap merging gives the secret category priority; do
+            # not expose a duplicate reversible item that overlaps a secret.
+            continue
         if secret:
             item_id = f"secret:{category.value}:{finding.start}:{finding.end}"
             action, can_unmask = "redacted", False

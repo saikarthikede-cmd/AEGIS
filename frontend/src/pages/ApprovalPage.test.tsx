@@ -76,6 +76,7 @@ function preview(egressEnabled: boolean) {
     challenge_b64: "challenge",
     items: [
       { id: "[[AEGIS:TOKEN:" + "a".repeat(32) + "]]", category: "email", label: "Email 1", action: "tokenized", count: 1, can_unmask: true },
+      { id: "[[AEGIS:TOKEN:" + "b".repeat(32) + "]]", category: "person", label: "Person 1", action: "tokenized", count: 1, can_unmask: true },
       { id: "secret:api_key:1:2", category: "api_key", label: "Api Key 1", action: "redacted", count: 1, can_unmask: false },
     ],
     review: {
@@ -197,10 +198,11 @@ describe("ApprovalPage sending status", () => {
     const exact = screen.getByText("Exact bytes (source of SHA-256)").closest("details");
     expect(exact).not.toHaveAttribute("open");
     expect(screen.getByText(/Email 1 · email · tokenized/)).toBeVisible();
+    expect(screen.getByText(/Person 1 · person · tokenized/)).toBeVisible();
     expect(screen.getByText(/Secrets can never be shown/)).toBeVisible();
-    expect(screen.getByRole("checkbox", { name: "Show it for this send" })).toBeEnabled();
-    expect(screen.getAllByRole("button", { name: "Check what this was" })).toHaveLength(1);
-    fireEvent.click(screen.getByRole("button", { name: "Check what this was" }));
+    expect(screen.getAllByRole("checkbox", { name: "Show it for this send" })).toHaveLength(2);
+    expect(screen.getAllByRole("button", { name: "Check what this was" })).toHaveLength(2);
+    fireEvent.click(screen.getAllByRole("button", { name: "Check what this was" })[0]);
     await screen.findByText("alice@example.com");
     expect(revealToken).toHaveBeenCalledWith("ws-1", expect.stringContaining("AEGIS:TOKEN"));
   });
@@ -232,7 +234,7 @@ describe("ApprovalPage sending status", () => {
     fireEvent.change(await screen.findByLabelText("Question"), { target: { value: "Review this" } });
     fireEvent.click(screen.getByRole("button", { name: "Build sanitized preview" }));
     await screen.findByText("User message (masked)");
-    fireEvent.click(screen.getByRole("checkbox", { name: "Show it for this send" }));
+    fireEvent.click(screen.getAllByRole("checkbox", { name: "Show it for this send" })[0]);
     await waitFor(() => expect(createApprovalPreview).toHaveBeenCalledTimes(2));
     expect(createApprovalPreview.mock.calls.at(-1)?.[0].unmask).toContain("[[AEGIS:TOKEN:" + "a".repeat(32) + "]]");
     expect(screen.queryByText(/Approval recorded/)).not.toBeInTheDocument();
