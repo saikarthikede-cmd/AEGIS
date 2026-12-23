@@ -8,7 +8,8 @@ CC BY 4.0:
 - Dataset: <https://huggingface.co/datasets/nvidia/Nemotron-Personas-India>
 - Dataset card: <https://huggingface.co/datasets/nvidia/Nemotron-Personas-India/blob/main/README.md>
 - License: <https://creativecommons.org/licenses/by/4.0/>
-- Dataset revision queried: `adefeefcc0fc3f85726d20bed0e4ed8d66372a54`
+- Dataset card repository revision: `adefeefcc0fc3f85726d20bed0e4ed8d66372a54` (metadata revision)
+- Sample access date: 2026-12-23 via the Hugging Face Dataset Viewer API (`rows` endpoint); that API response did not expose immutable shard commit metadata, so this derivative is not claimed to be reproducible from a fixed parquet revision.
 - Split: `en_IN`
 - Data service: Hugging Face Dataset Viewer `rows` API
 - Source shard files: `data/en_IN-00000-of-00011.parquet`, `data/en_IN-00001-of-00011.parquet`, and `data/en_IN-00002-of-00011.parquet`
