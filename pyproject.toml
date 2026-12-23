@@ -1,6 +1,6 @@
 [project]
 name = "aegis-backend"
-version = "1.1.0"
+version = "1.2.0"
 description = "AEGIS - privacy-preserving AI context orchestration platform (backend)"
 readme = "README.md"
 requires-python = ">=3.11,<3.14"

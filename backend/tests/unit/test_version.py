@@ -79,7 +79,7 @@ def test_health_reports_the_same_version(client) -> None:
 
 
 def test_packaged_build_identity_environment_is_used(settings, monkeypatch) -> None:
-    monkeypatch.setenv("AEGIS_BUILD_VERSION", "1.1.0")
+    monkeypatch.setenv("AEGIS_BUILD_VERSION", "1.2.0")
     monkeypatch.setenv("AEGIS_BUILD_COMMIT", "build-commit-test")
     build_commit.cache_clear()
     try:
@@ -89,7 +89,7 @@ def test_packaged_build_identity_environment_is_used(settings, monkeypatch) -> N
             data_dir=settings.data_dir,
             _env_file=None,
         )
-        assert packaged.version == "1.1.0"
+        assert packaged.version == "1.2.0"
         assert build_commit() == "build-commit-test"
     finally:
         build_commit.cache_clear()
