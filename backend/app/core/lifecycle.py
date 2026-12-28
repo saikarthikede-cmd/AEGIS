@@ -44,7 +44,7 @@ def _write_dev_token(settings: Settings, token: str) -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings: Settings = app.state.settings
-    if settings.allow_in_memory_credentials and (
+    if settings.allow_in_memory_credentials and not settings.mock_provider and (
         settings.environment != "development" or not settings.dev_mode
     ):
         raise RuntimeError(

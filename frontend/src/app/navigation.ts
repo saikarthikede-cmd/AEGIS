@@ -14,7 +14,10 @@ export interface NavSection {
 export const navigation: NavSection[] = [
   {
     label: "Overview",
-    items: [{ to: "/", label: "Dashboard", icon: "dashboard" }],
+    items: [
+      { to: "/ask", label: "Ask", icon: "ask" },
+      { to: "/", label: "Dashboard", icon: "dashboard" },
+    ],
   },
   {
     label: "Workspace",

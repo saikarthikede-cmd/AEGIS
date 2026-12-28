@@ -11,12 +11,14 @@ import { TasksPage } from "../pages/TasksPage";
 import { ResultsPage } from "../pages/ResultsPage";
 import { SettingsPage } from "../pages/SettingsPage";
 import { ApprovalPage } from "../pages/ApprovalPage";
+import { AskPage } from "../pages/AskPage";
 
 export function App() {
   return (
     <Routes>
       <Route element={<AppLayout />}>
         <Route index element={<DashboardPage />} />
+        <Route path="ask" element={<AskPage />} />
         <Route path="workspaces" element={<WorkspacesPage />} />
         <Route path="documents" element={<DocumentsPage />} />
         <Route path="intelligence" element={<IntelligencePage />} />

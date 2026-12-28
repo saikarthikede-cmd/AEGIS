@@ -42,11 +42,17 @@ export default defineConfig({
         AEGIS_PORT: String(API_PORT),
         AEGIS_ENVIRONMENT: "development",
         AEGIS_DEV_MODE: "false",
-        AEGIS_EXTERNAL_EGRESS_ENABLED: "false",
+        AEGIS_EXTERNAL_EGRESS_ENABLED: "true",
         // This integration flow targets upload/scan contracts, not the name
         // model; disable D4 name detection explicitly because this source-run
         // server does not bundle/provision the model snapshot.
         AEGIS_NAME_DETECTION_ENABLED: "false",
+        // Test-only seams so the one-screen Ask flow can run end to end against
+        // the real backend with no network. Refused in production.
+        AEGIS_MOCK_PROVIDER: "true",
+        AEGIS_ALLOW_IN_MEMORY_CREDENTIALS: "true",
+        AEGIS_EGRESS_USER_CONTROLLED: "false",
+        AEGIS_EMBEDDING_MODEL_CACHE: "..\\packaging\\model-cache",
         AEGIS_LOG_LEVEL: "WARNING",
         // The integration UI runs on 5174 (to avoid clashing with a dev server),
         // so its browser origin must be allowed by backend CORS.

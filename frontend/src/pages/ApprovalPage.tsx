@@ -15,36 +15,13 @@ import type { BrokeredResult } from "../services/history";
 import type { WorkspaceList } from "../types/api";
 import { Badge, Card, ErrorBanner, PageHeader, Spinner } from "../components/ui";
 import { denialGuidance, EXECUTION_TIMEOUT_MESSAGE } from "../lib/approvalMessages";
+import { highlightReview } from "../lib/highlightReview";
 import { listProviders, deleteProviderCredential, setProviderCredential } from "../services/providers";
 import type { ProviderInfo } from "../services/providers";
 
 const inputClass =
   "w-full rounded-lg border border-edge bg-surface-950 px-3 py-2 text-sm text-slate-200 outline-none focus:border-accent-500/60";
 
-function highlightReview(text: string, items: ApprovalPreview["items"]): React.ReactNode[] {
-  const marker = /\[\[AEGIS:TOKEN:[0-9a-f]{32}\]\]|\[REDACTED:[a-z0-9_]+\]/g;
-  const parts: React.ReactNode[] = [];
-  let cursor = 0;
-  let index = 0;
-  for (const match of text.matchAll(marker)) {
-    const start = match.index ?? 0;
-    const value = match[0];
-    if (start > cursor) parts.push(text.slice(cursor, start));
-    const item = items.find((entry) => value === entry.id || value.includes(entry.category));
-    parts.push(
-      <mark
-        key={`review-mark-${index++}`}
-        title={item ? `${item.label} · ${item.category}` : "Sensitive item"}
-        className="rounded bg-warn-400/20 px-0.5 text-warn-200"
-      >
-        {value}{item ? ` (${item.label})` : ""}
-      </mark>,
-    );
-    cursor = start + value.length;
-  }
-  if (cursor < text.length) parts.push(text.slice(cursor));
-  return parts;
-}
 
 export function ApprovalPage() {
   const [workspaces, setWorkspaces] = useState<WorkspaceList["items"]>([]);

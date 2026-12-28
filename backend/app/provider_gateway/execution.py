@@ -18,6 +18,7 @@ from app.provider_gateway.approval_service import find_approval
 from app.provider_gateway.contracts import EgressBlockedError, ProviderRequest
 from app.provider_gateway.credentials import CredentialStore
 from app.provider_gateway.gateway import DisclosureContext, transmit
+from app.provider_gateway.openai_compatible import OpenAICompatibleProvider
 from app.provider_gateway.preview_service import read_pending_payload
 from app.provider_gateway.registry import get_provider
 from app.provider_gateway.response_validation import validate_response
@@ -25,6 +26,48 @@ from app.provider_gateway.result_broker import store_result
 from app.workspace.models import Workspace
 
 _PAYLOAD_TOKEN_RE = re.compile(r"\[\[AEGIS:TOKEN:[0-9a-f]{32}\]\]")
+
+
+def _adapter_for(provider: str, settings: Settings) -> OpenAICompatibleProvider:
+    """Return the provider adapter, using an in-process mock when configured.
+
+    ``settings.mock_provider`` is a test-only seam so the real backend can be
+    exercised end to end (integration E2E) without any network. It is refused in
+    production by a settings validator, and the mock transport never opens a
+    socket.
+    """
+    if settings.mock_provider:
+        import json as _json
+
+        import httpx
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            body = _json.loads(request.content)
+            user_message = body["messages"][-1]["content"]
+            # Reference any complete AEGIS token from the payload verbatim. A
+            # complete token is never re-flagged as a secret, and restore can
+            # resolve it, so this exercises D7 without leaking anything.
+            import re as _re
+
+            tokens = _re.findall(r"\[\[AEGIS:TOKEN:[0-9a-f]{32}\]\]", user_message)
+            reference = f" The local reference {tokens[0]} is the contact." if tokens else ""
+            answer = (
+                "Synthetic review: the note asks the team to escalate to the "
+                "named contact for the review." + reference
+            )
+            return httpx.Response(
+                200,
+                json={
+                    "model": "mock-model",
+                    "choices": [{"message": {"role": "assistant", "content": answer}}],
+                    "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2},
+                },
+            )
+
+        return OpenAICompatibleProvider(
+            name=provider, transport=httpx.MockTransport(handler)
+        )
+    return get_provider(provider)
 
 
 def execute_approved_preview(
@@ -83,7 +126,7 @@ def execute_approved_preview(
         sanitized=True,
         residual_secrets=residual,
     )
-    adapter = get_provider(approval.provider)
+    adapter = _adapter_for(approval.provider, settings)
     from app.core.app_settings import effective_egress_enabled
 
     response = transmit(

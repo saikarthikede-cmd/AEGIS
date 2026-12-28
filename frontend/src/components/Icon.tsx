@@ -2,6 +2,7 @@ import type { SVGProps } from "react";
 
 export type IconName =
   | "dashboard"
+  | "ask"
   | "workspaces"
   | "documents"
   | "intelligence"
@@ -26,6 +27,7 @@ const paths: Record<IconName, string[]> = {
     "M14 12h7v9h-7z",
     "M3 16h7v5H3z",
   ],
+  ask: ["M21 12a8 8 0 0 1-8 8H7l-4 3v-6a8 8 0 0 1 8-8h2a8 8 0 0 1 8 3z"],
   workspaces: ["M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"],
   documents: ["M6 2h8l4 4v16H6z", "M14 2v5h5", "M9 13h6", "M9 17h6"],
   intelligence: ["M12 3v3", "M12 18v3", "M4.9 4.9l2.1 2.1", "M17 17l2.1 2.1", "M3 12h3", "M18 12h3", "M4.9 19.1l2.1-2.1", "M17 7l2.1-2.1", "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"],

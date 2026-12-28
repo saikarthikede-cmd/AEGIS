@@ -52,6 +52,17 @@ def test_file_key_fallback_is_off_by_default() -> None:
     assert Settings(_env_file=None).allow_in_memory_credentials is False
 
 
+def test_mock_provider_is_off_by_default_and_refused_in_production() -> None:
+    import pytest
+    from pydantic import ValidationError
+
+    assert Settings(_env_file=None).mock_provider is False
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, environment="production", mock_provider=True)
+    # Allowed for development/test.
+    assert Settings(_env_file=None, environment="test", mock_provider=True).mock_provider is True
+
+
 def test_in_memory_credentials_are_rejected_outside_development(settings) -> None:
     import pytest
     from fastapi.testclient import TestClient

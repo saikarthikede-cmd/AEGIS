@@ -142,6 +142,10 @@ class Settings(BaseSettings):
     # Non-Windows development only: permit a plaintext file-backed keyring when
     # DPAPI is unavailable. Ignored on Windows, which always uses DPAPI.
     allow_file_key: bool = False
+    # Test-only: replace the provider HTTP transport with an in-process mock so the
+    # real backend can be exercised end to end without any network. Refused unless
+    # the environment is development or test; never enable for real data.
+    mock_provider: bool = False
 
     @model_validator(mode="after")
     def _enforce_loopback_bind(self) -> Settings:
@@ -150,6 +154,15 @@ class Settings(BaseSettings):
                 "AEGIS_HOST must be a loopback address. "
                 "Set AEGIS_ALLOW_NON_LOOPBACK_BIND=1 only for controlled testing."
             )
+        return self
+
+    @model_validator(mode="after")
+    def _refuse_mock_provider_in_production(self) -> Settings:
+        # The mock provider seam exists only so the real backend can be exercised
+        # end to end in tests without network. It must never be usable in a
+        # production build.
+        if self.mock_provider and self.environment == "production":
+            raise ValueError("AEGIS_MOCK_PROVIDER is not permitted in production")
         return self
 
     @field_validator("data_dir", mode="after")

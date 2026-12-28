@@ -81,3 +81,141 @@ test("workspace → upload → parse → privacy scan works against the real API
   expect(body).not.toContain("alice@example.com");
   expect(body).not.toContain("AKIAIOSFODNN7EXAMPLE");
 });
+
+// The D8 Ask page driven against the REAL backend. This proves the one-screen
+// flow up to the review step: create workspace → upload → parse → index → ask →
+// destination confirmation → masked preview, with real retrieval and masking and
+// no network. The native approval and send require the Tauri shell, so they are
+// covered by the mocked browser E2E and the clean-PC test, not here. Synthetic
+// content only.
+test("ask page builds a real masked preview against the real API", async ({ page }) => {
+  await page.goto("/#/ask");
+  await expect(page.getByRole("heading", { name: "1. Add a document" })).toBeVisible();
+
+  // Create a workspace from the page (starts Local only · Protected).
+  await page.getByLabel("New workspace name").fill("Ask Integration WS");
+  await page.getByRole("button", { name: "Create" }).click();
+  await expect(page.getByText("Local only · Protected", { exact: false }).first()).toBeVisible();
+
+  // Add a document; parsing and indexing start automatically.
+  await page.setInputFiles("#ask-document-upload", {
+    name: "ask-notes.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from(
+      "Synthetic Ask note. Escalate to Asha Verma. Contact alice@example.com. Key AKIAIOSFODNN7EXAMPLE.",
+    ),
+  });
+  await expect(page.getByText(/parsed and indexed/)).toBeVisible({ timeout: 90_000 });
+
+  // Ask, then allow AI review (confirmation required before loosening policy).
+  await page.getByLabel("Question").fill("Who should be contacted about this note?");
+  await page.getByRole("button", { name: /Allow AI review of this content/ }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("Controlled external");
+  await dialog.getByRole("button", { name: "Allow AI review" }).click();
+
+  // Build the masked preview from the REAL backend; raw values must not appear.
+  await page.getByRole("button", { name: "Build masked preview" }).click();
+  await expect(page.getByText(/^SHA-256:/)).toBeVisible({ timeout: 60_000 });
+  const review = page.getByRole("heading", { name: "4. Review before sending" })
+    .locator("xpath=ancestor::div[1]");
+  await expect(review).toContainText("[[AEGIS:TOKEN:");
+  const reviewText = await review.innerText();
+  expect(reviewText).not.toContain("alice@example.com");
+  expect(reviewText).not.toContain("AKIAIOSFODNN7EXAMPLE");
+  expect(reviewText).toContain("Secrets can never be shown");
+});
+
+// Full API-level integration against the REAL backend with the test-only mocked
+// provider transport: preview → Tauri-style Ed25519 approval → execute → restored
+// answer. This is the automated stand-in for the native approval/send steps the
+// clean-PC test performs by hand. No network: the mock transport never opens a
+// socket. Synthetic content only.
+test("approve, send and restore run end to end with the mocked provider", async ({ request }) => {
+  const API = "http://127.0.0.1:8799/api/v1";
+  const TOKEN = "e2e-integration-token-0123456789abcdef";
+  const headers = { "X-AEGIS-Token": TOKEN };
+
+  const workspace = await (
+    await request.post(`${API}/workspaces`, {
+      headers,
+      data: { name: "Ask Send WS", mode: "controlled_external", classification: "internal" },
+    })
+  ).json();
+
+  const upload = await request.post(`${API}/workspaces/${workspace.id}/documents`, {
+    headers,
+    multipart: {
+      file: {
+        name: "ask-send.txt",
+        mimeType: "text/plain",
+        buffer: Buffer.from(
+          "Synthetic note. Escalate to Asha Verma. Contact alice@example.com for the review.",
+        ),
+      },
+    },
+  });
+  const document = await upload.json();
+  expect((await request.post(
+    `${API}/workspaces/${workspace.id}/documents/${document.id}/parse`,
+    { headers },
+  )).status()).toBe(200);
+  expect((await request.post(
+    `${API}/workspaces/${workspace.id}/intelligence/index`,
+    { headers },
+  )).status()).toBe(200);
+
+  // Store a throwaway key for the mocked provider (never a real key).
+  expect((await request.put(`${API}/providers/groq/credential`, {
+    headers,
+    data: { api_key: "gsk_synthetic_integration_key_not_real" },
+  })).status()).toBe(204);
+
+  // Register a desktop approval key (as the Tauri shell does) and preview.
+  const { generateKeyPairSync, sign } = await import("node:crypto");
+  const { publicKey, privateKey } = generateKeyPairSync("ed25519");
+  const rawPublic = publicKey.export({ type: "spki", format: "der" }).subarray(-32);
+  expect((await request.post(`${API}/approvals/desktop-key`, {
+    headers,
+    data: { public_key: rawPublic.toString("base64") },
+  })).status()).toBe(204);
+
+  const preview = await (
+    await request.post(`${API}/approvals/preview`, {
+      headers,
+      data: {
+        workspace_id: workspace.id,
+        query: "Who should be contacted about this note?",
+        provider: "groq",
+        agent: "architecture_analysis",
+        task: "integration review",
+      },
+    })
+  ).json();
+  expect(preview.approval_required).toBe(true);
+  expect(preview.payload).not.toContain("alice@example.com");
+
+  const challenge = Buffer.from(preview.challenge_b64, "base64");
+  const signature = sign(null, challenge, privateKey).toString("base64");
+  expect((await request.post(`${API}/approvals/${preview.approval_id}/approve`, {
+    headers,
+    data: { signature_b64: signature },
+  })).status()).toBe(200);
+
+  const execution = await (
+    await request.post(`${API}/approvals/${preview.approval_id}/execute`, { headers })
+  ).json();
+  expect(execution.result_id).toBeTruthy();
+
+  const result = await (
+    await request.get(
+      `${API}/workspaces/${workspace.id}/results/${execution.result_id}?restore=true`,
+      { headers },
+    )
+  ).json();
+  expect(result.status).toBe("suggested");
+  // The answer references a complete payload token, so restore resolves it to the
+  // real local value while the stored text stays masked.
+  expect(result.restored_text).toContain("alice@example.com");
+  expect(result.text).not.toContain("alice@example.com");
+});

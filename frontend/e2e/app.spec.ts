@@ -65,11 +65,45 @@ async function mockApi(page: import("@playwright/test").Page) {
     if (path === "/workspaces" && route.request().method() === "POST") {
       return json(workspace, 201);
     }
+    if (path === "/egress") return json({ enabled: false, user_controlled: true });
+    if (path === "/approvals/desktop-key") return route.fulfill({ status: 204, body: "" });
+    if (path === "/approvals/preview") {
+      return json({
+        approval_id: "approval-1",
+        approval_required: true,
+        expires_at: "2026-12-17T12:00:00Z",
+        provider: "groq",
+        model: "test-model",
+        agent: "architecture_analysis",
+        task: "synthetic review",
+        payload_hash: "a".repeat(64),
+        payload: '{"messages":[]}',
+        source_refs: [],
+        policy: {
+          decision: "allow",
+          allowed: true,
+          reason: "all_checks_passed",
+          matched_rules: [],
+          policy_version: "1",
+        },
+        egress_enabled: false,
+        challenge_b64: "challenge",
+        items: [
+          { id: "[[AEGIS:TOKEN:" + "a".repeat(32) + "]]", category: "email", label: "Email 1", action: "tokenized", count: 1, can_unmask: true },
+          { id: "secret:api_key:1:2", category: "api_key", label: "Api Key 1", action: "redacted", count: 1, can_unmask: false },
+        ],
+        review: {
+          system_message: "Review only the user message.",
+          user_message: "Contact [[AEGIS:TOKEN:" + "a".repeat(32) + "]] about the account.",
+          items: [],
+        },
+        unmatched_masks: [],
+      });
+    }
     if (path.startsWith("/workspaces/") && route.request().method() === "PATCH") {
       return json(workspace);
     }
     if (path === "/agents") return json({ items: agentItems, total: agentItems.length });
-    if (path === "/egress") return json({ enabled: false, user_controlled: true });
     if (path === "/company-terms") {
       return json({ terms: ["Zentrix Logistics"], total: 1, limit: 5000 });
     }
@@ -238,6 +272,7 @@ async function mockApi(page: import("@playwright/test").Page) {
 
 const routes = [
   { path: "/", heading: "Dashboard" },
+  { path: "/ask", heading: "Ask" },
   { path: "/workspaces", heading: "Workspaces" },
   { path: "/documents", heading: "Documents" },
   { path: "/intelligence", heading: "Intelligence" },
@@ -261,6 +296,22 @@ test("all current routes render their implemented screen", async ({ page }) => {
     await expect(page.getByText("Planned for implementation", { exact: false })).toHaveCount(0);
   }
 });
+
+test("ask page walks the whole flow with a mocked provider", async ({ page }) => {
+  await page.goto("/#/ask");
+  await expect(page.getByRole("heading", { name: "1. Add a document" })).toBeVisible();
+
+  // Ask, keep the restrictive default, then build a masked preview.
+  await page.getByLabel("Question").fill("What does the synthetic document say?");
+  await expect(page.getByText("Sending is off — no network requests")).toBeVisible();
+  await page.getByRole("button", { name: "Build masked preview" }).click();
+  await expect(page.getByText(/^SHA-256:/)).toBeVisible();
+  // The masked message is shown with a category label, never a raw value.
+  await expect(page.getByText(/Email 1 · email · tokenized/)).toBeVisible();
+  await expect(page.getByText("Secrets can never be shown")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Send approved request" })).toBeDisabled();
+});
+
 
 test("documents screen displays an API-backed document and opens its content", async ({ page }) => {
   await page.goto("/#/documents");
@@ -368,7 +419,7 @@ test("workspace delete dialog manages keyboard focus and Escape", async ({ page 
 });
 
 test("primary pages have no axe WCAG 2.1/2.2 A/AA violations", async ({ page }) => {
-  for (const path of ["/", "/workspaces", "/documents", "/intelligence", "/privacy", "/agents", "/approvals", "/tasks", "/results", "/audit", "/settings"]) {
+  for (const path of ["/", "/ask", "/workspaces", "/documents", "/intelligence", "/privacy", "/agents", "/approvals", "/tasks", "/results", "/audit", "/settings"]) {
     await page.goto(`/#${path}`);
     await page.waitForLoadState("domcontentloaded");
     const results = await new AxeBuilder({ page })
