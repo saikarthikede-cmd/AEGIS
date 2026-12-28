@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import socket
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 
@@ -89,6 +90,52 @@ def test_common_name_list_is_the_second_signal(tmp_path: Path, monkeypatch) -> N
     monkeypatch.setattr(detector, "_analyze", lambda text: [])
     findings = detector.find("Escalate to Ravi Nair today.")
     assert [f.match for f in findings] == ["Ravi Nair"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "The Chennai team owns the payments service.",
+        "See the attached document for the full details.",
+        "Contact the help desk if the build fails.",
+        "The Delhi branch reports higher revenue.",
+        "The Tamil language pack needs a review.",
+        "Meet me at the office on Road Number Five.",
+        "Our manager approved the change request.",
+        "The doctor signed the medical leave form.",
+        "The specialist will review the case today.",
+        "Data analysis is a core skill for this role.",
+        "The Punjab and Tripura teams share a calendar.",
+    ],
+)
+def test_common_words_titles_cities_and_states_are_not_names(
+    tmp_path: Path, text: str
+) -> None:
+    """Common English words, job titles, cities and states are not name signals.
+
+    The sourced lexicon is a broad sampled derivative, so these tokens must be
+    filtered out and a pair may not start with an ordinary sentence word.
+    """
+    model = _provision(tmp_path)
+    detector = names.get_name_detector(model)
+    # Isolate the bundled-list signal: the NER would otherwise be the judge here.
+    with patch.object(detector, "_analyze", lambda _text: []):
+        findings = detector.find(text)
+    assert findings == [], [f.match for f in findings]
+
+
+def test_person_pairs_still_match_with_list_signal(tmp_path: Path, monkeypatch) -> None:
+    """Filtering must not remove real given-name/surname pairs from the signal."""
+    model = _provision(tmp_path)
+    detector = names.get_name_detector(model)
+    monkeypatch.setattr(detector, "_analyze", lambda text: [])
+    for text, expected in (
+        ("Assigned to Asha Verma today.", "Asha Verma"),
+        ("Ping Kavya Menon when green.", "Kavya Menon"),
+        ("Thanks to Rohit Iyer for the fix.", "Rohit Iyer"),
+    ):
+        findings = detector.find(text)
+        assert any(f.match == expected for f in findings), (text, [f.match for f in findings])
 
 
 def test_detect_names_uses_only_person_recognizer(tmp_path: Path) -> None:

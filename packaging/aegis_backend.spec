@@ -27,6 +27,20 @@ datas = [
     (str(ROOT / "backend" / "migrations"), "migrations"),
 ]
 
+# Bundle the privacy-engine data files (Indian-name lexicon, name stoplist, UPI
+# handles). These are read from disk relative to the module (``Path(__file__)``),
+# so they must ship as data files; they are not part of the PYZ archive and
+# PyInstaller does not collect them automatically.
+PRIVACY_DATA = ROOT / "backend" / "app" / "privacy_engine" / "data"
+if PRIVACY_DATA.is_dir():
+    datas.append((str(PRIVACY_DATA), "app/privacy_engine/data"))
+else:
+    print(
+        "WARNING: privacy_engine/data is missing; the installer will not "
+        "include the Indian-name lexicon or UPI handles.",
+        file=sys.stderr,
+    )
+
 # Bundle the provisioned model snapshot (config.effective_embedding_cache finds
 # it under sys._MEIPASS/models/fastembed in frozen builds).
 MODEL_CACHE = ROOT / "packaging" / "model-cache"

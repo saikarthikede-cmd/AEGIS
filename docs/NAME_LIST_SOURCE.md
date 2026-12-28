@@ -20,10 +20,28 @@ The dataset card says personas are synthetic and aligned to India's 2011 census 
 
 The resulting file contains **17,644 unique tokens**, above the requested 2,000. It is a sampled derivative, not the dataset's full name inventory. Source shards are not included in this repository; extraction scripts and audit output were kept in the approved temp folder during this build.
 
+## False-alarm filtering (v1.2 review fix)
+
+Because the lexicon is a broad sampled derivative, it also contains tokens that are
+common English words, job titles, and Indian cities or states rather than personal
+names. Those tokens caused false alarms: the two-capitalised-word rule treats any
+adjacent pair with either word in the lexicon as a name, so "The Chennai team" and
+"Road Number Five" were flagged as people.
+
+`backend/app/privacy_engine/data/name_stoplist.txt` lists such tokens (common
+words, job titles, cities, states and generic place words) and they are subtracted
+from the lexicon when it is loaded. In addition, a capitalised pair may not begin
+with an ordinary sentence word ("The", "See", "Contact", and similar), so a pair
+like "The Delhi" is never a name. The filter removes **49** tokens from the signal
+(17,644 -> 17,595) and none of them is a real given name or surname used by the
+benchmark. Visible person recall is unchanged at **63/69 (91.3%)** after filtering.
+
 ## Attribution
 
 This derivative is distributed under CC BY 4.0. Attribution: **NVIDIA, Nemotron-Personas-India, version 1.0 (2025-10-13), CC BY 4.0**, with modifications (name-lead-in extraction, tokenization, case-folding, frequency threshold >=2, and filtering to capitalised Latin-letter tokens). This source is a synthetic persona dataset grounded in demographic distributions; the derived lexicon is not a registry of real persons and must only be used as one signal for privacy detection.
 
 ## Coverage and limitation
 
-On the current AEGIS visible made-up-name benchmark (68 person samples), **55/55 (100%)** names with at least one word in the lexicon were detected and **7/13 (53.8%)** names without any lexicon word were detected; total **62/68 (91.2%)**. This is a narrow, partly overlapping synthetic benchmark, not an independent or held-out estimate. The reviewer's held-out set remains the meaningful generalization check. Rare, novel, non-Latin and transliterated names may still be missed.
+On the current AEGIS visible made-up-name benchmark (68 person samples), **55/55 (100%)** names with at least one word in the lexicon were detected and **7/13 (53.8%)** names without any lexicon word were detected; total **62/68 (91.2%)**. The D9 scorer counts 63/69 person values (a three-word sample adds a value). This is a narrow, partly overlapping synthetic benchmark, not an independent or held-out estimate. The reviewer's held-out set remains the meaningful generalization check. Rare, novel, non-Latin and transliterated names may still be missed.
+
+The visible corpus also includes **48 ordinary office sentences** added during the v1.2 review to guard against false alarms (common words, job titles, cities and states). None of them is flagged.

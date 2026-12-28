@@ -17,7 +17,9 @@ Design decisions (see ``docs/DECISIONS.md`` D19):
 - **Second signal.** spaCy's NER misses many Indian names. Two adjacent
   capitalised words where either token is in the bundled common-name list are
   also treated as a person name (``detect_names`` does this itself; the list is
-  data, not code).
+  data, not code). The list is filtered against ``data/name_stoplist.txt``
+  (common words, job titles, cities and states) and a pair may not start with an
+  ordinary sentence word, so "The Chennai team" is not a name.
 """
 
 from __future__ import annotations
@@ -37,6 +39,7 @@ MAX_WINDOW = 100_000
 WINDOW_OVERLAP = 500
 
 _NAME_LIST_PATH = Path(__file__).with_name("data") / "indian_names.txt"
+_NAME_STOPLIST_PATH = Path(__file__).with_name("data") / "name_stoplist.txt"
 
 # Two adjacent capitalised tokens. The Indian-name list can confirm a pair whose
 # tokens spaCy's NER does not label; a token must start with a capital and be a
@@ -76,7 +79,63 @@ def _load_name_list() -> frozenset[str]:
     )
 
 
-_KNOWN_NAMES = _load_name_list()
+def _load_stoplist() -> frozenset[str]:
+    """Words that must never be a name signal on their own.
+
+    The sourced lexicon is a broad sampled derivative and contains common English
+    words, job titles, and Indian cities or states as well as personal names.
+    Removing them cuts false alarms without touching real given names or
+    surnames (see ``data/name_stoplist.txt``).
+    """
+    try:
+        lines = _NAME_STOPLIST_PATH.read_text(encoding="utf-8").splitlines()
+    except OSError:  # pragma: no cover - data file ships beside the module
+        return frozenset()
+    return frozenset(
+        line.strip().casefold()
+        for line in lines
+        if line.strip() and not line.lstrip().startswith("#")
+    )
+
+
+# The name signal is the sourced lexicon minus the stoplist, so a bare "Chennai",
+# "Doctor" or "See" is never treated as a person-name word.
+_KNOWN_NAMES = _load_name_list() - _load_stoplist()
+
+# A pair whose *first* word is one of these must not be treated as a name. These
+# are words that commonly start an ordinary sentence ("The Chennai team",
+# "Contact the desk"), so an adjacent pair beginning with them is not a name even
+# if the second word is a real name word.
+_PAIR_BLOCKLIST = frozenset(
+    {
+        "the",
+        "a",
+        "an",
+        "see",
+        "contact",
+        "email",
+        "call",
+        "meet",
+        "please",
+        "review",
+        "note",
+        "from",
+        "to",
+        "for",
+        "with",
+        "about",
+        "at",
+        "in",
+        "on",
+        "and",
+        "or",
+        "of",
+        "this",
+        "that",
+        "these",
+        "those",
+    }
+)
 
 
 class NameDetector:
@@ -123,6 +182,10 @@ class NameDetector:
                 continue
             # Require a single separating space so "A. B" or "A, B" is not joined.
             if text[_end:next_start] != " ":
+                continue
+            # A pair starting with an ordinary sentence word ("The Chennai team")
+            # is not a name, even if the second word is a real name word.
+            if word.casefold() in _PAIR_BLOCKLIST:
                 continue
             if word.casefold() in _KNOWN_NAMES or next_word.casefold() in _KNOWN_NAMES:
                 spans.append((start, next_end))
