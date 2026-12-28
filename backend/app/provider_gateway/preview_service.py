@@ -21,7 +21,7 @@ from app.policy_engine import engine
 from app.policy_engine.contracts import Classification, DisclosureRequest
 from app.privacy_engine.contracts import SECRET_CATEGORIES, Category, Finding
 from app.privacy_engine.detectors import detect
-from app.privacy_engine.sanitizer import sanitize
+from app.privacy_engine.sanitizer import SanitizedResult, sanitize
 from app.privacy_engine.service import build_report
 from app.privacy_engine.tokenmap import TokenVault
 from app.provider_gateway.approval_models import Approval, approval_payload_blob_id
@@ -94,45 +94,52 @@ def _user_marked_findings(text: str, extra_masks: list[str] | None) -> list[Find
 
 
 def _review_items(
-    findings: list[Finding], vault: TokenVault, unmask: list[str] | None
+    bodies: list[tuple[str, SanitizedResult]],
+    vault: TokenVault,
+    unmask: list[str] | None,
 ) -> tuple[list[dict[str, object]], set[str]]:
-    """Build value-free items and selected reversible item ids."""
+    """Build value-free items from the masks actually present in the payload.
+
+    Each body is ``(original_text, sanitized_result)``. Items are derived from the
+    sanitizer's *merged* replacements, so every item corresponds to exactly one
+    mask in the payload (and every token in the payload has exactly one item). The
+    question and each source are separate bodies: their offsets are never compared
+    against each other, so a secret at one position in the question cannot hide an
+    unrelated item at the same position in a source. A token is only ever read
+    back for a span the sanitizer already tokenized, so no token is created that
+    is not in the payload.
+    """
     wanted = set(unmask or [])
     unique: dict[str, dict[str, object]] = {}
     category_counts: dict[Category, int] = {}
-    secret_spans = [
-        (finding.start, finding.end)
-        for finding in findings
-        if finding.category in SECRET_CATEGORIES
-    ]
-    for finding in findings:
-        category = finding.category
-        secret = category in SECRET_CATEGORIES
-        if not secret and any(
-            finding.start < secret_end and secret_start < finding.end
-            for secret_start, secret_end in secret_spans
-        ):
-            # Sanitizer overlap merging gives the secret category priority; do
-            # not expose a duplicate reversible item that overlaps a secret.
-            continue
-        if secret:
-            item_id = f"secret:{category.value}:{finding.start}:{finding.end}"
-            action, can_unmask = "redacted", False
-        else:
-            item_id = vault.token_for(category, finding.match)
-            action, can_unmask = "tokenized", True
-        if item_id in unique:
-            unique[item_id]["count"] = int(unique[item_id]["count"]) + 1
-            continue
-        category_counts[category] = category_counts.get(category, 0) + 1
-        unique[item_id] = {
-            "id": item_id,
-            "category": category.value,
-            "label": f"{category.value.replace('_', ' ').title()} {category_counts[category]}",
-            "action": action,
-            "count": 1,
-            "can_unmask": can_unmask,
-        }
+    for body_index, (text, result) in enumerate(bodies):
+        for replacement in result.replacements:
+            category = Category(str(replacement["category"]))
+            start = int(replacement["start"])  # type: ignore[arg-type]
+            end = int(replacement["end"])  # type: ignore[arg-type]
+            if category in SECRET_CATEGORIES:
+                # Secrets have no token; identify them by body and span so
+                # identical positions in different bodies never collide.
+                item_id = f"secret:{body_index}:{category.value}:{start}:{end}"
+                action, can_unmask = "redacted", False
+            else:
+                # Only spans the sanitizer tokenized reach here, so this returns
+                # the exact token already in the payload; it never creates one.
+                item_id = vault.token_for(category, text[start:end])
+                action, can_unmask = "tokenized", True
+            existing = unique.get(item_id)
+            if existing is not None:
+                existing["count"] = int(existing["count"]) + 1
+                continue
+            category_counts[category] = category_counts.get(category, 0) + 1
+            unique[item_id] = {
+                "id": item_id,
+                "category": category.value,
+                "label": f"{category.value.replace('_', ' ').title()} {category_counts[category]}",
+                "action": action,
+                "count": 1,
+                "can_unmask": can_unmask,
+            }
     allowed_unmask = {
         item_id
         for item_id, item in unique.items()
@@ -222,8 +229,13 @@ def create_preview(
     with token_vault.transaction():
         source_sanitized = sanitize(context.text, build_report(source_findings), vault=token_vault)
         question_sanitized = sanitize(query, build_report(question_findings), vault=token_vault)
-        all_findings = [*source_findings, *question_findings]
-        items, allowed_unmask = _review_items(all_findings, token_vault, unmask)
+        # Build items from the merged masks actually present in each body, so the
+        # question and sources never compare their (unrelated) offsets.
+        items, allowed_unmask = _review_items(
+            [(query, question_sanitized), (context.text, source_sanitized)],
+            token_vault,
+            unmask,
+        )
         sanitized_sources, _ = _apply_unmask(
             source_sanitized.text, sorted(allowed_unmask), token_vault
         )
