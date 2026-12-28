@@ -1,9 +1,8 @@
 import { defineConfig, devices } from "@playwright/test";
 
 // Integration config: drives the real React UI against the REAL FastAPI backend.
-// Unlike the default (mocked) E2E suite, this boots both servers so contract
-// drift between the UI and the backend is caught. Kept separate because it is
-// slower and needs the Python venv.
+// Uses test-only deterministic embeddings and a mocked provider transport (both
+// refused in production) so it covers indexing and a full send without network.
 //
 //   npm run e2e:integration
 //
@@ -50,9 +49,9 @@ export default defineConfig({
         // Test-only seams so the one-screen Ask flow can run end to end against
         // the real backend with no network. Refused in production.
         AEGIS_MOCK_PROVIDER: "true",
+        AEGIS_MOCK_EMBEDDINGS: "true",
         AEGIS_ALLOW_IN_MEMORY_CREDENTIALS: "true",
         AEGIS_EGRESS_USER_CONTROLLED: "false",
-        AEGIS_EMBEDDING_MODEL_CACHE: "..\\packaging\\model-cache",
         AEGIS_LOG_LEVEL: "WARNING",
         // The integration UI runs on 5174 (to avoid clashing with a dev server),
         // so its browser origin must be allowed by backend CORS.

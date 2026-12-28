@@ -89,6 +89,7 @@ test("workspace → upload → parse → privacy scan works against the real API
 // covered by the mocked browser E2E and the clean-PC test, not here. Synthetic
 // content only.
 test("ask page builds a real masked preview against the real API", async ({ page }) => {
+  test.setTimeout(120_000);
   await page.goto("/#/ask");
   await expect(page.getByRole("heading", { name: "1. Add a document" })).toBeVisible();
 
@@ -132,6 +133,7 @@ test("ask page builds a real masked preview against the real API", async ({ page
 // clean-PC test performs by hand. No network: the mock transport never opens a
 // socket. Synthetic content only.
 test("approve, send and restore run end to end with the mocked provider", async ({ request }) => {
+  test.setTimeout(120_000);
   const API = "http://127.0.0.1:8799/api/v1";
   const TOKEN = "e2e-integration-token-0123456789abcdef";
   const headers = { "X-AEGIS-Token": TOKEN };

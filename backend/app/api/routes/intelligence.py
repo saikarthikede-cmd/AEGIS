@@ -43,6 +43,10 @@ def _service_unavailable(code: str, message: str) -> AegisError:
 
 def _embedder(settings: SettingsDep) -> FastEmbedProvider:
     try:
+        if settings.mock_embeddings:
+            from app.local_intelligence.test_embeddings import DeterministicTestEmbedder
+
+            return DeterministicTestEmbedder()  # type: ignore[return-value]
         return get_cached_embedder(
             settings.effective_embedding_cache,
             model_name=settings.embedding_model,

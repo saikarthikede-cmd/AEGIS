@@ -59,6 +59,10 @@ def _error(code: str, message: str, status_code: int) -> AegisError:
 
 def _get_embedder(settings: Settings) -> FastEmbedProvider:
     try:
+        if settings.mock_embeddings:
+            from app.local_intelligence.test_embeddings import DeterministicTestEmbedder
+
+            return DeterministicTestEmbedder()  # type: ignore[return-value]
         return get_cached_embedder(
             settings.effective_embedding_cache,
             model_name=settings.embedding_model,

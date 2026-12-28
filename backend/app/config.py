@@ -146,6 +146,9 @@ class Settings(BaseSettings):
     # real backend can be exercised end to end without any network. Refused unless
     # the environment is development or test; never enable for real data.
     mock_provider: bool = False
+    # Test-only deterministic embedding provider; lets integration tests exercise
+    # the real index/preview routes without downloading model weights.
+    mock_embeddings: bool = False
 
     @model_validator(mode="after")
     def _enforce_loopback_bind(self) -> Settings:
@@ -157,12 +160,9 @@ class Settings(BaseSettings):
         return self
 
     @model_validator(mode="after")
-    def _refuse_mock_provider_in_production(self) -> Settings:
-        # The mock provider seam exists only so the real backend can be exercised
-        # end to end in tests without network. It must never be usable in a
-        # production build.
-        if self.mock_provider and self.environment == "production":
-            raise ValueError("AEGIS_MOCK_PROVIDER is not permitted in production")
+    def _refuse_test_mocks_in_production(self) -> Settings:
+        if self.environment == "production" and (self.mock_provider or self.mock_embeddings):
+            raise ValueError("AEGIS test mocks are not permitted in production")
         return self
 
     @field_validator("data_dir", mode="after")
