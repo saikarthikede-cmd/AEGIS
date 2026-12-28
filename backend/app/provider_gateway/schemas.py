@@ -64,6 +64,9 @@ class PreviewResponse(BaseModel):
     challenge_b64: str | None = None
     items: list[PreviewItemOut] = Field(default_factory=list)
     review: dict[str, object] = Field(default_factory=dict)
+    # "Hide this" selections whose text was not found in the payload. Echoed to
+    # the local caller only so the UI can say so; never logged or audited.
+    unmatched_masks: list[str] = Field(default_factory=list)
 
 
 class ApproveRequest(BaseModel):

@@ -236,6 +236,51 @@ def test_unmask_changes_exact_payload_and_rejects_previous_pending(
     assert "alice@example.com" not in replaced.text + changed.text
 
 
+def test_unmatched_extra_mask_is_reported_without_masking(
+    client: TestClient, app, monkeypatch
+) -> None:
+    """A "Hide this" selection not present in the payload must be reported."""
+    monkeypatch.setattr(approvals, "_get_embedder", lambda _: FakeEmbedder())
+    workspace = client.post(
+        "/api/v1/workspaces",
+        json={"name": "D6 Unmatched", "mode": "controlled_external", "classification": "internal"},
+    ).json()
+    _upload_parse(
+        client,
+        workspace["id"],
+        b"Quarterly data is confidential. Contact alice@example.com for the review.",
+    )
+    session = app.state.db.session_factory()
+    build_workspace_index(session, workspace["id"], blobs=app.state.blobs, embedder=FakeEmbedder())
+    session.close()
+
+    base = {
+        "workspace_id": workspace["id"],
+        "query": "Summarize the review",
+        "provider": "groq",
+        "agent": "architecture_analysis",
+        "task": "review",
+    }
+    # "Nowhere text" is not in the question or the sources.
+    response = client.post(
+        "/api/v1/approvals/preview",
+        json={**base, "extra_masks": ["Nowhere text"]},
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["unmatched_masks"] == ["Nowhere text"]
+    assert not any(item["category"] == "user_marked" for item in body["items"])
+    assert "Nowhere text" not in body["payload"]
+
+    # A mask that is present is applied and not reported as unmatched.
+    present = client.post(
+        "/api/v1/approvals/preview",
+        json={**base, "extra_masks": ["Quarterly data"]},
+    ).json()
+    assert present["unmatched_masks"] == []
+    assert any(item["category"] == "user_marked" for item in present["items"])
+
+
 def test_preview_rejects_protected_workspace_without_creating_approval(
     client: TestClient, app, monkeypatch
 ) -> None:

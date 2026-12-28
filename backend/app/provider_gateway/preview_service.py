@@ -93,6 +93,23 @@ def _user_marked_findings(text: str, extra_masks: list[str] | None) -> list[Find
     return findings
 
 
+def _unmatched_masks(extra_masks: list[str] | None, *texts: str) -> list[str]:
+    """Return the extra masks whose text was not found in any supplied body.
+
+    "Hide this" must tell the user when the selected text cannot be found rather
+    than silently doing nothing. The term is echoed back only to the same local
+    caller (it is the user's own selection); it is never logged or audited.
+    """
+    unmatched: list[str] = []
+    for raw in extra_masks or []:
+        term = raw.strip()
+        if not 2 <= len(term) <= 200:
+            raise ValueError("extra_mask_invalid_length")
+        if not any(term in text for text in texts):
+            unmatched.append(term)
+    return unmatched
+
+
 def _review_items(
     bodies: list[tuple[str, SanitizedResult]],
     vault: TokenVault,
@@ -244,6 +261,10 @@ def create_preview(
         )
         token_vault.save()
 
+    # Tell the user which "Hide this" selections could not be found, rather than
+    # silently doing nothing.
+    unmatched_masks = _unmatched_masks(extra_masks, query, context.text)
+
     user_content = build_user_message(sanitized_question, sanitized_sources)
     # Run the residual-secret check on the whole user message, not just the
     # sources: a secret typed into the question must be caught too.
@@ -364,6 +385,7 @@ def create_preview(
         "payload": payload_text,
         "review": review,
         "items": items,
+        "unmatched_masks": unmatched_masks,
         "source_refs": list(context.source_refs),
         "policy": decision.to_dict(),
         "approval_required": decision.allowed,

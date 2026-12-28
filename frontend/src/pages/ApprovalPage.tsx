@@ -202,17 +202,25 @@ export function ApprovalPage() {
     setError(null);
     setNotice(null);
     try {
+      const nextMasks = [...new Set([...extraMasks, term])].slice(0, 50);
+      const updated = await rebuildPreview(nextMasks, unmaskIds);
+      if (updated?.unmatched_masks.includes(term)) {
+        // The selected text is not in the question or the sources: say so
+        // instead of doing nothing, and do not add it to Company words.
+        setError(
+          "That text was not found in the question or the sources, so nothing was hidden. Select text from the message above.",
+        );
+        return;
+      }
+      setExtraMasks(nextMasks);
+      setSelectedText("");
       if (alwaysHide) {
         await apiRequest("/company-terms", {
           method: "POST",
           body: JSON.stringify({ terms: [term] }),
         });
-        setNotice("Added to Company words. Earlier approvals were invalidated.");
+        setNotice("Hidden for this send and added to Company words. Earlier approvals were invalidated.");
       }
-      const nextMasks = [...new Set([...extraMasks, term])].slice(0, 50);
-      setExtraMasks(nextMasks);
-      setSelectedText("");
-      await rebuildPreview(nextMasks, unmaskIds);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not add the mask.");
     }
@@ -235,8 +243,11 @@ export function ApprovalPage() {
     }
   }
 
-  async function rebuildPreview(nextMasks = extraMasks, nextUnmask = unmaskIds) {
-    if (!workspaceId || !query.trim() || !task.trim()) return;
+  async function rebuildPreview(
+    nextMasks = extraMasks,
+    nextUnmask = unmaskIds,
+  ): Promise<ApprovalPreview | null> {
+    if (!workspaceId || !query.trim() || !task.trim()) return null;
     setBusy(true);
     setError(null);
     setNotice(null);
@@ -259,9 +270,11 @@ export function ApprovalPage() {
       setPreview(updated);
       setRevealed({});
       setShowExactBytes(false);
+      return updated;
     } catch (cause) {
       if (cause instanceof ApiError) setPreviewErrorCode(cause.code);
       setError(cause instanceof Error ? cause.message : "Could not rebuild the preview.");
+      return null;
     } finally {
       setBusy(false);
     }

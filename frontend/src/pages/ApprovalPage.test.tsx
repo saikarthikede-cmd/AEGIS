@@ -84,6 +84,7 @@ function preview(egressEnabled: boolean) {
       user_message: "Contact [[AEGIS:TOKEN:" + "a".repeat(32) + "]] about the account.",
       items: [],
     },
+    unmatched_masks: [],
   };
 }
 
@@ -226,6 +227,29 @@ describe("ApprovalPage sending status", () => {
     const last = createApprovalPreview.mock.calls.at(-1)?.[0];
     expect(last.extra_masks).toContain("confidential phrase");
     expect(apiRequest).toHaveBeenCalledWith("/company-terms", expect.objectContaining({ method: "POST" }));
+  });
+
+  it("tells the user when selected text is not found instead of hiding nothing", async () => {
+    setupApi(false);
+    renderPage();
+    fireEvent.change(await screen.findByLabelText("Question"), { target: { value: "Review this" } });
+    fireEvent.click(screen.getByRole("button", { name: "Build sanitized preview" }));
+    await screen.findByText("User message (masked)");
+
+    // The rebuild reports the selection as not found in the payload.
+    createApprovalPreview.mockResolvedValueOnce({
+      ...preview(false),
+      unmatched_masks: ["confidential phrase"],
+    });
+    const userMessage = screen.getByText(/Contact/).closest("pre");
+    Object.defineProperty(window, "getSelection", { configurable: true, value: () => ({ toString: () => "confidential phrase" }) });
+    fireEvent.mouseUp(userMessage!);
+    fireEvent.click(screen.getByRole("button", { name: "Also hide this" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(/was not found in the question or the sources/i);
+    // Nothing was added to Company words, because nothing was hidden.
+    expect(apiRequest).not.toHaveBeenCalledWith("/company-terms", expect.objectContaining({ method: "POST" }));
   });
 
   it("allows showing a reversible item only by rebuilding the preview", async () => {

@@ -51,6 +51,7 @@ export interface ApprovalPreview {
   challenge_b64: string | null;
   items: PreviewItem[];
   review: PreviewReview;
+  unmatched_masks: string[];
 }
 
 export function revealToken(workspaceId: string, token: string): Promise<{ value: string }> {
