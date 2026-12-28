@@ -44,6 +44,43 @@ This snapshot is retained as historical evidence; it is not current status.
   counts a symbol as a character class; the Aadhaar labelled fallback masks a
   12-digit group with a leading 0/1. Added table, multi-line/split-value, config,
   and mixed Hindi-English samples plus PDF/DOCX-style extracted text.
+- **Review fixes (owner feedback).**
+  - **D6 review items built from merged payload masks.** `_review_items` now
+    derives items from the sanitizer's merged replacements per body, so every
+    token in the payload has exactly one review item, unmasking all items removes
+    every token, no token is created that is not in the payload, and the question
+    and sources never compare their (unrelated) offsets. Cases covered: a
+    three-word name; a secret in the question at the same position as a name in a
+    source; `"Contact Asha Verma at asha@example.com."`.
+  - **"Hide this" reports a missing selection.** If the selected text is not in
+    the question or the sources, the preview response returns `unmatched_masks`
+    and the UI tells the user instead of doing nothing.
+  - **Fewer false alarms in the name signal.** A `data/name_stoplist.txt` of
+    common English words, job titles, cities and states is subtracted from the
+    lexicon, and a capitalised pair may not start with an ordinary sentence word
+    ("The", "See", "Contact"). 48 ordinary office sentences were added to the
+    clean samples; person recall is unchanged (63/69). The lexicon/stoplist/UPI
+    data files are now bundled by the PyInstaller spec.
+- **D8 Ask page (one screen).** The first navigation item walks the whole flow on
+  one page: add a document (drag/drop or pick; parse + index automatically), ask,
+  choose destination ("Stay on this computer" / "Allow AI review of this content",
+  with confirmation and the more restrictive default), review (D6), approve and
+  send, then read the answer (D7) with a link to the audit entry. Covered by unit
+  tests, a mocked browser E2E, and a real-backend integration E2E that also runs
+  approve → send → restore with a test-only mocked provider transport
+  (`AEGIS_MOCK_PROVIDER`, refused in production).
+
+### D9 targets, performance and release documents
+
+- Detection targets are guarded by `backend/tests/detection/test_detection_targets.py`:
+  must-total kinds 100%, company terms 100%, person ≥ 90%, other kinds ≥ 95%, and
+  at most 2 clean samples flagged (none of the original six).
+- Performance (measured locally, real backend): cold name-model load + first scan
+  **3.52 s**; warm scan of 100 KB **2.66 s**; packaged sidecar folder 453.77 MiB,
+  sampled peak RSS 436.6 MiB, launch-to-first-scan 6.65 s.
+- Pillow `CVE-2026-137940` / `GHSA-rr9w-vmjp-9cg9`: **13.0.0 is still the latest
+  release and there is no fixed version**, so the scoped, expiring pip-audit
+  exception remains (see DECISIONS D18).
 
 ### Current local verification (2026-12-21)
 

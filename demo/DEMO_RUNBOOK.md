@@ -47,12 +47,13 @@ Why: only a **Controlled external** workspace can be approved for sending, and
 is refused too. Changing a workspace to be less restrictive asks for
 confirmation first.
 
-## 2. The 11 routes and what to show
+## 2. The 12 routes and what to show
 
 | Route | What to do / show |
 |---|---|
+| Ask | **Start here.** The one-screen flow (v1.2 D8): add a document (drag/drop or pick `demo/synthetic_vendor_review.txt`; it parses and indexes automatically), type a question, choose where it may go ("Stay on this computer" or "Allow AI review of this content" with confirmation), build the masked preview, hide one more item, unmask one non-secret item, approve, send, and read the restored answer. |
 | Dashboard | Landing state, health indicator, and the "External sending" status line. |
-| Workspaces | Create both workspaces above; show the mode and classification badges, then the **Edit settings** action. |
+| Workspaces | Create both workspaces below; show the mode and classification badges, then the **Edit settings** action. |
 | Documents | Upload `demo/synthetic_vendor_review.txt` into `Northwind Vendor Review`, then **Parse** it, then open it to show extracted text and chunks. |
 | Intelligence | Show model status. If the model is available: **Build index**, then **Search** for "exposed credentials" and assemble **Context** for one of the section 6 questions. |
 | Privacy | **Scan** the document — point out email, phone, private IP and payment data. Credential examples are placeholders in the shared copy. Then **Sanitize** and show identifiers replaced with `[[AEGIS:TOKEN:…]]`. |
