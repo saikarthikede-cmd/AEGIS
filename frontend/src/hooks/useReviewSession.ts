@@ -322,12 +322,12 @@ export function useReviewSession(context: ReviewContext): ReviewSession {
   }, []);
 
   const clearMasks = useCallback((reason: string) => {
-    setExtraMasks((current) => {
-      if (current.length > 0) {
-        setNotice(`Hidden items were cleared because ${reason}.`);
-      }
-      return [];
-    });
+    if (masksRef.current.length > 0) {
+      setNotice(`Hidden items were cleared because ${reason}.`);
+    }
+    masksRef.current = [];
+    unmaskRef.current = [];
+    setExtraMasks([]);
     setUnmaskIds([]);
   }, []);
 
