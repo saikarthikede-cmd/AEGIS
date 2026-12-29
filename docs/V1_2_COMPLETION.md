@@ -159,7 +159,7 @@ human (clean-PC test, native dialog); **N/A** = not in v1.2 by design.
 | E3 backend suite three times | Done | three runs exit 0 |
 | E4 Pillow check | Done | 13.0.0 still latest; exception stays |
 | E5 Docker build/health/401/egress-off | Done | compose up healthy; checks passed |
-| E6–E9 installer build + smoke + manifest | In progress | rebuilt from the final commit after the B3 fix; see final report |
-| E10 push + CI green | In progress | see final report |
-| F merge + tag `v1.2.0-rc1` | In progress | see final report |
+| E6–E9 installer build + smoke + manifest | Done | 183.17 MiB (192,068,370 bytes), SHA-256 `C8148E0896550C7B8D5BA7252BF88A92BDF403BDDE5AD20A8189FA6CD2181E9D`, built from `0d57c8a`; installer/sidecar smoke + desktop install/launch/screenshot/uninstall passed |
+| E10 push + CI green | In progress | release push and final CI run pending |
+| F merge + tag `v1.2.0-rc1` | In progress | pending E10 green |
 
