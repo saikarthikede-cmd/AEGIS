@@ -52,6 +52,12 @@ RAW_CARD = "4111111111111111"
 # A distinctive substring of raw document prose that must never be stored in the
 # clear outside the encrypted blobs (proves document text is not leaked either).
 RAW_PROSE = "queue-depth autoscaling threshold marker ZQ17"
+# v1.2 planted values (Part C1). Each is made up and unique to this tool.
+RAW_PERSON = "Asha Verma"  # a name the model/list catches
+RAW_COMPANY = "Verify Zephyr Holdings"  # a company word registered by this tool
+RAW_HIDDEN = "Zephyrphrase Hidden Marker"  # a phrase the user hides via extra_masks
+RAW_UNMATCHED = "Zephyrphrase Not Present Anywhere"  # a hide that finds nothing
+RAW_REVEAL = "verify.reveal.target@example.test"  # an email revealed via the reveal route
 # A sentinel used only by the self-test to prove the scanner detects a planted
 # value. It must never appear in the real flow.
 SELF_TEST_SENTINEL = "AEGIS-SELFTEST-PLANTED-SECRET-9f3c2b7a"
@@ -127,22 +133,27 @@ def self_test() -> list[str]:
     return failures
 
 
-def _provision_name_model(data_dir: Path) -> Path | None:
+def _provision_name_model(data_dir: Path) -> Path:
     """Provision the bundled spaCy name model for the verification run.
 
-    Returns the snapshot directory, or ``None`` when spaCy/the model is not
-    installed (in which case name detection is disabled for this scanner run
-    rather than failing closed; this tool proves raw-value leakage, not names).
+    Fails (raises) when spaCy/the model is not installed: a "PASS" from this tool
+    must always cover name detection, so a run without the model is an error, not a
+    silently-reduced check.
     """
     try:
         import en_core_web_md  # type: ignore[import-not-found]
-    except ImportError:
-        return None
+    except ImportError as exc:
+        raise RuntimeError(
+            "en_core_web_md is not installed; install project dependencies so the "
+            "raw-value scan covers name detection"
+        ) from exc
     from app.privacy_engine.name_model import provision_name_model
 
     source = Path(en_core_web_md.__file__).parent / "en_core_web_md-3.8.0"
     if not source.is_dir():
-        return None
+        raise RuntimeError(
+            f"en_core_web_md package data not found at {source}; cannot verify names"
+        )
     target = data_dir / "models" / "spacy"
     provision_name_model(source, target)
     return target
@@ -170,7 +181,7 @@ def run_flow_and_scan(data_dir: Path) -> ScanResult:
         operating_mode="strict_local",
         external_egress_enabled=True,
         log_level="DEBUG",
-        name_detection_enabled=name_model is not None,
+        name_detection_enabled=True,
         name_model_cache=name_model,
         _env_file=None,
     )
@@ -190,11 +201,20 @@ def run_flow_and_scan(data_dir: Path) -> ScanResult:
 
     def provider_handler(request: httpx.Request) -> httpx.Response:
         provider_received.append(request.content)
+        # Echo the first complete AEGIS token so restore has something to resolve
+        # to a real local value (D7). The token is safe by construction.
+        import re as _re
+
+        body = request.content.decode("utf-8")
+        tokens = _re.findall(r"\[\[AEGIS:TOKEN:[0-9a-f]{32}\]\]", body)
+        reference = f" The stored contact is {tokens[0]}." if tokens else ""
         return httpx.Response(
             200,
             json={
                 "model": "verify-mock",
-                "choices": [{"message": {"content": "Synthetic verification answer."}}],
+                "choices": [
+                    {"message": {"content": "Synthetic verification answer." + reference}}
+                ],
                 "usage": {"total_tokens": 8},
             },
         )
@@ -209,6 +229,8 @@ def run_flow_and_scan(data_dir: Path) -> ScanResult:
         f"password: {RAW_PASSWORD}\n"
         f"contact {RAW_EMAIL}; internal host {RAW_PRIVATE_IP}\n"
         f"AWS key {RAW_AWS}; card {RAW_CARD}.\n"
+        f"Reviewer {RAW_PERSON} flagged {RAW_COMPANY} and hid {RAW_HIDDEN}.\n"
+        f"Reveal target {RAW_REVEAL} is stored.\n"
     ).encode()
 
     try:
@@ -247,6 +269,10 @@ def run_flow_and_scan(data_dir: Path) -> ScanResult:
             session.close()
             assert index_result["chunk_count"] >= 1, f"index empty: {index_result}"
 
+            # Register a company word so its masking path is exercised too.
+            terms = client.post("/api/v1/company-terms", json={"terms": [RAW_COMPANY]})
+            assert terms.status_code == 200, f"company terms failed: {terms.text}"
+
             # Scan + sanitize + preview: exercise every path that touches content.
             scan = client.post(f"/api/v1/workspaces/{wid}/documents/{document_id}/privacy/scan")
             assert scan.status_code == 200, f"scan failed: {scan.text}"
@@ -271,8 +297,56 @@ def run_flow_and_scan(data_dir: Path) -> ScanResult:
             preview_payload = preview.json()["payload"]
             approval_id = preview.json()["approval_id"]
             assert approval_id, "eligible preview did not create approval"
-            for needle in (RAW_PASSWORD, RAW_AWS, RAW_EMAIL, RAW_PRIVATE_IP, RAW_CARD):
+            for needle in (
+                RAW_PASSWORD,
+                RAW_AWS,
+                RAW_EMAIL,
+                RAW_PRIVATE_IP,
+                RAW_CARD,
+                RAW_PERSON,
+                RAW_COMPANY,
+                RAW_REVEAL,
+            ):
                 assert needle not in preview_payload, f"raw value in outbound payload: {needle!r}"
+
+            # v1.2 review controls (Part C1): hide a phrase, attempt an unmatched
+            # hide, and unmask one reversible item for this send only.
+            items = preview.json()["items"]
+            email_item = next((i for i in items if i["category"] == "email"), None)
+            assert email_item is not None, f"no email item to unmask: {items}"
+            review = client.post(
+                "/api/v1/approvals/preview",
+                json={
+                    "workspace_id": wid,
+                    "query": f"Summarize the design. Also note {RAW_EMAIL} in passing.",
+                    "provider": "groq",
+                    "agent": "architecture_analysis",
+                    "task": "verification",
+                    "extra_masks": [RAW_HIDDEN, RAW_UNMATCHED],
+                    "unmask": [email_item["id"]],
+                },
+            )
+            assert review.status_code == 200, f"review preview failed: {review.text}"
+            review_body = review.json()
+            approval_id = review_body["approval_id"]
+            assert approval_id, "review preview did not create approval"
+            # The unmatched hide is reported and the hidden phrase is masked.
+            assert RAW_UNMATCHED in review_body["unmatched_masks"]
+            assert RAW_HIDDEN not in review_body["payload"]
+            # The unmasked item may appear in the approved payload only.
+            assert RAW_EMAIL in review_body["payload"]
+
+            # Reveal one reversible token through the local reveal route.
+            reveal_item = next(
+                (i for i in review_body["items"] if i["category"] == "email"), None
+            )
+            assert reveal_item is not None
+            revealed = client.post(
+                f"/api/v1/workspaces/{wid}/privacy/reveal",
+                json={"token": reveal_item["id"]},
+            )
+            assert revealed.status_code == 200, f"reveal failed: {revealed.text}"
+            assert revealed.json()["value"] == RAW_EMAIL
 
             # Approve and execute through the actual gateway, with only the
             # transport replaced by an in-process MockTransport.
@@ -283,7 +357,7 @@ def run_flow_and_scan(data_dir: Path) -> ScanResult:
             assert client.post(
                 "/api/v1/approvals/desktop-key", json={"public_key": public_key_b64}
             ).status_code == 204
-            challenge = base64.b64decode(preview.json()["challenge_b64"], validate=True)
+            challenge = base64.b64decode(review_body["challenge_b64"], validate=True)
             signature_b64 = base64.b64encode(signing_key.sign(challenge)).decode("ascii")
             approved = client.post(
                 f"/api/v1/approvals/{approval_id}/approve",
@@ -312,6 +386,37 @@ def run_flow_and_scan(data_dir: Path) -> ScanResult:
                 "mock did not receive the exact approved bytes"
             )
             assert execution_result["status"] == "suggested"
+
+            # Restore the stored answer (D7) and confirm the real value comes back
+            # only in this response.
+            result_id = str(execution_result["result_id"])
+            restored = client.get(
+                f"/api/v1/workspaces/{wid}/results/{result_id}", params={"restore": "true"}
+            )
+            assert restored.status_code == 200, f"restore failed: {restored.text}"
+            restored_body = restored.json()
+            assert restored_body.get("restored_count", 0) >= 1, (
+                "restore did not return any real value"
+            )
+
+            # Second question in the same workspace: the first answer's restored
+            # text must not appear in the second payload.
+            second_preview = client.post(
+                "/api/v1/approvals/preview",
+                json={
+                    "workspace_id": wid,
+                    "query": "Give a second summary of the design.",
+                    "provider": "groq",
+                    "agent": "architecture_analysis",
+                    "task": "verification two",
+                },
+            )
+            assert second_preview.status_code == 200, (
+                f"second preview failed: {second_preview.text}"
+            )
+            assert RAW_EMAIL not in second_preview.json()["payload"], (
+                "restored answer leaked into a later payload"
+            )
 
         # Audit rows: read each event's raw payload_json column directly.
         session = app.state.db.session_factory()
@@ -363,6 +468,11 @@ def run_flow_and_scan(data_dir: Path) -> ScanResult:
         "raw private ip": RAW_PRIVATE_IP.encode(),
         "raw card": RAW_CARD.encode(),
         "raw document prose": RAW_PROSE.encode(),
+        "raw person name": RAW_PERSON.encode(),
+        "raw company word": RAW_COMPANY.encode(),
+        "raw hidden phrase": RAW_HIDDEN.encode(),
+        "raw unmatched phrase": RAW_UNMATCHED.encode(),
+        "raw reveal target": RAW_REVEAL.encode(),
     }
     leaks: list[str] = []
     leaks += _scan_bytes("log output", log_text.encode("utf-8"), needles)

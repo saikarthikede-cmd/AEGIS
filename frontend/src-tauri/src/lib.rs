@@ -235,7 +235,18 @@ fn launch_backend(app: &tauri::AppHandle) {
         .env("AEGIS_EGRESS_USER_CONTROLLED", "true")
         .env("AEGIS_EXTERNAL_EGRESS_ENABLED", "false")
         .env("AEGIS_ALLOW_NON_LOOPBACK_BIND", "false")
-        .env("AEGIS_EXTRA_ORIGINS", "");
+        .env("AEGIS_EXTRA_ORIGINS", "")
+        // Explicitly neutralise test-only and model-path variables so a stray
+        // environment variable on the machine can never weaken masking: the
+        // packaged build always runs production detection with the bundled model.
+        .env_remove("AEGIS_MOCK_PROVIDER")
+        .env_remove("AEGIS_MOCK_EMBEDDINGS")
+        .env_remove("AEGIS_MOCK_PROVIDER_FORBID")
+        .env_remove("AEGIS_ALLOW_IN_MEMORY_CREDENTIALS")
+        .env_remove("AEGIS_ALLOW_FILE_KEY")
+        .env("AEGIS_NAME_DETECTION_ENABLED", "true")
+        .env_remove("AEGIS_NAME_MODEL_CACHE")
+        .env_remove("AEGIS_EMBEDDING_MODEL_CACHE");
 
     #[cfg(target_os = "windows")]
     {

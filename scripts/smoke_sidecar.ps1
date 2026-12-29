@@ -32,6 +32,26 @@ $env:AEGIS_API_TOKEN = $token
 # blocked. The guard allows loopback so the local API and this client still work.
 $env:AEGIS_BLOCK_OUTBOUND_SOCKETS = "true"
 
+# C4: a production build must refuse to start when a test-only mock is enabled.
+# Run the sidecar once with AEGIS_MOCK_PROVIDER set and require a non-zero exit
+# with no healthy listener.
+Write-Host "Checking that a production build refuses AEGIS_MOCK_PROVIDER..."
+$env:AEGIS_MOCK_PROVIDER = "true"
+$refuseOut = Join-Path $root "artifacts\sidecar-refuse.out"
+$refuseErr = Join-Path $root "artifacts\sidecar-refuse.err"
+$refused = Start-Process -FilePath $exe -PassThru -WindowStyle Hidden `
+    -RedirectStandardOutput $refuseOut -RedirectStandardError $refuseErr
+$refused.WaitForExit(30000) | Out-Null
+if (-not $refused.HasExited) {
+    & taskkill /PID $refused.Id /T /F 2>&1 | Out-Null
+    throw "SECURITY FAILURE: packaged backend started with AEGIS_MOCK_PROVIDER set"
+}
+if ($refused.ExitCode -eq 0) {
+    throw "SECURITY FAILURE: packaged backend accepted AEGIS_MOCK_PROVIDER (exit 0)"
+}
+Remove-Item Env:AEGIS_MOCK_PROVIDER -ErrorAction SilentlyContinue
+Write-Host "Refused as expected (exit $($refused.ExitCode))"
+
 Write-Host "Starting packaged backend on $base"
 $logOut = Join-Path $root "artifacts\sidecar-smoke.out"
 $logErr = Join-Path $root "artifacts\sidecar-smoke.err"

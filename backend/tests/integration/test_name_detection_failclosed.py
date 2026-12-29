@@ -117,3 +117,45 @@ def test_reveal_does_not_cross_workspace(client: TestClient, app) -> None:
     assert response.status_code == 409
     assert "Asha Verma" not in response.text
 
+
+def test_reveal_requires_the_access_token(client: TestClient, app) -> None:
+    workspace = client.post("/api/v1/workspaces", json={"name": "Reveal Auth"}).json()
+    response = client.post(
+        f"/api/v1/workspaces/{workspace['id']}/privacy/reveal",
+        json={"token": "[[AEGIS:TOKEN:" + "0" * 32 + "]]"},
+        headers={"X-AEGIS-Token": ""},
+    )
+    assert response.status_code == 401
+
+
+def test_reveal_never_returns_a_secret(client: TestClient, app) -> None:
+    """Secrets are redacted, not tokenized, so there is no token to reveal."""
+    workspace = client.post("/api/v1/workspaces", json={"name": "Reveal Secret"}).json()
+    # A secret marker is not a reversible token; the reveal route refuses it.
+    response = client.post(
+        f"/api/v1/workspaces/{workspace['id']}/privacy/reveal",
+        json={"token": "secret:api_key:1:2"},
+    )
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "token_not_revealable"
+
+
+def test_reveal_writes_no_log_or_audit_value(client: TestClient, app, caplog) -> None:
+    from app.privacy_engine.contracts import Category
+    from app.privacy_engine.tokenmap import TokenVault
+
+    workspace = client.post("/api/v1/workspaces", json={"name": "Reveal NoLog"}).json()
+    vault = TokenVault.open(workspace["id"], blobs=app.state.blobs)
+    with vault.transaction():
+        token = vault.token_for(Category.EMAIL, "quiet.reveal@example.test")
+        vault.save()
+    import logging
+
+    with caplog.at_level(logging.DEBUG):
+        response = client.post(
+            f"/api/v1/workspaces/{workspace['id']}/privacy/reveal", json={"token": token}
+        )
+    assert response.status_code == 200
+    assert "quiet.reveal@example.test" not in caplog.text
+    assert "quiet.reveal@example.test" not in client.get("/api/v1/audit/events").text
+

@@ -170,6 +170,47 @@ def test_result_restore_only_payload_tokens_and_unsupported_stays_masked(
     assert unsupported.json()["restored_count"] == 0
 
 
+def test_result_restore_leaves_altered_and_unknown_tokens_as_is(
+    client: TestClient, app, workspace: dict
+) -> None:
+    from app.privacy_engine.contracts import Category
+    from app.privacy_engine.tokenmap import TokenVault
+
+    token_vault = TokenVault.open(workspace["id"], blobs=app.state.blobs)
+    with token_vault.transaction():
+        email_token = token_vault.token_for(Category.EMAIL, "alice@example.test")
+        token_vault.save()
+    # An altered token (same shape, different hex) and an unknown one stay as-is.
+    altered = "[[AEGIS:TOKEN:" + "b" * 32 + "]]"
+    result_id = store_result(
+        blobs=app.state.blobs,
+        workspace_id=workspace["id"],
+        task="review",
+        agent="architecture_analysis",
+        provider="groq",
+        model="test-model",
+        payload_hash="e" * 64,
+        text=f"Contact {email_token}; altered {altered}.",
+        validation=ValidationResult(status="suggested", notes=("requires_local_review",)),
+        source_refs=[],
+        payload_tokens=[email_token, altered],
+    )
+    body = client.get(
+        f"/api/v1/workspaces/{workspace['id']}/results/{result_id}?restore=true"
+    ).json()
+    assert body["restored_text"] == f"Contact alice@example.test; altered {altered}."
+    assert body["restored_count"] == 1
+    assert body["unresolved_count"] == 1
+
+
+def test_result_restore_requires_the_access_token(app, workspace) -> None:
+    with TestClient(app) as unauthenticated:
+        response = unauthenticated.get(
+            f"/api/v1/workspaces/{workspace['id']}/results/does-not-matter?restore=true"
+        )
+    assert response.status_code == 401
+
+
 def test_task_and_result_routes_require_token(app, workspace) -> None:
     with TestClient(app) as unauthenticated:
         assert (
