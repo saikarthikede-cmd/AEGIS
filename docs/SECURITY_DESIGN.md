@@ -125,7 +125,7 @@ Approval invalidation triggers: payload byte change, provider change, task chang
 
 ### 3.3 Deterministic policy engine (Phase 3 — implemented)
 
-- Pure, deterministic, **default-deny** rules R0–R10 over an explicit request model.
+- Pure, deterministic, **default-deny** rules R0–R11 over an explicit request model.
 - Strict Local Mode (R1) blocks disclosure regardless of any other input.
 - Workspace classification (`protected` default, `internal`, `public`); Protected
   content is never disclosed externally (R5).
@@ -137,7 +137,7 @@ Approval invalidation triggers: payload byte change, provider change, task chang
 ### 3.4 Implemented gateway & approval (Phase 4) and packaging (Phase 5)
 
 - Provider gateway + exact-payload approval enforcement (Phase 4, dormant).
-- Disclosure ledger and cumulative-context tracking: **not** implemented.
+- **Disclosure ledger (R11):** cumulative disclosure accounting is implemented. Each attempt stores only payload hash/size, provider/task, policy version, decision and cumulative bytes; the gateway denies a disclosure exceeding the per-workspace cap.
 - Response validation and the local result broker are implemented.
 - Packaged builds run the backend as a PyInstaller sidecar launched by the Tauri
   shell with a per-launch API token held in memory (never written to disk). Secret
@@ -145,7 +145,7 @@ Approval invalidation triggers: payload byte change, provider change, task chang
 
 ## 4. Policy engine (Phase 3 — implemented)
 
-Default deny. Rules R0–R10 are encoded as pure functions over an explicit request model (originals present? categories present? provider allowlisted? approval present and hash-matching? mode? classification?). Decisions carry a policy version. No module may override. `POST /policies/evaluate` is a dry run; the Phase 4 gateway re-evaluates at send time.
+Default deny. Rules R0–R11 are encoded as pure functions over an explicit request model (originals present? categories present? provider allowlisted? approval present and hash-matching? mode? classification? cumulative disclosure bytes?). Decisions carry a policy version. No module may override. `POST /policies/evaluate` is a dry run; the Phase 4 gateway re-evaluates at send time.
 
 ## 5. Non-goals and honest limits
 

@@ -52,7 +52,7 @@ The NSIS installer build command is:
 powershell -ExecutionPolicy Bypass -File scripts\package.ps1
 ```
 
-The installer and installed desktop launch still need a full smoke test before release approval.
+The v1.2 installer has passed automated isolated-install and sidecar smoke tests (including sockets-blocked offline name/UPI-list detection). A human clean-PC test, native approval-box walkthrough and real provider send remain **pending**; this is not release approval.
 
 ## 4. Performance baseline
 
@@ -75,8 +75,8 @@ These numbers isolate API/storage/chunking/index plumbing from model inference; 
 
 ## 5. Explicit non-demo items
 
-- No Playwright/browser automation: Phase 5 uses backend API E2E tests for this iteration.
-- NSIS installer build + isolated installed-app smoke test are complete for this iteration. Do not treat this as release approval: G5, signing, and broader deployment validation remain outstanding.
+- Playwright browser automation: 12 mocked browser tests + 4 real-backend integration tests; axe runs on all 12 routes.
+- NSIS installer build + isolated installed-app smoke test are complete. Do not treat this as release approval: the clean-PC human test, native approval-box walkthrough and real provider send are not yet verified by a person.
 - The PyInstaller sidecar now bundles the hash-verified local embedding model, so an installed app can index and search offline. Provisioning remains explicit for source checkouts and offline at runtime.
 
 ## 6. Live provider smoke (G4 — optional, owner-approved)

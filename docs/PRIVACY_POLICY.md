@@ -5,7 +5,7 @@ This is a description of how the AEGIS prototype handles data, not a legal priva
 ## Local-first commitment
 
 - Documents, extracted text, embeddings, indexes and token mappings are processed and stored on the local machine.
-- The backend does not call external services in the current build.
+- By default the backend makes no external requests. If a user turns sending on after the native confirmation, the gateway may call one of the allowlisted providers (Groq, Google Gemini, OpenRouter, OpenAI) after policy checks and a fresh signed exact-payload approval.
 - No telemetry, analytics, crash reporting or remote logging exists.
 - No CDN-hosted assets are loaded by the frontend.
 

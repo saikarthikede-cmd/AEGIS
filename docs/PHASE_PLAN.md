@@ -25,7 +25,7 @@ Canonical phase numbering for AEGIS, aligned to the **Master Engineering Directi
 | Structure-aware hierarchical chunking | ✅ Done |
 | Duplicate-document handling on `sha256` | ✅ Done |
 | Heading/section extraction (Markdown ATX, DOCX styles) | ✅ Done |
-| Isolated-worker parsing with timeout | ⬜ Follow-up (T1/T11) |
+| Isolated-worker parsing with timeout | ✅ Done (`document_engine/parser_worker.py`; hard timeout) |
 | OCR for scanned/image-only PDFs | ⬜ Out of scope (reported as empty) |
 
 ## Phase 2 — verified work
@@ -73,7 +73,7 @@ Canonical phase numbering for AEGIS, aligned to the **Master Engineering Directi
 | Tauri release sidecar launch + readiness probe | ✅ Implemented |
 | NSIS installer + installed-app smoke | ✅ Passed (isolated per-user) |
 | Local performance baseline + demo guide | ✅ Done |
-| Playwright desktop UI suite + axe accessibility scans | ✅ 6 tests pass locally; wired into CI and `scripts/test.ps1` |
+| Playwright desktop UI suite + axe accessibility scans | ✅ 12 mocked + 4 real-backend tests pass locally; wired into CI and `scripts/test.ps1` |
 | Live provider request | ✅ Passed (G4, one synthetic request) |
 
 See ADR-002 (fastembed), ADR-004 (provider), ADR-006 (chunking/embedding/vector), ADR-007 (privacy/policy), ADR-008 (gateway/approval).

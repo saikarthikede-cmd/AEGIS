@@ -11,7 +11,7 @@
 | Capability | State |
 |---|---|
 | Tauri 2 + React 19 + TypeScript desktop shell | Implemented, builds and launches |
-| FastAPI local backend bound to `127.0.0.1` | Implemented, 520 backend tests passing |
+| FastAPI local backend bound to `127.0.0.1` | Implemented, 596 backend tests passing |
 | Ask: one-screen add → ask → review → approve → send → answer | Implemented (v1.2 D8); unit, mocked browser E2E and real-backend integration E2E pass |
 | Workspace create / list / rename / delete | Implemented and tested; UI sets mode and classification with a confirmation when loosening |
 | Documents: upload, parse, inspect, delete | Implemented in desktop UI (manual verification pending) |

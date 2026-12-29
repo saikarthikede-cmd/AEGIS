@@ -25,7 +25,7 @@ Status legend: **Mitigated**, **Partial**, **Planned**, **Accepted** (residual r
 
 | # | Threat | Surface | Impact | Mitigation | Status | Verification |
 |---|---|---|---|---|---|---|
-| T1 | Malicious/compromised document | Upload/parsers | Parser RCE, resource exhaustion | Type/size validation, sandboxed parsing, timeouts, no macro/script execution, decompression limits | Planned (P2) | Malformed/zip-bomb fixtures |
+| T1 | Malicious/compromised document | Upload/parsers | Parser RCE, resource exhaustion | Type/size validation; spawned parser worker with hard timeout; no macro/script execution; decompression limits; worker is not an OS sandbox | Partial (worker + timeout implemented; OS memory/resource sandbox not implemented) | `test_parser_worker.py`, parser fixtures |
 | T2 | Prompt injection in documents | Retrieved text → prompt | Agent manipulation, data exfil | Treat content as data; no security decisions by LLM; delimit/fence context; policy outside model | Implemented (P5 regression) | `security/test_prompt_injection.py` |
 | T3 | Malicious external provider | Gateway | Data harvesting, false responses | Allowlist, explicit approval, minimum context, no raw originals, response untrusted | Implemented (P4); one synthetic live request passed (G4) | Provider substitution tests; `scripts/smoke_live_provider.py` |
 | T4 | Manipulated AI response | Result path | Misleading findings, injected instructions | Local validation, evidence checks, provenance, never auto-execute output | Implemented (P4) | Adversarial response fixtures |

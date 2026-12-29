@@ -1,8 +1,13 @@
 # AEGIS — Optimization & Upgrade Recommendations
 
-Prepared 2026-12-08. Sources are official docs and widely-used open-source projects,
-cross-checked against this repository's code. Each item lists **evidence**, **why it
-matters for AEGIS**, **cost/risk**, and a **recommendation**.
+Prepared 2026-12-08. **Historical baseline only:** recommendations below were based on the
+repository state on that date and have been superseded by later v1.1/v1.2 work. In
+particular, parser-worker isolation/timeouts, API rate limiting, SBOM generation,
+provider support, offline name detection, D6/D7 review/restore, and the Ask UI are now
+implemented. Use `IMPLEMENTATION_STATUS.md` for current status. Sources were official
+docs and widely-used open-source projects, cross-checked against the then-current code.
+Each item lists **evidence**, **why it mattered for AEGIS**, **cost/risk**, and a
+**recommendation**.
 
 Legend: **[VERIFIED]** = confirmed in this repo or by running it; **[EXTERNAL]** =
 supported only by the linked upstream source; **[INFERRED]** = reasoned from evidence.

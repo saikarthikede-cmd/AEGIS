@@ -25,7 +25,7 @@ Data that crosses the boundary:
 | UI → backend | Workspace name/description, IDs, document bytes, queries | Validated by Pydantic; extra fields rejected |
 | Backend → UI | Workspace/document metadata, health, error codes, search hits, metadata-only privacy reports | No keys, no file paths, no token, no raw secret values |
 | Backend → disk | Ciphertext, DPAPI blobs, SQLite metadata | Content excluded from SQLite |
-| Backend → external | **Nothing in the current default configuration** | A gateway exists for Groq, Google Gemini, OpenRouter and OpenAI. Only a separately enabled, policy-approved, Tauri-signed exact payload can pass it; no live provider call has been made |
+| Backend → external | **Nothing in the current default configuration** | The only route is the gateway. An owner-approved synthetic live request was made once (G4); normal outbound traffic still requires user-enabled egress, allowlisted provider, policy approval and a Tauri-signed exact-payload approval. No routine real-data provider send has been verified by a person |
 
 ## 2. End-to-end flow
 
@@ -59,7 +59,7 @@ Data that crosses the boundary:
 ## 4. Current enforcement of invariants
 
 - Invariants 1–6 hold for the current default configuration because external egress defaults OFF. If G4 is explicitly enabled, the gateway restricts transmissions to sanitized exact payloads with a valid signature-bound approval; an opaque tokenized PII placeholder may be present, but its encrypted reverse mapping remains local.
-- Invariant 7 is implemented for preview/approval/provider lifecycle events. No live provider request has been made; provider-call audit behavior is covered only by mock-transport tests.
+- Invariant 7 is implemented for preview/approval/provider lifecycle events. One synthetic owner-approved provider request (G4) succeeded; continued live-provider behavior, provider retention settings and a human clean-PC send remain unverified.
 - Strict Local Mode and default-deny policy are implemented and evaluated both for preview and immediately before any configured send.
 - AEGIS does not prevent a user from sending the same data through another app or browser.
 
@@ -76,6 +76,5 @@ Data that crosses the boundary:
 
 ## 6. Locality notes
 
-- The backend never calls the network today.
-- Frontend makes exactly one class of request: loopback API calls.
+- In the default configuration the backend makes no external network calls. If a user explicitly enables sending and completes the required controls, the gateway may call an allowlisted provider; frontend traffic otherwise consists of loopback API calls.
 - No analytics, telemetry, crash reporting or fonts fetched from CDNs.

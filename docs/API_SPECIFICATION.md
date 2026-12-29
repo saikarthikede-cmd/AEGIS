@@ -23,7 +23,8 @@ Unauthenticated. Returns `200` when all checks pass, `503` when degraded.
 {
   "status": "ok",
   "service": "AEGIS",
-  "version": "0.1.0",
+  "version": "1.2.0",
+  "commit": "<build commit>",
   "operating_mode": "strict_local",
   "uptime_seconds": 12.345,
   "checks": { "database": "ok", "keyring": "ok" }
@@ -431,7 +432,7 @@ Response `200`:
   "allowed": true,
   "reason": "all_checks_passed",
   "matched_rules": ["R10_allow"],
-  "policy_version": "1",
+  "policy_version": "2",
   "classification": "internal",
   "mode": "controlled_external",
   "payload_hash": "…64 hex…"
@@ -460,7 +461,7 @@ source references and a base64 challenge for the desktop shell to sign.
   "payload_hash": "…64 hex…",
   "payload": "{\"max_completion_tokens\":1024,\"messages\":[…],\"model\":\"…\",\"temperature\":0.0}",
   "source_refs": [{ "document_id": "…", "chunk_id": "…", "filename": "…" }],
-  "policy": { "decision": "allow", "reason": "all_checks_passed", "matched_rules": ["R10_allow"], "policy_version": "1" },
+  "policy": { "decision": "allow", "reason": "all_checks_passed", "matched_rules": ["R10_allow"], "policy_version": "2" },
   "egress_enabled": false,
   "challenge_b64": "…"
 }
@@ -515,11 +516,13 @@ Requires auth. Executes an approved preview through the gateway. **Dormant**: wi
 `503 egress_blocked` before any credential read or network I/O. When enabled and all
 controls pass, the exact approved bytes are transmitted once.
 
-### GET /providers/groq  ·  PUT/DELETE /providers/groq/credential
+### GET /providers · GET /providers/{name} · PUT/DELETE /providers/{name}/credential · PUT /providers/{name}/model
 
-Requires auth. Provider status (`configured`, `egress_enabled`, `endpoint`, `model`)
-and write-only credential management backed by Windows Credential Manager. No
-endpoint ever returns a stored credential.
+Requires auth. The closed catalog currently includes Groq, Google Gemini, OpenRouter and
+OpenAI. Provider status includes (`configured`, `egress_enabled`, `endpoint`, `model`)
+and write-only credential management backed by Windows Credential Manager. No endpoint
+ever returns a stored credential. Key recognition is prefix-only and does not probe a
+provider. Anthropic and xAI are not currently supported.
 
 ## Status codes
 
@@ -539,13 +542,12 @@ endpoint ever returns a stored credential.
 
 ## Not-yet-implemented endpoints
 
-```
-GET  /agents          # agent registry over HTTP (agents are currently internal)
-```
+## Implemented registry/history endpoints
 
-`GET /workspaces/{id}/results/{result_id}` **is** implemented. `GET /audit/events` and
-`GET /audit/verify` **are** implemented (read-only, metadata only). Future endpoints
-follow the same envelope, auth and validation rules.
+`GET /agents` is implemented and returns the fixed allowlisted agent registry (name, title,
+summary and execution mode; never system prompts). `GET /workspaces/{id}/results/{result_id}`
+is implemented; `?restore=true` is response-only and restores only tokens from the approved
+payload. `GET /audit/events` and `GET /audit/verify` are implemented (read-only, metadata only).
 
 ## Non-negotiable contract rules (apply to future endpoints)
 

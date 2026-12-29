@@ -1,6 +1,6 @@
 # System Architecture
 
-Status: Phase 0–5 (in progress). Sections marked **Planned** are not implemented. (Phase numbers follow the Master Engineering Directive; Phase 0 = foundation.)
+Status: Phases 0–5 implemented for the v1.2 limited pilot (release candidate). Sections marked **Planned** are not implemented. (Phase numbers follow the Master Engineering Directive; Phase 0 = foundation.) The clean-PC walkthrough, native approval box and a real provider send are not yet verified by a person; use made-up data only.
 
 ## 1. Architectural style
 
@@ -71,7 +71,7 @@ Rules:
 ## 5. Runtime and process model
 
 - Single uvicorn process, loopback only.
-- SQLite in WAL mode with `foreign_keys=ON` and a 5 s busy timeout.
+- SQLite in WAL mode with `foreign_keys=ON` and a 30 s busy timeout.
 - Startup is fail-closed: keyring, migrations and token must succeed or the app refuses to serve.
 - Dev mode adds a plaintext dev token and Vite origin; it is not a production configuration.
 
@@ -106,7 +106,7 @@ backend/app/
   provider_gateway/{contracts,credentials,openai_compatible,registry,gateway,approval_models,approval_service,approval_signatures,preview_service,execution,result_broker,response_validation,schemas}.py
   orchestrator/{agents,schemas,history_schemas,task_models,task_service}.py
   audit_engine/{models,service}.py
-backend/migrations/versions/{0001_initial,0002_documents,0003_document_chunks}.py
+backend/migrations/versions/{0001_initial,0002_documents,0003_document_chunks,0004_workspace_classification,0005_approvals,0006_approval_proof,0007_approval_context,0008_approval_sources,0009_task_runs,0010_disclosure_ledger,0011_app_settings}.py
 backend/tests/{unit,integration,security}
 frontend/src/{app,components,hooks,layouts,lib,pages,services,styles,types}
 frontend/src-tauri/{src,capabilities,icons}

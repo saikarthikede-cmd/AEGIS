@@ -92,7 +92,7 @@ All other API routes require the local token. Development mode writes a plaintex
 
 ### Current desktop UI status
 
-The desktop UI has implemented pages for all 11 current routes. Manual desktop verification
+The desktop UI has implemented pages for all 12 current routes. Manual desktop verification
 is still pending; the backend workflows are covered by API/integration tests. Task Monitor
 shows persisted synchronous execution attempts (not an asynchronous scheduler). Results
 opens encrypted brokered content only after the user selects an item.
@@ -108,7 +108,7 @@ powershell -ExecutionPolicy Bypass -File scripts\package.ps1
 The script builds the backend with PyInstaller, then builds the frontend and Tauri installer. The output is normally:
 
 ```text
-frontend\src-tauri\target\release\bundle\nsis\AEGIS_0.1.0_x64-setup.exe
+frontend\src-tauri\target\release\bundle\nsis\AEGIS_1.2.0_x64-setup.exe
 ```
 
 Install/launch/authenticate/uninstall smoke test in an isolated per-user temporary folder:
@@ -239,10 +239,10 @@ Common issues:
 | **SQLite + SQLAlchemy + Alembic** | Workspace/document/approval/audit metadata and versioned schema migrations. Document text and vectors are stored outside SQLite. |
 | **Windows DPAPI** | Protects the installation master key and persistent API token for the current Windows user. |
 | **`cryptography` / AES-GCM / HKDF** | Authenticated encryption for content blobs and purpose/workspace-separated key derivation. |
-| **PyInstaller (onedir)** | Packages the Python runtime and backend dependencies as a Windows sidecar. Embedding model weights are deliberately excluded. |
+| **PyInstaller (onedir)** | Packages the Python runtime and backend dependencies as a Windows sidecar, including the hash-verified embedding model and the offline name-detection model/data files. |
 | **FastEmbed / ONNX Runtime** | Local CPU inference for the pinned embedding model after explicit provisioning. |
 | **FAISS CPU** | In-memory vector search implementation used to build/query the workspace index; its serialized index artifact is encrypted at rest. |
-| **httpx** | HTTPS transport for the fixed, allowlisted Groq OpenAI-compatible endpoint. The client disables environment proxy inheritance and redirects. |
+| **httpx** | HTTPS transport for the fixed, allowlisted provider endpoints (Groq, Google Gemini, OpenRouter, OpenAI). The client disables environment proxy inheritance and redirects. |
 | **Ed25519** | Tauri-held private key signs the approval challenge; backend verifies the signature against the registered per-process public key. |
 
 ## 10. Main algorithms
@@ -276,7 +276,7 @@ Common issues:
 
 ### 10.5 Provider response handling
 
-- Groq receives only the sanitized task payload, never source filenames, page numbers, chunk IDs, original documents, or the token map.
+- The selected provider receives only the sanitized task payload, never source filenames, page numbers, chunk IDs, original documents, or the token map.
 - `reasoning_effort=low` bounds hidden reasoning for the configured reasoning model; `completion_tokens` is a separate output budget from retrieval/context `max_tokens`.
 - Responses are scanned for sensitive-looking values and prompt-injection patterns, then stored encrypted with validation status and metadata. Validation is heuristic; it does not prove factual correctness.
 

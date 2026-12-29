@@ -1,7 +1,7 @@
 # Product Requirements Document (PRD)
 
-Version: 0.1 (foundation)
-Status: Living document; reflects the January 2027 prototype scope.
+Version: 1.2.0 (release candidate)
+Status: Living document; reflects the v1.2 limited-pilot prototype scope. The manual clean-PC walkthrough, native approval box and a real provider send have not yet been verified by a person; use made-up data only.
 
 ## 1. Objectives
 
@@ -52,7 +52,7 @@ Deterministic, default-deny rules (see `SECURITY_DESIGN`). Outputs allow/deny, r
 
 ### FR-7 Approval + gateway (Phase 4)
 
-One real provider (OpenAI-compatible: Groq/OpenRouter free tiers, xAI Grok later by base URL), credential storage via Windows credential protection, payload hashing, approval binding, exact-payload transmission, timeout/error handling, metadata-only audit.
+Four allowlisted providers (Groq, Google Gemini, OpenRouter, OpenAI), credential storage via Windows Credential Manager, payload hashing, approval binding, exact-payload transmission, timeout/error handling, metadata-only audit. Anthropic and xAI are not supported; new providers require an explicit code/config review.
 
 ### FR-8 Orchestration (Phase 4)
 
@@ -76,7 +76,7 @@ Hash-chained metadata events for ingestion, privacy, policy, approval, request a
 
 ## 5. Out of scope for January 2027
 
-Enterprise identity, multi-user RBAC, OS-wide traffic interception, distributed deployment, knowledge graphs, additional providers beyond the first adapter, independent certification.
+Enterprise identity, multi-user RBAC, OS-wide traffic interception, distributed deployment, knowledge graphs, additional providers beyond the four allowlisted v1.2 adapters, independent certification.
 
 ## 6. Acceptance (Definition of Done)
 
@@ -110,4 +110,4 @@ Negative cases:
 - Agent A cannot see Agent B's restricted context.
 - No sensitive data in ordinary logs.
 
-Current status: items 1–2 (workspace portion) and 18 (audit foundation) are implemented; the rest are scheduled. See `IMPLEMENTATION_STATUS.md`.
+Current status: most specified items are implemented and tested for the v1.2 limited pilot; manual clean-PC, native approval and real-provider send remain unverified by a person. See `IMPLEMENTATION_STATUS.md` and `V1_2_COMPLETION.md`.

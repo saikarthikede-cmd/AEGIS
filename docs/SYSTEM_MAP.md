@@ -17,8 +17,9 @@
   handing them unrestricted access to confidential material. (VERIFIED: `README.md`)
 - **Stack:** Python 3.13 / FastAPI / SQLAlchemy 2 / Alembic / SQLite (metadata only),
   AES-256-GCM + DPAPI encrypted blob store, FAISS + FastEmbed (ONNX, CPU) local
-  retrieval, React 19 + TypeScript + Vite UI, Tauri 2 (Rust) desktop shell, one
-  OpenAI-compatible provider adapter (Groq) that is **dormant by default**.
+  retrieval, React 19 + TypeScript + Vite UI, Tauri 2 (Rust) desktop shell, four
+  OpenAI-compatible provider adapters (Groq, Gemini, OpenRouter, OpenAI) that are
+  **dormant by default**.
   (VERIFIED: `pyproject.toml`, `frontend/package.json`, `frontend/src-tauri/Cargo.toml`)
 - **Repo / run:** From the repository root, run `scripts\setup.ps1`;
   checks `scripts\test.ps1`; dev `scripts\dev.ps1`. (VERIFIED: `README.md`)
@@ -92,7 +93,7 @@ Packaged shell injects `AEGIS_API_TOKEN` (ephemeral) and forces production/stric
 
 ### Guardrail / validation layers
 - Upload type sniffing from bytes, size cap, filename sanitisation, SHA-256 dedupe.
-- Deterministic default-deny policy engine (R0–R10), Strict Local Mode.
+- Deterministic default-deny policy engine (R0–R11), Strict Local Mode.
 - Local PII/secret detection + irreversible redaction / reversible tokenization.
 - Exact-payload preview, Ed25519 Tauri approval (single-use, expiring, hash-bound),
   single gateway with exact-bytes binding; egress disabled by default.

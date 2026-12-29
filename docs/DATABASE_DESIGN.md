@@ -1,6 +1,6 @@
 # Database Design
 
-Engine: SQLite (WAL, `foreign_keys=ON`, 5 s busy timeout)
+Engine: SQLite (WAL, `foreign_keys=ON`, **30 s busy timeout**)
 ORM: SQLAlchemy 2.1 (typed `Mapped`)
 Migrations: Alembic (programmatic upgrade at startup)
 
@@ -94,8 +94,8 @@ and soft-deletes the metadata row.
 | SensitiveFinding | Implemented (P3) | metadata-only spans in encrypted `privacy:<id>:report:v1` blob; no raw secrets |
 | SanitizationRecord | Implemented (P3) | metadata-only actions in encrypted `privacy:<id>:report:v1`; sanitized text in `privacy:<id>:sanitized:v1` |
 | TokenMapping | Implemented (P3) | encrypted `privacy:tokenmap:v1` blob only; never SQLite plaintext |
-| ContextPackage | Implemented (P4) | assembled locally per request; source refs returned; no ledger yet |
-| DisclosureRecord | Partial (P4) | `approvals` (hashes, source IDs, provider, task) + metadata-only audit; cumulative ledger planned |
+| ContextPackage | Implemented (P4) | assembled locally per request; source refs returned; disclosure ledger records hashes/bytes per workspace |
+| DisclosureRecord | Implemented (P4/R11) | `disclosure_ledger` (hashes, provider/task, bytes, decision, cumulative bytes); metadata-only audit mirror |
 | Policy / PolicyDecision | Implemented (P3) | `policy_engine/` (pure functions); decisions metadata-only |
 | Provider | Implemented (P4) | closed registry (no secrets in SQLite); key in Windows Credential Manager |
 | Approval | Implemented (P4) | SQLite metadata-only (`approvals`); exact-payload hash binding |

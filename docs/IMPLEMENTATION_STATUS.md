@@ -83,10 +83,10 @@ A review pass closed foundation gaps:
 | Structure-aware hierarchical chunking | Done | `chunker.py`; unit + integration tests |
 | Duplicate-document handling (on `sha256`) | Done | `409 conflict` default; `allow_duplicate=true` override |
 | Heading extraction (Markdown ATX, DOCX styles) | Done | Breadcrumbs cleaned; parser tests |
-| Isolated-worker parsing with timeout | Not started | Documented follow-up (T1/T11) |
+| Isolated-worker parsing with timeout | Done | `document_engine/parser_worker.py`; hard wall-clock timeout (`AEGIS_PARSER_TIMEOUT_SECONDS`, default 30 s) |
 | OCR for scanned/image-only PDFs | Not started | Reported as empty, not fabricated |
 
-**Known parser limits:** scanned/image-only PDFs yield no extracted text (OCR not included); parsers run in-process, bounded by upload size and format limits but not yet isolated in a worker process. See ADR-005 and KNOWN_LIMITATIONS.
+**Known parser limits:** scanned/image-only PDFs yield no extracted text (OCR not included); parsing runs in a spawned child process with a hard timeout (not an OS-level memory sandbox). See ADR-005 and KNOWN_LIMITATIONS.
 
 ## Phase 2 — verified items
 
@@ -168,9 +168,10 @@ history, not a live asynchronous scheduler.
 | `GET /policies`, `POST /policies/evaluate` (dry run) | Done | Integration + API tests |
 | Privacy regression corpus | Partial | Built-in labelled corpus; large real corpus pending |
 
-**Policy engine:** pure, deterministic, default-deny. Rules R0–R10 cover policy
+**Policy engine:** pure, deterministic, default-deny. Rules R0–R11 cover policy
 version, Strict Local Mode, mode, residual secrets, sanitization, classification,
-provider allowlist, agent allowlist, task, and approval-hash binding. `/policies/evaluate`
+provider allowlist, agent allowlist, task, approval-hash binding and the cumulative
+disclosure cap. `/policies/evaluate`
 is a dry run — it never transmits.
 
 **Sanitization strategy:** secrets (`SECRET_CATEGORIES`) are **irreversibly redacted**
@@ -230,8 +231,8 @@ separate from the context budget; the repeated live request then returned the an
 | PyInstaller onedir sidecar | ✅ Built | `packaging/aegis_backend.spec`; Windows x64; bundles the hash-verified search model |
 | Sidecar smoke test | ✅ Passed | isolated temp data, health/auth, no dev token file; `scripts/smoke_sidecar.ps1` |
 | Tauri release sidecar launch + authenticated readiness | ✅ Implemented | `frontend/src-tauri/src/lib.rs`; release compile check |
-| Tauri installer build + installed-app smoke | ✅ Passed (1.1.0, identity-checked) | NSIS x64 122.5 MiB; isolated install health `ok`, installed build identity `version=1.1.0 commit=2189883`, unauthenticated API `401`, uninstaller completed; install/data dirs absent afterward |
-| Playwright browser suite | Passed locally | Eleven mocked tests and one real-backend integration test. Native Tauri verification remains pending. |
+| Tauri installer build + installed-app smoke | ✅ Passed (1.2.0, identity-checked) | NSIS x64 183.31 MiB; isolated install health `ok`, installed build identity `version=1.2.0 commit=9378c6b`, unauthenticated API `401`, uninstaller completed; install/data dirs absent afterward |
+| Playwright browser suite | Passed locally | Twelve mocked tests and four real-backend integration tests. Native Tauri verification remains pending. |
 | Local pipeline performance baseline | ✅ Measured | `scripts/benchmark.py`; stub embedder, 3.2 KB synthetic input; see `docs/DEMO.md` |
 | Live provider request (G4) | ✅ Passed (one synthetic request) | `scripts/smoke_live_provider.py`; real HTTPS to Groq, policy allow, signed approval, credential from Credential Manager, brokered result, metadata-only audit; raw values absent from payload |
 
@@ -263,4 +264,4 @@ This section records the count at the time of the Phase 5 run. Current suite cou
 - **Review fixes (owner feedback, 2026-12-28):** review items are built from the merged payload masks per body (every token has exactly one item; unmasking all items removes every token; question and source offsets are never compared); an unmatched “Hide this” selection is reported via `unmatched_masks` instead of doing nothing; the name signal is filtered against `data/name_stoplist.txt` plus a pair guard (48 clean office sentences added, person recall unchanged at 63/69); the privacy-engine data files are now bundled by the PyInstaller spec.
 - **B7/D8 Ask page:** the first navigation item is a one-screen flow (add a document → ask → choose destination with confirmation → review → approve → send → answer). Unit tests, a mocked browser E2E, and a real-backend integration E2E (including approve → send → restore with the test-only mocked provider transport) all pass.
 - **B8/D9:** detection targets are guarded by `test_detection_targets.py`. Performance (local, real backend): cold name-model load + first scan 3.52 s; warm scan of 100 KB 2.66 s. Pillow `CVE-2026-137940` has no fixed release (13.0.0 is latest), so the scoped expiring pip-audit exception remains.
-- **Current local verification:** `scripts/test.ps1` passed at commit `fb5accf` (the final v1.2 head): 520 backend tests, 88.51% coverage, 69 frontend tests, 12 browser E2E, 3 real-backend integration E2E, Ruff, TypeScript, ESLint, Lighthouse, Rust, pip-audit and npm audit; exit 0.
+- **Current local verification:** `scripts/test.ps1` passed at commit `0df0bb3` (latest full-suite run before the final docs/clean-PC edits): 596 backend tests, 88.38% coverage, 80 frontend tests, 12 browser E2E, 4 real-backend integration E2E, Ruff, TypeScript, ESLint, Lighthouse, Rust, pip-audit and npm audit; exit 0. A later targeted rerun on 2026-12-30 passed lint/typecheck and affected unit/integration tests.

@@ -11,7 +11,7 @@ Legend: **VERIFIED** = I ran/read it; **INFERRED** = reasoned from evidence;
 |---|---|---|---|---|---|---|---|
 | D1 | Workspace-scoped AES-256-GCM blob store with HKDF per-workspace keys + AAD | `encrypted_storage/blob_store.py:40-75`, `crypto.py:35-71` | Is it correct? Can ciphertext be transplanted between workspaces? Is key derivation sound? | (a) single master key, no per-workspace derivation; (b) per-workspace random key file; (c) current HKDF+AAD | `test_blob_store.py::test_cross_workspace_copy_cannot_be_decrypted`, `test_tampered_blob_is_rejected`; `test_workspace_isolation.py` — VERIFIED pass | KEEP | 1 |
 | D2 | DPAPI-wrapped master key + API token custody | `keyring.py:59-118`, `dpapi.py` | Is plaintext ever written? Fail-open on corrupt key? | (a) plaintext key file; (b) DPAPI; (c) TPM | `test_keyring.py::test_master_key_is_not_stored_in_plaintext`, `test_corrupt_master_key_fails_closed` — VERIFIED pass | KEEP | 1 |
-| D3 | Deterministic default-deny policy engine (R0–R10) | `policy_engine/engine.py` | Is it fail-closed? Deterministic? Complete? | (a) LLM-judged policy; (b) rules DSL; (c) current | `test_policy_engine.py` full rule matrix — VERIFIED pass | KEEP | 1 |
+| D3 | Deterministic default-deny policy engine (R0–R11) | `policy_engine/engine.py` | Is it fail-closed? Deterministic? Complete? | (a) LLM-judged policy; (b) rules DSL; (c) current | `test_policy_engine.py` full rule matrix, incl. R11 cumulative disclosure cap — VERIFIED pass | KEEP | 1 |
 | D4 | Tauri-mediated Ed25519 approval, single-use, hash-bound | `approval_signatures.py`, `approval_service.py:188-208`, `lib.rs:54-77` | Can a local token forge approval? Replay? | (a) token-only approval; (b) auto-approve on allow; (c) signed challenge | `test_approval_api.py::test_forged_approval_signature_is_rejected`; `test_provider_gateway.py::test_gateway_transmits_once_only_with_all_controls` — VERIFIED pass | KEEP | 1 |
 | D5 | **Blob-store path traversal (CWE-22) on Windows** | `blob_store.py:36-41` used `root / workspace_id` with no validation; reachable via `/intelligence/index` and `/search` because those routes never resolved the workspace | Does a crafted workspace id escape the store root? | (a) validate id charset + resolve-check; (b) hash the id to a fixed name; (c) both | **Probe** `probe_api_backslash.py`: `..%5c..%5cescape` returned **200 and wrote a `.bin` outside `blobs/`** (VERIFIED FAIL). After fix: **404**, no file created; `test_workspace_id_cannot_escape_store_root`, `test_index_route_rejects_encoded_backslash_traversal` — VERIFIED pass | **REPLACE** (fixed) | 1 |
 | D6 | **Audit hash chain forks under concurrent writes** | `audit_engine/service.py` read the tail then appended within the caller's transaction; pysqlite deferred transactions let two writers read the same tail | Can two writers read the same prev_hash? Does the chain stay valid? | (a) process-global lock held to commit; (b) `BEGIN IMMEDIATE` per transaction; (c) DB-level `entry_hash` unique constraint only | **Probe** `probe_real_record_event.py` (synchronised real `record_event`): `chain_ok=False, first_bad_seq=2` (VERIFIED FAIL). Fix (b) applied: `test_concurrent_appends_preserve_a_single_hash_chain` and `probe_api_race.py` (250 concurrent creates) → `chain_ok=True` — VERIFIED pass | **REPLACE** (fixed) | 2 |
@@ -25,14 +25,17 @@ Legend: **VERIFIED** = I ran/read it; **INFERRED** = reasoned from evidence;
 | D14 | No rate limiting on the local API | grep found none; `KNOWN_LIMITATIONS` | Loopback abuse / resource exhaustion? | (a) token-bucket middleware; (b) rely on loopback; (c) OS ACL | No control exists; loopback + token is the only barrier — INFERRED | ESCALATE (accepted residual for single-user) | 1 |
 | D15 | In-process parsers, no isolated worker/OCR | `document_engine/service.py:189-194` | Hostile file CPU/memory? | (a) subprocess with timeout; (b) in-process with limits; (c) WASM | Limits enforced (pages, zip entries/ratio); no hard timeout — VERIFIED by reading; documented T1/T11 | ESCALATE (documented follow-up) | 1 |
 
-## What was kept, replaced, escalated
+## What was kept, replaced, escalated, and later resolved
 
 - **Kept (proven sound):** D1–D4, D9, D10–D12. The crypto, key custody, policy,
   approval, auth, validation and dormant-egress designs are coherent and test-backed.
 - **Replaced (real defects, fixed and re-tested):** D5 path traversal, D6 audit-chain
   fork, D7 detector DoS, D8 per-request model rebuild.
-- **Escalated (open, documented):** D13 audit anchoring, D14 rate limiting,
-  D15 isolated parsing/OCR. These are product/roadmap decisions, not silent bugs.
+- **Resolved after this review's baseline:** D13 audit anchoring remains a documented
+  residual (remote anchoring is still absent); D14 rate limiting was implemented; D15
+  parser isolation/hard timeouts were implemented, while OCR remains out of scope.
+  The original D13–D15 rows below describe their 2026-12-04 baseline assessment.
+
 
 ## Alternatives tables (condensed for the replaced items)
 

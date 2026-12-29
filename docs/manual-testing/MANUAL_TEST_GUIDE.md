@@ -8,7 +8,7 @@ External transmission stays disabled.**
 
 ## Current manual-verification status
 
-- Automated backend tests: 525 passing in the latest recorded run (2026-12-29).
+- Automated backend tests: 596 passing in the latest recorded run (2026-12-29).
 - Automated frontend tests: 80 passing; ESLint, typecheck and production build pass.
 - Playwright browser E2E: 12 tests pass, including axe WCAG 2.1/2.2 A/AA on all 12 routes,
   plus 4 real-backend integration tests.
