@@ -1,7 +1,7 @@
 # Implementation Status
 
-Last updated: 2026-12-29 (v1.2 release candidate, verified in this workspace)
-This file reflects **tested** reality, not intent. Latest verification (2026-12-29, `release/v1.2`): **596 backend tests**;
+All build/test numbers above are snapshots from 2026-12-30 at `2e5c0c6` unless another commit/date is stated.
+This file reflects **tested** reality, not intent. Latest verification (2026-12-30, `2e5c0c6`): **597 backend tests**;
 coverage 88.38%; 80 frontend unit tests; Ruff/ESLint clean; frontend typecheck/build clean.
 Twelve mocked Playwright tests and four real-backend integration tests pass. Lighthouse CI
 budgets pass. The packaged sidecar was rebuilt with the bundled, hash-verified search
@@ -24,10 +24,10 @@ remain out of scope/pending.
 | Phase | Scope | Status |
 |---|---|---|
 | 0 | Repository, backend, frontend, Tauri shell, encrypted storage, workspaces, audit, health | Complete; desktop launch validated |
-| 1 | Documents: upload, parse PDF/DOCX/TXT, metadata, provenance | Complete; current suite 596 backend tests passing |
-| 2 | Local intelligence: chunk, fastembed, FAISS, retrieval | Complete; search model bundled in the installer; current suite 596 backend tests passing |
-| 3 | Privacy engine: detection, redaction, tokenization, policy, Strict Local Mode | Complete; masked output is not re-detected; current suite 596 backend tests passing |
-| 4 | Provider gateway, approval binding, multiple providers, agents | Complete for the main flow (sending default OFF; user-controlled switch in Settings); current suite 596 backend tests passing |
+| 1 | Documents: upload, parse PDF/DOCX/TXT, metadata, provenance | Complete; current suite 597 backend tests passing |
+| 2 | Local intelligence: chunk, fastembed, FAISS, retrieval | Complete; search model bundled in the installer; current suite 597 backend tests passing |
+| 3 | Privacy engine: detection, redaction, tokenization, policy, Strict Local Mode | Complete; masked output is not re-detected; current suite 597 backend tests passing |
+| 4 | Provider gateway, approval binding, multiple providers, agents | Complete for the main flow (sending default OFF; user-controlled switch in Settings); current suite 597 backend tests passing |
 | 5 | Integration, security regression suite, packaging, demo | Complete for the automated suite; clean-PC test and G5 remain person/pending |
 | 6 | User-facing workflow completion | All 12 routes implemented, including the v1.2 Ask one-screen flow; workspace mode/classification editable; Playwright E2E + axe pass; manual desktop verification pending |
 | v1.2 | Detection quality + company word list + one screen | Complete on `release/v1.2` (D1–D9); see the v1.2 progress snapshot and `docs/V1_2_COMPLETION.md`. |
@@ -53,7 +53,7 @@ remain out of scope/pending.
 | 15 | React app shell, navigation, dashboard, workspaces, settings | `npm run build` succeeds |
 | 16 | Current desktop workflows | All 12 navigation routes render implemented pages; Playwright E2E + axe pass; manual desktop verification pending |
 | 17 | Tauri 2 shell configuration and icons | `cargo check` exit 0; `npm run tauri dev` launched a responding window |
-| 18 | Automated test suite + CI | 596 backend tests + 80 frontend unit tests; ESLint, Playwright mocked + real-backend E2E, Lighthouse, backend/frontend/Rust checks in CI |
+| 18 | Automated test suite + CI | 597 backend tests + 80 frontend unit tests; ESLint, Playwright mocked + real-backend E2E, Lighthouse, backend/frontend/Rust checks in CI |
 
 ## Post-foundation hardening (2026-12-03)
 
@@ -131,7 +131,7 @@ verification remains pending.
 | Task Monitor: actual execution attempts | Implemented; backend endpoint tests passing; synchronous history only |
 | Results: metadata index + encrypted detail view | Implemented; endpoint tests cover encrypted result registration/list metadata |
 | Execution recording | Implemented; records blocked/completed/failed with safe codes |
-| Backend checks | Passing | 596 backend tests; coverage 88.38% (gate 85%); Ruff clean |
+| Backend checks | Passing | 597 backend tests; coverage 88.38% (gate 85%); Ruff clean |
 | Frontend checks | Passing | ESLint clean; `tsc --noEmit` + `vite build` clean; 80 frontend unit tests passing |
 | Browser UI / accessibility checks | Passing locally | 12 mocked Playwright tests + 4 real-backend integration; axe WCAG 2.1+2.2 AA on all 12 routes |
 
@@ -243,7 +243,7 @@ can be verified by automation is done.
 ### Phase 5 verification snapshot (2026-12-04; historical)
 
 This section records the count at the time of the Phase 5 run. Current suite counts are
-596 backend tests and 80 frontend unit tests, verified 2026-12-29 on `release/v1.2`.
+597 backend tests and 80 frontend unit tests, verified 2026-12-30 at `2e5c0c6`.
 
 - Historical backend tests: 236 passing (219 prior + 17 new Phase 5 tests).
 - Frontend tests: 12 passing (9 prior + 3 token retry tests).
@@ -268,4 +268,4 @@ This section records the count at the time of the Phase 5 run. Current suite cou
 - **Review fixes (owner feedback, 2026-12-28):** review items are built from the merged payload masks per body (every token has exactly one item; unmasking all items removes every token; question and source offsets are never compared); an unmatched “Hide this” selection is reported via `unmatched_masks` instead of doing nothing; the name signal is filtered against `data/name_stoplist.txt` plus a pair guard (48 clean office sentences added, person recall unchanged at 63/69); the privacy-engine data files are now bundled by the PyInstaller spec.
 - **B7/D8 Ask page:** the first navigation item is a one-screen flow (add a document → ask → choose destination with confirmation → review → approve → send → answer). Unit tests, a mocked browser E2E, and a real-backend integration E2E (including approve → send → restore with the test-only mocked provider transport) all pass.
 - **B8/D9:** detection targets are guarded by `test_detection_targets.py`. Performance (local, real backend): cold name-model load + first scan 3.52 s; warm scan of 100 KB 2.66 s. Pillow `CVE-2026-137940` has no fixed release (13.0.0 is latest), so the scoped expiring pip-audit exception remains.
-- **Current local verification:** `scripts/test.ps1` passed at commit `0df0bb3` (latest full-suite run before the final docs/clean-PC edits): 596 backend tests, 88.38% coverage, 80 frontend tests, 12 browser E2E, 4 real-backend integration E2E, Ruff, TypeScript, ESLint, Lighthouse, Rust, pip-audit and npm audit; exit 0. A later targeted rerun on 2026-12-30 passed lint/typecheck and affected unit/integration tests.
+- **Current local verification:** `scripts/test.ps1` passed at commit `2e5c0c6` (2026-12-30): 597 backend tests, 88.38% coverage, 80 frontend tests, 12 browser E2E, 4 real-backend integration E2E, Ruff, TypeScript, ESLint, Lighthouse, Rust, pip-audit and npm audit; exit 0.

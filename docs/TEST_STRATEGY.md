@@ -10,7 +10,7 @@
 
 Run: `scripts\test.ps1` or `.\.venv\Scripts\python.exe -m pytest`
 
-**596 backend tests passing** (v1.2), plus **80 frontend unit tests** (`npm run test` in
+**597 backend tests passing** (v1.2, 2026-12-30 at `2e5c0c6`), plus **80 frontend unit tests** (`npm run test` in
 `frontend/`), **12 mocked Playwright browser tests** and **4 real-backend integration
 tests**. Exact counts are recorded in `IMPLEMENTATION_STATUS.md` after each run.
 

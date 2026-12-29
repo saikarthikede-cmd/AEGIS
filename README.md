@@ -2,7 +2,7 @@
 
 **Privacy-preserving AI context orchestration platform** — local-first desktop software that lets you use external AI models without handing them unrestricted access to confidential organizational information.
 
-> **Status: limited pilot, unsigned; v1.2 — trustworthy detection and one screen.** The full local flow works on one screen (**Ask**): add a document, ask a question, choose where it may go, review the masked payload, approve it, send it, and read the restored answer. Sending is off by default; any user turns it on in **Settings** after a native Windows confirmation, and until then the execute route fails closed. v1.2 adds offline person-name detection (Presidio + bundled spaCy, fail-closed) and Indian-identifier detection (Aadhaar, PAN, GSTIN, IFSC, bank account, UPI, Indian mobile). v1.2 is still for **made-up data only**; the owner's held-out name check is the meaningful generalization test, and the clean-PC test is not yet run by a person. Manual desktop (Tauri) verification remains pending; no certification or independent pen test is claimed. Current verified tests: **596 backend, 80 frontend unit, 12 mocked Playwright E2E, 4 real-backend integration E2E** (2026-12-29). See [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md).
+> **Status: limited pilot, unsigned; v1.2 — trustworthy detection and one screen.** The full local flow works on one screen (**Ask**): add a document, ask a question, choose where it may go, review the masked payload, approve it, send it, and read the restored answer. Sending is off by default; any user turns it on in **Settings** after a native Windows confirmation, and until then the execute route fails closed. v1.2 adds offline person-name detection (Presidio + bundled spaCy, fail-closed) and Indian-identifier detection (Aadhaar, PAN, GSTIN, IFSC, bank account, UPI, Indian mobile). v1.2 is still for **made-up data only**; the owner's held-out name check is the meaningful generalization test, and the clean-PC test is not yet run by a person. Manual desktop (Tauri) verification remains pending; no certification or independent pen test is claimed. Current verified tests: **597 backend, 80 frontend unit, 12 mocked Playwright E2E, 4 real-backend integration E2E** (2026-12-30, `2e5c0c6`). See [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md).
 
 ---
 
@@ -11,7 +11,7 @@
 | Capability | State |
 |---|---|
 | Tauri 2 + React 19 + TypeScript desktop shell | Implemented, builds and launches |
-| FastAPI local backend bound to `127.0.0.1` | Implemented, 596 backend tests passing |
+| FastAPI local backend bound to `127.0.0.1` | Implemented, 597 backend tests passing |
 | Ask: one-screen add → ask → review → approve → send → answer | Implemented (v1.2 D8); unit, mocked browser E2E and real-backend integration E2E pass |
 | Workspace create / list / rename / delete | Implemented and tested; UI sets mode and classification with a confirmation when loosening |
 | Documents: upload, parse, inspect, delete | Implemented in desktop UI (manual verification pending) |

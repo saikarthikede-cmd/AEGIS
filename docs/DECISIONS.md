@@ -1,8 +1,8 @@
 # DECISIONS — principal-engineer review log
 
 > Historical review log initiated 2026-12-04. Its baseline test count and coverage are
-> point-in-time measurements, not current status. Current verified suite: 596 backend
-> tests, 80 frontend tests; coverage 88.38% (2026-12-29, `release/v1.2`).
+> point-in-time measurements, not current status. Current verified suite: 597 backend
+> tests, 80 frontend tests; coverage 88.38% (2026-12-30, `2e5c0c6`).
 
 Legend: **VERIFIED** = I ran/read it; **INFERRED** = reasoned from evidence;
 **UNKNOWN** = not established. Baseline: 236 backend tests passing, 87% coverage.

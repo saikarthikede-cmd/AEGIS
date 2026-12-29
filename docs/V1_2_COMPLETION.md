@@ -154,7 +154,7 @@ human (clean-PC test, native dialog); **N/A** = not in v1.2 by design.
 | D-2 v1.1 regression tests | Done | `test_v11_regression.py` |
 | D-3 documents match code | Done | docs updated (this run) |
 | D-4 clean-PC checklist | Done | `demo/CLEAN_PC_TEST.md` |
-| E1 `scripts/test.ps1` exit 0 | Done | 596 backend tests, 88.38% coverage, 80 frontend, 12 browser E2E, 4 integration; exit 0 |
+| E1 `scripts/test.ps1` exit 0 | Done | 597 backend tests, 88.38% coverage, 80 frontend, 12 browser E2E, 4 integration; exit 0 (2026-12-30 at `2e5c0c6`) |
 | E2 `verify_no_raw_values.py` passes | Done | self-test + flow exit 0 |
 | E3 backend suite three times | Done | three runs exit 0 |
 | E4 Pillow check | Done | 13.0.0 still latest; exception stays |

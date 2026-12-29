@@ -60,7 +60,7 @@ Setup creates `.venv`, installs the Python and frontend dependencies, and genera
 powershell -ExecutionPolicy Bypass -File scripts\test.ps1
 ```
 
-Current verified test baseline: **596 backend tests** and **80 frontend unit tests**, plus **12 mocked Playwright E2E and 4 real-backend UI integration E2E** (axe accessibility on all 12 routes); Ruff, ESLint, TypeScript check and production build pass. The full `scripts/test.ps1` also checks Rust and dependency audits. A Starlette/httpx deprecation warning may appear; it is not a test failure.
+Current verified test baseline: **597 backend tests** and **80 frontend unit tests**, plus **12 mocked Playwright E2E and 4 real-backend UI integration E2E** (axe accessibility on all 12 routes); Ruff, ESLint, TypeScript check and production build pass. The full `scripts/test.ps1` also checks Rust and dependency audits. A Starlette/httpx deprecation warning may appear; it is not a test failure.
 
 ### Optional: provision the local embedding model
 
