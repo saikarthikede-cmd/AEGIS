@@ -1,7 +1,7 @@
 # Implementation Status
 
-All build/test numbers above are snapshots from 2026-12-30 at `2e5c0c6` unless another commit/date is stated.
-This file reflects **tested** reality, not intent. Latest verification (2026-12-30, `2e5c0c6`): **597 backend tests**;
+All build/test numbers above are snapshots from 2026-12-30 at `1bee96c` unless another commit/date is stated.
+This file reflects **tested** reality, not intent. Latest verification (2026-12-30, `1bee96c`): **597 backend tests**;
 coverage 88.38%; 80 frontend unit tests; Ruff/ESLint clean; frontend typecheck/build clean.
 Twelve mocked Playwright tests and four real-backend integration tests pass. Lighthouse CI
 budgets pass. The packaged sidecar was rebuilt with the bundled, hash-verified search
@@ -243,7 +243,7 @@ can be verified by automation is done.
 ### Phase 5 verification snapshot (2026-12-04; historical)
 
 This section records the count at the time of the Phase 5 run. Current suite counts are
-597 backend tests and 80 frontend unit tests, verified 2026-12-30 at `2e5c0c6`.
+597 backend tests and 80 frontend unit tests, verified 2026-12-30 at `1bee96c`.
 
 - Historical backend tests: 236 passing (219 prior + 17 new Phase 5 tests).
 - Frontend tests: 12 passing (9 prior + 3 token retry tests).
@@ -268,4 +268,4 @@ This section records the count at the time of the Phase 5 run. Current suite cou
 - **Review fixes (owner feedback, 2026-12-28):** review items are built from the merged payload masks per body (every token has exactly one item; unmasking all items removes every token; question and source offsets are never compared); an unmatched “Hide this” selection is reported via `unmatched_masks` instead of doing nothing; the name signal is filtered against `data/name_stoplist.txt` plus a pair guard (48 clean office sentences added, person recall unchanged at 63/69); the privacy-engine data files are now bundled by the PyInstaller spec.
 - **B7/D8 Ask page:** the first navigation item is a one-screen flow (add a document → ask → choose destination with confirmation → review → approve → send → answer). Unit tests, a mocked browser E2E, and a real-backend integration E2E (including approve → send → restore with the test-only mocked provider transport) all pass.
 - **B8/D9:** detection targets are guarded by `test_detection_targets.py`. Final scorer (with pinned model cache) is **223/229 overall**, **63/69 person**, with **1/157 clean false positive** (`clean-63`); other detection kinds passed 100%. Performance (local, real backend): cold name-model load + first scan 3.52 s; warm scan of 100 KB 2.66 s. Pillow `CVE-2026-137940` has no fixed release (13.0.0 is latest), so the scoped expiring pip-audit exception remains.
-- **Current local verification:** `scripts/test.ps1` passed at commit `2e5c0c6` (2026-12-30): 597 backend tests, 88.38% coverage, 80 frontend tests, 12 browser E2E, 4 real-backend integration E2E, Ruff, TypeScript, ESLint, Lighthouse, Rust, pip-audit and npm audit; exit 0.
+- **Current local verification:** `scripts/test.ps1` passed at commit `1bee96c` (2026-12-30): 597 backend tests, 88.38% coverage, 80 frontend tests, 12 browser E2E, 4 real-backend integration E2E, Ruff, TypeScript, ESLint, Lighthouse, Rust, pip-audit and npm audit; exit 0.
