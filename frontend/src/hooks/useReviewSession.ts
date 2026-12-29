@@ -36,6 +36,7 @@ export interface ReviewSession {
   error: string | null;
   errorCode: string | null;
   notice: string | null;
+  unmatchedMasks: string[];
   busy: boolean;
   selectedText: string;
   extraMasks: string[];
@@ -78,6 +79,7 @@ export function useReviewSession(context: ReviewContext): ReviewSession {
   const [error, setError] = useState<string | null>(null);
   const [errorCode, setErrorCode] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [unmatchedMasks, setUnmatchedMasks] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [selectedText, setSelectedText] = useState("");
   const [extraMasks, setExtraMasks] = useState<string[]>([]);
@@ -130,6 +132,7 @@ export function useReviewSession(context: ReviewContext): ReviewSession {
         if (seq !== requestSeq.current) return null;
         previewRef.current = updated;
         setPreview(updated);
+        setUnmatchedMasks(updated.unmatched_masks ?? []);
         // Any review change returns the stage to "not approved".
         setStage("pending");
         return updated;
@@ -315,6 +318,7 @@ export function useReviewSession(context: ReviewContext): ReviewSession {
     setStage("pending");
     setResult(null);
     setErrorCode(null);
+    setUnmatchedMasks([]);
     setSelectedText("");
     setRevealed({});
     setShowExactBytes(false);
@@ -338,6 +342,7 @@ export function useReviewSession(context: ReviewContext): ReviewSession {
     error,
     errorCode,
     notice,
+    unmatchedMasks,
     busy,
     selectedText,
     extraMasks,

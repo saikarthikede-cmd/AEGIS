@@ -81,7 +81,7 @@ including real user data. This guide is not evidence that these manual checks ha
 powershell -ExecutionPolicy Bypass -File scripts\test.ps1
 ```
 
-Expected latest verified counts: **525 backend tests**, **80 frontend tests**. The script
+Expected latest verified counts: **596 backend tests**, **80 frontend tests**. The script
 also checks coverage, Ruff, TypeScript, frontend build, Rust and dependency audits. A
 Starlette/httpx deprecation warning may appear and is not a failure.
 

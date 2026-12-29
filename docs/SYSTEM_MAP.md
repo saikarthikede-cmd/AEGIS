@@ -2,9 +2,9 @@
 
 > **Point-in-time snapshot, measured 2026-12-04.** This review artifact is historical, not
 > the current release-status source. Test counts, frontend route coverage and bundle sizes
-> below describe that review snapshot. Current tested status: 264 backend tests and 19
-> frontend tests (verified 2026-12-07); consult `docs/IMPLEMENTATION_STATUS.md` and rerun
-> checks before release.
+> below describe that review snapshot. Current tested status: 596 backend tests and 80
+> frontend tests (verified 2026-12-29 on `release/v1.2`); consult
+> `docs/IMPLEMENTATION_STATUS.md` and rerun checks before release.
 
 > Produced by a principal-engineer review board. Every claim below is labelled
 > **VERIFIED** (I ran it or read the file), **INFERRED** (reasoned from evidence),
@@ -160,8 +160,8 @@ reads credential → transmit once → validate/store response. (VERIFIED: `prev
 
 Baseline at review start was 236 backend tests; a prior review added regression
  tests. The final 2026-12-04 audit snapshot re-verified **255 passed** with 88% coverage.
-These are historical measurements, not current counts; current local run on 2026-12-07:
-264 backend tests, 19 frontend tests, 87.90% backend coverage.
+These are historical measurements, not current counts; current local run on 2026-12-29:
+596 backend tests, 80 frontend tests, 88.38% backend coverage (`release/v1.2`).
 
 ## 6. Known gaps carried into this review (from the repo's own docs, VERIFIED)
 - SQLite not encrypted; DPAPI user-bound not hardware-bound; secure delete best-effort.

@@ -223,19 +223,16 @@ export function AskPage() {
   }
 
   function changeTask(value: string) {
-    if (session.extraMasks.length > 0) clearMasks("you changed the task purpose");
     setTask(value);
     session.reset();
   }
 
   function changeAgent(value: Agent) {
-    if (session.extraMasks.length > 0) clearMasks("you changed the reviewer");
     setAgent(value);
     session.reset();
   }
 
   function changeProvider(value: string) {
-    if (session.extraMasks.length > 0) clearMasks("you changed the provider");
     setProviderName(value);
     session.reset();
   }

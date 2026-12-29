@@ -10,7 +10,7 @@
 
 Run: `scripts\test.ps1` or `.\.venv\Scripts\python.exe -m pytest`
 
-**525 backend tests passing** (v1.2), plus **80 frontend unit tests** (`npm run test` in
+**596 backend tests passing** (v1.2), plus **80 frontend unit tests** (`npm run test` in
 `frontend/`), **12 mocked Playwright browser tests** and **4 real-backend integration
 tests**. Exact counts are recorded in `IMPLEMENTATION_STATUS.md` after each run.
 
@@ -65,7 +65,7 @@ CI runs both suites on every push and pull request (`.github/workflows/ci.yml`).
 
 ### Phase 3 — Policy & Strict Local Mode (implemented)
 - Policy matrix: every rule allow/deny; default deny; policy-version invalidation. **Done.**
-- Per-agent package isolation. **Done (static agent scoping).** Cumulative disclosure-ledger accumulation **pending**.
+- Per-agent package isolation. **Done (static agent scoping).** Cumulative disclosure-ledger accumulation **done (R11)**.
 - Strict Local Mode enforcement + fail-closed behaviour. **Done (R1).**
 
 ### Phase 4 — Gateway & orchestration (implemented, dormant)

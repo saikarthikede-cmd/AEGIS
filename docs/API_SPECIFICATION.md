@@ -364,6 +364,16 @@ Requires auth. Returns paginated result metadata for the workspace. Result conte
 remains in encrypted blob storage and is retrieved through the existing
 `GET /workspaces/{workspace_id}/results/{result_id}` endpoint.
 
+### GET /workspaces/{workspace_id}/results/{result_id}?restore=true
+
+Requires auth. Returns the stored (tokenized) `text` plus `restored_text`,
+`restored_count` and `unresolved_count`. Only tokens that appeared in the approved
+payload are restored (from the stored `payload_tokens`); altered, unknown or
+not-in-payload tokens are left as they are. An `unsupported` result is never restored
+(the masked text is returned with `restored_count` 0). `restored_text` exists only in
+this response: it is never written to a log, audit event, task record, database or later
+payload.
+
 ### GET /policies
 
 Requires auth. Returns the active policy version, allowlisted providers and agents,
@@ -459,6 +469,29 @@ source references and a base64 challenge for the desktop shell to sign.
 Outbound payloads use opaque `[Source N]` labels; filenames/page numbers appear only
 in `source_refs` (local display). Secrets are `[REDACTED:…]`; reversible PII is
 `[[AEGIS:TOKEN:…]]`.
+
+The request may also carry D6 review controls:
+- `extra_masks: string[]` (max 50, each 2–200 chars): literal text to hide; each becomes a `USER_MARKED` finding in the question and sources. Any text not found is returned in `unmatched_masks` and is not hidden.
+- `unmask: string[]` (max 200 item ids): reversible tokens to leave as raw text for this send only. Secrets have no token and can never be unmasked.
+
+The response adds `items: [{id, category, label, action, count, can_unmask}]` (built
+from the merged payload masks, no raw values) and `unmatched_masks: string[]`. Any
+change creates a new preview, hash and approval; the earlier pending approval is
+rejected through the existing path, with `approval.preview_replaced` and
+`privacy.review_changed` (counts only) audit events.
+
+### GET /privacy/name-detection-status
+
+Requires auth. Returns `{ status, message }` where `status` is `loading`, `ready`,
+`unavailable` or `disabled`. Safe: no model path or content. Health never waits for the
+model; the UI shows "Preparing name detection" while it loads and a plain explanation if
+it is unavailable.
+
+### POST /workspaces/{workspace_id}/privacy/reveal
+
+Requires auth. Request `{ "token": "[[AEGIS:TOKEN:…]]" }`. Returns `{ "value": "…" }` for
+a reversible token in this workspace's map. Secrets have no token, so they can never be
+revealed. Never logged or audited with the value; `409 token_not_revealable` otherwise.
 
 ### POST /approvals/desktop-key
 

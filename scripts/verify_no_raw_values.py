@@ -207,14 +207,16 @@ def run_flow_and_scan(data_dir: Path) -> ScanResult:
 
         body = request.content.decode("utf-8")
         tokens = _re.findall(r"\[\[AEGIS:TOKEN:[0-9a-f]{32}\]\]", body)
-        reference = f" The stored contact is {tokens[0]}." if tokens else ""
+        # Echo all complete payload tokens so the verifier proves restore for a
+        # person name and an email; complete tokens are safe by construction.
+        references = " ".join(tokens)
+        reference = f" Local references: {references}." if references else ""
+        answer = "Synthetic verification answer." + reference
         return httpx.Response(
             200,
             json={
                 "model": "verify-mock",
-                "choices": [
-                    {"message": {"content": "Synthetic verification answer." + reference}}
-                ],
+                "choices": [{"message": {"content": answer}}],
                 "usage": {"total_tokens": 8},
             },
         )
@@ -397,6 +399,9 @@ def run_flow_and_scan(data_dir: Path) -> ScanResult:
             restored_body = restored.json()
             assert restored_body.get("restored_count", 0) >= 1, (
                 "restore did not return any real value"
+            )
+            assert RAW_PERSON in restored_body.get("restored_text", ""), (
+                "the made-up person token was not restored in the answer"
             )
 
             # Second question in the same workspace: the first answer's restored

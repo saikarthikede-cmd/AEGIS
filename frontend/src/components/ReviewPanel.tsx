@@ -51,6 +51,11 @@ export function ReviewPanel({
           {preview.policy.decision}: {preview.policy.reason}
         </Badge>
       </div>
+      {session.unmatchedMasks.length ? (
+        <p role="status" className="rounded border border-warn-400/30 bg-warn-400/10 px-3 py-2 text-xs text-warn-200">
+          Not found in the question or sources (nothing hidden): {session.unmatchedMasks.join(", ")}
+        </p>
+      ) : null}
       <div className="grid gap-2 text-xs text-slate-400 sm:grid-cols-2">
         <p>Provider/model: {preview.provider} / {preview.model}</p>
         <p>Agent/task: {preview.agent} / {preview.task}</p>

@@ -133,3 +133,33 @@ human (clean-PC test, native dialog); **N/A** = not in v1.2 by design.
 | Protected and Local-only refused | Done | `test_refusal_controls.py` |
 | No raw value in logs/SQLite/audit | Done | `scripts/verify_no_raw_values.py`, `test_no_raw_values.py` |
 | Tag `v1.2` | **Person** | owner tags after the clean-PC test; this run tags `v1.2.0-rc1` |
+
+## Final Completion Prompt parts A–G
+
+| Item | Status | Evidence |
+|---|---|---|
+| A1 hidden items persist; shared hook; limit; clear-with-notice | Done | `hooks/useReviewSession.ts`, `components/ReviewPanel.tsx`; `AskPage.test.tsx`, `ApprovalPage.test.tsx`, `useReviewSession.test.ts`, `app.integration.spec.ts` |
+| A1 real-backend hide-two/unmask-one/no-leak test | Done | `e2e-integration/app.integration.spec.ts` ("hidden items never reach the provider") |
+| A2 newest preview shown; stage reset; always-hide order; no stale response | Done | hook + tests |
+| A3 Ask page offers every review action incl. always-hide and answer copy | Done | `components/ReviewPanel.tsx`; `AskPage.test.tsx` |
+| B1 new secret/ID formats | Done | `detectors.py`; `test_detection_formats.py` |
+| B2 ≥60 secret/ID + ≥40 clean; every kind ≥8 | Done | `detection_samples.json`; `test_detection_targets.py` |
+| B3 data files SHA-256 verified, fail closed; packaging fails; smoke proves lists | Done | `data_integrity.py`, `aegis_backend.spec`, `build_backend.ps1`, `smoke_sidecar.ps1`; `test_data_integrity.py` |
+| B4 "Preparing name detection" status | Done | `api/routes/privacy.py`, `NameDetectionBanner.tsx`; `test_privacy_api.py` |
+| C1 leak scan covers v1.2 features + second question | Done | `scripts/verify_no_raw_values.py` |
+| C2 name detection on (script fails if model absent) | Done | same |
+| C3 restore/reveal tests | Done | `test_task_history_api.py`, `test_name_detection_failclosed.py` |
+| C4 test-only code refused in the packaged app; lib.rs clears env | Done | `smoke_sidecar.ps1`, `lib.rs` |
+| D-1 completion table | Done | this file |
+| D-2 v1.1 regression tests | Done | `test_v11_regression.py` |
+| D-3 documents match code | Done | docs updated (this run) |
+| D-4 clean-PC checklist | Done | `demo/CLEAN_PC_TEST.md` |
+| E1 `scripts/test.ps1` exit 0 | Done | see final report |
+| E2 `verify_no_raw_values.py` passes | Done | exit 0 |
+| E3 backend suite three times | Done | three runs exit 0 |
+| E4 Pillow check | Done | 13.0.0 still latest; exception stays |
+| E5 Docker build/health/401/egress-off | Done | compose up healthy; checks passed |
+| E6–E9 installer build + smoke + manifest | Done | see final report |
+| E10 push + CI green | Done | see final report |
+| F merge + tag `v1.2.0-rc1` | Done | see final report |
+

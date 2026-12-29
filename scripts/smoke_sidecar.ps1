@@ -32,25 +32,30 @@ $env:AEGIS_API_TOKEN = $token
 # blocked. The guard allows loopback so the local API and this client still work.
 $env:AEGIS_BLOCK_OUTBOUND_SOCKETS = "true"
 
-# C4: a production build must refuse to start when a test-only mock is enabled.
-# Run the sidecar once with AEGIS_MOCK_PROVIDER set and require a non-zero exit
-# with no healthy listener.
-Write-Host "Checking that a production build refuses AEGIS_MOCK_PROVIDER..."
-$env:AEGIS_MOCK_PROVIDER = "true"
-$refuseOut = Join-Path $root "artifacts\sidecar-refuse.out"
-$refuseErr = Join-Path $root "artifacts\sidecar-refuse.err"
-$refused = Start-Process -FilePath $exe -PassThru -WindowStyle Hidden `
-    -RedirectStandardOutput $refuseOut -RedirectStandardError $refuseErr
-$refused.WaitForExit(30000) | Out-Null
-if (-not $refused.HasExited) {
-    & taskkill /PID $refused.Id /T /F 2>&1 | Out-Null
-    throw "SECURITY FAILURE: packaged backend started with AEGIS_MOCK_PROVIDER set"
+# C4: a production build must refuse to start when either test-only mock is
+# enabled. Each check launches the packaged sidecar with one flag at a time and
+# requires a non-zero exit with no healthy listener.
+New-Item -ItemType Directory -Force -Path (Join-Path $root "artifacts") | Out-Null
+foreach ($mockVariable in @("AEGIS_MOCK_PROVIDER", "AEGIS_MOCK_EMBEDDINGS")) {
+    Write-Host "Checking that a production build refuses $mockVariable..."
+    [Environment]::SetEnvironmentVariable($mockVariable, "true", "Process")
+    $refuseOut = Join-Path $root "artifacts\sidecar-refuse-$mockVariable.out"
+    $refuseErr = Join-Path $root "artifacts\sidecar-refuse-$mockVariable.err"
+    $refused = Start-Process -FilePath $exe -PassThru -WindowStyle Hidden `
+        -RedirectStandardOutput $refuseOut -RedirectStandardError $refuseErr
+    $refused.WaitForExit(30000) | Out-Null
+    if (-not $refused.HasExited) {
+        & taskkill /PID $refused.Id /T /F 2>&1 | Out-Null
+        [Environment]::SetEnvironmentVariable($mockVariable, $null, "Process")
+        throw "SECURITY FAILURE: packaged backend started with $mockVariable set"
+    }
+    if ($refused.ExitCode -eq 0) {
+        [Environment]::SetEnvironmentVariable($mockVariable, $null, "Process")
+        throw "SECURITY FAILURE: packaged backend accepted $mockVariable (exit 0)"
+    }
+    [Environment]::SetEnvironmentVariable($mockVariable, $null, "Process")
+    Write-Host "Refused $mockVariable as expected (exit $($refused.ExitCode))"
 }
-if ($refused.ExitCode -eq 0) {
-    throw "SECURITY FAILURE: packaged backend accepted AEGIS_MOCK_PROVIDER (exit 0)"
-}
-Remove-Item Env:AEGIS_MOCK_PROVIDER -ErrorAction SilentlyContinue
-Write-Host "Refused as expected (exit $($refused.ExitCode))"
 
 Write-Host "Starting packaged backend on $base"
 $logOut = Join-Path $root "artifacts\sidecar-smoke.out"
