@@ -125,3 +125,15 @@ def test_detect_refuses_when_any_mandatory_data_file_is_missing(
     monkeypatch.setattr(data_integrity, "DATA_DIR", target)
     with pytest.raises(DataFileError):
         detectors.detect("ordinary synthetic text")
+
+
+def test_detect_empty_text_still_refuses_when_data_file_missing(
+    tmp_path: Path, monkeypatch
+) -> None:
+    from app.privacy_engine import detectors
+
+    target = _copy_data(tmp_path)
+    (target / "indian_names.txt").unlink()
+    monkeypatch.setattr(data_integrity, "DATA_DIR", target)
+    with pytest.raises(DataFileError):
+        detectors.detect("")

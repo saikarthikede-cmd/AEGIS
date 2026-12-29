@@ -598,12 +598,11 @@ def detect(text: str) -> list[Finding]:
     silently reduce masking, even for input that would not otherwise reach that
     detector's list lookup.
     """
-    if not text:
-        return []
-
     from app.privacy_engine.data_integrity import verify_all_data_files
 
     verify_all_data_files()
+    if not text:
+        return []
 
     findings: list[Finding] = []
     findings += _find_private_keys(text)
