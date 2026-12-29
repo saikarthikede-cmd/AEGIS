@@ -219,7 +219,11 @@ spent the entire completion budget on hidden reasoning and returned empty conten
 default, `AEGIS_GROQ_REASONING_EFFORT`), with an explicit completion-token budget
 separate from the context budget; the repeated live request then returned the answer.
 
-## Phase 5 — integration, validation & release (in progress)
+## Phase 5 — integration, validation & release (automated work done; person steps remain)
+
+The only open Phase 5 items require a person: the clean-PC walkthrough, the native
+approval-box click and a real provider send on a clean machine. Everything below that
+can be verified by automation is done.
 
 | Item | Status | Evidence |
 |---|---|---|
