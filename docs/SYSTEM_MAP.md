@@ -47,11 +47,13 @@
 | workspaces | `POST/GET/GET{id}/PATCH{id}/DELETE{id} /workspaces` |
 | documents | `POST/GET /workspaces/{id}/documents`, `POST {doc}/parse`, `GET {doc}/content`, `GET {doc}/chunks`, `GET/DELETE {doc}` |
 | intelligence | `GET /model`, `POST /index`, `POST /search`, `POST /context` |
-| privacy | `POST {doc}/privacy/scan`, `POST {doc}/privacy/sanitize`, `GET {doc}/privacy/sanitized`, `GET {doc}/privacy/report` |
+| privacy | `POST {doc}/privacy/scan`, `POST {doc}/privacy/sanitize`, `GET {doc}/privacy/sanitized`, `GET {doc}/privacy/report`, `POST /workspaces/{id}/privacy/reveal`, `GET /privacy/name-detection-status` |
 | policy | `GET /policies`, `POST /policies/evaluate` (dry run) |
 | approvals | `POST /desktop-key`, `POST /preview`, `POST {id}/approve`, `POST {id}/execute`, `POST {id}/reject` |
-| providers | `GET /groq`, `PUT/DELETE /groq/credential` |
-| results | `GET /workspaces/{id}/results/{result_id}` |
+| providers | `GET /providers`, `GET /providers/{name}`, `PUT/DELETE /providers/{name}/credential`, `PUT /providers/{name}/model` |
+| company-terms | `GET/POST /company-terms`, `POST /company-terms/import`, `POST /company-terms/remove` |
+| egress | `GET /egress`, `POST /egress/challenge`, `POST /egress/enable`, `POST /egress/disable` |
+| results | `GET /workspaces/{id}/results/{result_id}` (`?restore=true` restores payload tokens only) |
 | audit | `GET /audit/events`, `GET /audit/verify`, `GET /audit/disclosures` (cumulative disclosure ledger) |
 | diagnostics | `GET /diagnostics` (local-only redacted bundle) |
 
@@ -74,7 +76,7 @@
   pip-audit. Packaging: pyinstaller.
 - Node: react, react-dom, react-router-dom, @tauri-apps/api; dev tooling vite/vitest.
 - Rust: tauri 2, ed25519-dalek, base64, rand_core, serde_json.
-- Runtime network: only the Groq adapter, allowlisted host, disabled by default.
+- Runtime network: only the provider adapters (Groq, Google Gemini, OpenRouter, OpenAI), each an allowlisted fixed host, disabled by default.
 
 ### Secrets / env vars (VERIFIED: `backend/app/config.py`, `.env.example`)
 `AEGIS_*`: environment, operating_mode, host, port, data_dir, dev_mode, log_level,

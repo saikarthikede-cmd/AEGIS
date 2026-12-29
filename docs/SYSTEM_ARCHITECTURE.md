@@ -86,8 +86,8 @@ Rules:
 | Crypto | `cryptography` 51 AES-256-GCM + HKDF; DPAPI for key custody | Established primitives, OS-bound keys |
 | Embeddings | fastembed (ONNX) — implemented (Phase 2) | Avoids ~2 GB PyTorch; CPU-friendly (ADR-002) |
 | Vector index | FAISS — implemented (Phase 2) | Baseline per spec; behind a `VectorIndex` protocol |
-| Privacy | Presidio + custom recognizers — **Phase 3** | Maintained detectors; no egress |
-| Provider | OpenAI-compatible adapter — **Phase 4** | Covers Groq/OpenRouter free tiers and xAI Grok (ADR-004) |
+| Privacy | Custom deterministic recognizers + Presidio (spaCy `en_core_web_md`, `PERSON` only) — implemented (v1.2) | Offline, fail-closed; no egress |
+| Provider | OpenAI-compatible adapter — implemented; Groq, Google Gemini, OpenRouter, OpenAI | Fixed hosts per provider; exact-bytes approval |
 
 ## 7. Repository layout (actual)
 

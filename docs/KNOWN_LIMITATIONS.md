@@ -12,7 +12,7 @@ This file is intentionally blunt. AEGIS is a technical prototype.
 6. **Provider gateway** — a single controlled gateway with exact-bytes binding and Tauri-mediated, single-use, hash-bound approvals is implemented. The cumulative disclosure ledger is metadata-only and records allowed/denied attempts; no payload content is retained. One synthetic, owner-approved live request (G4) succeeded. No sustained live-provider validation has been performed.
 7. **Agents/orchestration** — two specialized agents, a result broker and response validation exist. **Not** implemented: task decomposition and multi-step orchestration.
 8. **Audit UI** — the Audit Center screen is implemented: it lists metadata-only events (filter by type, paginated) and shows hash-chain integrity via read-only, token-authenticated endpoints. It does not offer remote anchoring or rollback detection.
-9. **Backend packaging** — the Windows x64 PyInstaller onedir sidecar and NSIS installer have passed isolated smoke tests (health `ok`, unauthenticated route `401`, installed app uninstalled afterward). Signing and the remaining release checks are outstanding; do not treat this prototype installer as a production release.
+9. **Backend packaging** — the Windows x64 PyInstaller onedir sidecar and NSIS installer have passed isolated smoke tests (health `ok`, unauthenticated route `401`, installed app uninstalled afterward). Signing and the remaining release checks are outstanding; the clean-PC test has **not yet been run by a person**; do not treat this prototype installer as a production release.
 - **Desktop UI** — all current navigation screens are implemented, including the v1.2 **Ask** one-screen flow (D8: add a document, ask, choose destination, review, approve, send, read the answer). Playwright route/interaction
   coverage and axe WCAG 2.1 A/AA scans pass locally on all 12 routes. Manual desktop/Tauri
   verification remains pending. Task Monitor shows persisted synchronous approved-execution
@@ -31,7 +31,7 @@ This file is intentionally blunt. AEGIS is a technical prototype.
 - **Secure deletion is best effort.** Overwrite-then-unlink does not guarantee removal on SSDs or copy-on-write filesystems.
 - **Single-user model.** No multi-user authentication, RBAC or tenancy isolation beyond workspace keys.
 - **Backup/restore is operator-driven, not automatic.** `aegis-backup export/restore/rotate` provide passphrase-protected encrypted export, restore, and master-key rotation (Windows-only). There is no scheduled backup, no cloud sync, and no continuous replication.
-- **Dependency audit in CI is advisory for Python.** `pip-audit` runs with `continue-on-error: true`; npm audit is run locally by `scripts/test.ps1` but is not currently a CI step.
+- **Dependency audit runs in CI for both ecosystems.** `pip-audit` and `npm audit` are CI steps (no `continue-on-error`), and `scripts/test.ps1` runs both locally. One scoped, expiring exception applies to Pillow `CVE-2026-137940` (no patched release; see DECISIONS.md D18).
 - **Audit log has no remote anchoring.** The hash chain detects edits within the database but not a full-database rollback by an administrator.
 - **Content-Length only.** Bodies without a declared length are not stream-limited yet. Uploads enforce the cap on the read stream (read up to limit + 1), but a full streaming/chunked-upload guard remains for a later phase.
 - **Parser worker is not an OS sandbox.** PDF/DOCX/TXT parsing runs in a spawned child process with a hard timeout. This contains ordinary parser hangs/crashes, but the worker has the same user privileges; memory is not OS-capped and a hostile native-library exploit could still act as the user.
@@ -42,7 +42,7 @@ This file is intentionally blunt. AEGIS is a technical prototype.
 - **No retrieval-quality benchmark yet.** Correctness of ranking is not yet measured against a labelled question set, so relevance is unquantified.
 - **Embedding model weights are bundled in the installer.** `scripts/build_backend.ps1` provisions the pinned public snapshot into the ignored `packaging/model-cache` and hash-verifies it before packaging, so an installed app can index and search with no internet. Source checkouts still provision explicitly; AEGIS never fetches weights implicitly at runtime.
 - **Sending is off by default and any user can switch it on.** The user toggles it in Settings after a native confirmation; the choice is stored locally and governs sending. This is not protection against another user of the same Windows account, and there is no company-wide lock yet.
-- **v1.1 is for made-up data only.** Detection of personal names and Indian identifiers is not good enough yet; that work is planned for v1.2. Do not put real confidential data through this build.
+- **v1.2 is for made-up data only.** Detection is much improved but not good enough to guarantee real confidential data is safe; the owner's clean-PC test, the native approval box and a real provider send are **not yet verified by a person**. Do not put real confidential data through this build.
 - **Detection of names and Indian identifiers is implemented in v1.2.** The v1.1 build lacked this; v1.2 adds Indian identifiers (Aadhaar, PAN, GSTIN, IFSC, bank account, UPI, Indian mobile) and offline person-name detection (Presidio + bundled spaCy model, restricted to `PERSON`).
 - **Detection is not exhaustive.** Pattern/validator/entropy detectors will miss secrets that do not match known formats, and can flag benign high-entropy strings. Precision/recall are measured only on a small built-in corpus; real-world rates are unknown.
 - **Detection has no context understanding.** It cannot tell that a value is public, test-only, or already-rotated; human review remains required.
@@ -68,16 +68,13 @@ This file is intentionally blunt. AEGIS is a technical prototype.
 
 Enterprise identity, organization-wide policy administration, OS-wide traffic enforcement, knowledge graphs, additional providers, distributed deployment, independent certification, advanced re-identification risk analysis.
 
-## For later (not in v1.1)
+## For later (not in v1.2)
 
-Deliberately not built in v1.1. Noted here so they are not silently forgotten:
+Deliberately not built in v1.2. Noted here so they are not silently forgotten:
 
-- **Name and Indian-identifier detection** (personal names, Aadhaar/PAN-style IDs). The current detector is not good enough; planned for v1.2.
-- **Microsoft Presidio** (or another ML/NER detector) and a company word list.
-- **Restoring real values in answers** — the model sees tokens; mapping answers back to the original values is not implemented.
-- **One-screen redesign** of the UI.
 - **Code-file or repository support** as a document source.
-- **Local AI models** for generation (only the local embedding model is used; generation is Groq only).
+- **Local AI models** for generation (only the local embedding model is used; generation goes through the provider gateway, which supports Groq, Google Gemini, OpenRouter and OpenAI).
 - **OCR** for scanned/image-only PDFs.
 - **Audit signing** (the hash chain is not cryptographically signed or remotely anchored) and **login/roles**.
 - **Incremental index updates** (the index is rebuilt per workspace).
+- **Other Indian IDs** (passport, voter ID, driving licence, vehicle number), postal addresses, salaries and money amounts, and IPv6 detection.

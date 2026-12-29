@@ -85,19 +85,31 @@ Approval invalidation triggers: payload byte change, provider change, task chang
 ### 3.1 Implemented detection (local, deterministic, offline)
 
 - Multiple detectors: private keys, API keys, AWS/GitHub/Slack tokens, JWTs,
-  bearer tokens, connection strings, password assignments, emails, phones, private
-  IPv4 addresses, credit cards (Luhn-validated), IBANs (mod-97), SSNs, and
-  high-entropy secrets (Shannon entropy + character-class mix).
-- Detection is regex + validators + entropy, implemented in-process with **no network
-  and no LLM** (ADR-007). The design originally considered Microsoft Presidio; it was
-  not adopted to avoid a heavy `spaCy`/model dependency, and the choice is recorded.
-- Overlap suppression: low-confidence detectors (phone, entropy) skip spans already
-  claimed by stronger detectors.
+  bearer tokens, connection strings, password assignments (config, code, markup,
+  CLI, HTTP-header and SQL forms), emails, phones (US-style and Indian mobile),
+  IPv4 (private and public), credit cards (issuer prefix + Luhn), IBANs (mod-97),
+  SSNs, Indian identifiers (Aadhaar/Verhoeff, PAN, GSTIN, IFSC, bank account, UPI),
+  a company word list, and high-entropy secrets (Shannon entropy + character-class
+  mix).
+- **v1.2 adds offline person-name detection** via Presidio + a bundled, hash-verified
+  `en_core_web_md` model, restricted to the `PERSON` entity, plus a sourced
+  common-name token list (see `docs/NAME_LIST_SOURCE.md`). The analyzer registry
+  contains only the spaCy recognizer, so no `tldextract` network path is reachable.
+  Detection is in-process with **no network and no LLM**. ADR-007 records the
+  original "no Presidio" choice; v1.2 supersedes it for names only (DECISIONS D19).
+- Detection fails closed: if the name model is missing, unset or tampered, preview
+  and scanning are refused with a plain 503 (`name_detection_unavailable`), and the
+  bundled name/stoplist/UPI data files are SHA-256 verified (a missing or changed
+  file refuses too).
+- Overlap suppression: overlapping findings are merged into one span masked with the
+  strongest category (secret beats reversible, then the longer span); low-confidence
+  detectors (phone, entropy) skip spans already claimed by stronger detectors.
 - Reports are **metadata-only** (category, detector, span, line, confidence) and stored
   encrypted in the workspace blob store; raw matched values are never persisted,
   logged, or returned by the API.
-- Detection quality on the built-in labelled corpus: precision 1.000, recall 1.000,
-  0 clean-text false positives. The corpus is small; real-world rates are unknown.
+- Detection quality is measured on the built-in labelled corpus and guarded by
+  `backend/tests/detection/test_detection_targets.py`; the corpus is a floor, not a
+  guarantee, and the owner's held-out set is the meaningful generalization check.
 
 ### 3.2 Implemented redaction & tokenization (Phase 3)
 

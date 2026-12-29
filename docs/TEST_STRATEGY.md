@@ -6,12 +6,13 @@
 - External responses may be mocked only when the test is explicitly about local logic; mocks never prove a provider integration works.
 - Tests use real DPAPI, real migrations and real AES-GCM — no crypto stubs.
 
-## Current suite (Phase 0–1)
+## Current suite (v1.2)
 
 Run: `scripts\test.ps1` or `.\.venv\Scripts\python.exe -m pytest`
 
-**219 backend tests passing** (Phase 0–4 baseline), plus **9 frontend unit tests** (`npm run test` in
-`frontend/`). Phase 5 adds backend E2E/security tests; current tested total is listed in `IMPLEMENTATION_STATUS.md`. Successful `npm run tauri dev` launch with authenticated webview traffic to the backend is recorded there.
+**525 backend tests passing** (v1.2), plus **80 frontend unit tests** (`npm run test` in
+`frontend/`), **12 mocked Playwright browser tests** and **4 real-backend integration
+tests**. Exact counts are recorded in `IMPLEMENTATION_STATUS.md` after each run.
 
 | Layer | File | Covers |
 |---|---|---|
@@ -19,34 +20,27 @@ Run: `scripts\test.ps1` or `.\.venv\Scripts\python.exe -m pytest`
 | Unit | `unit/test_keyring.py` | DPAPI key creation/persistence, no plaintext key on disk, token stability/randomness, corrupt key fails closed |
 | Unit | `unit/test_blob_store.py` | put/get/delete, ciphertext not plaintext, tamper detection, cross-workspace copy rejection, path traversal resistance, destroy |
 | Unit | `unit/test_logging.py` | API keys, passwords, private keys, connection strings, emails, exception-arg redaction, idempotent logging setup, uvicorn access handled |
-| Unit | `unit/test_config.py` | Strict Local default, origin allowlists, dev origins, path derivation, non-loopback bind rejection, file-key fallback default |
-| Unit | `unit/test_document_validation.py` | Type detection from bytes, filename sanitisation, size/empty/type-mismatch rejection |
-| Unit | `unit/test_text_parser.py` | TXT decoding, line-ending normalisation, line/char provenance, invalid UTF-8 |
-| Unit | `unit/test_docx_parser.py` | Paragraph/table order + offsets, arbitrary/corrupt zip rejection, compression-ratio limit |
-| Unit | `unit/test_pdf_parser.py` | Multi-page extraction, page offsets, malformed/encrypted rejection, block provenance |
-| Unit | `unit/test_chunker.py` | Stable IDs, source-span invariant, heading path, overlap, oversize split, config validation |
-| Unit | `unit/test_vector_index.py` | FAISS cosine ranking, serialize/deserialize, dimension/finite/normalization/duplicate-ID rejection |
-| Unit | `unit/test_embeddings_context.py` | Context token budget, dedupe, source refs, model-manifest integrity, offline provider |
-| Unit | `unit/test_privacy_detectors.py` | Every detector category, Luhn/mod-97 validation, entropy vs prose, offset integrity, clean-text false-positive controls |
+| Unit | `unit/test_config.py` | Strict Local default, origin allowlists, dev origins, path derivation, non-loopback bind rejection, test-only mocks refused in production |
+| Unit | `unit/test_detection_formats.py` | v1.2 config/code/markup/CLI/header/SQL credential formats, match and near-miss |
+| Unit | `unit/test_data_integrity.py` | Bundled data-file SHA-256 verification; missing/empty/changed file refused |
+| Unit | `unit/test_names.py` | Offline name detection, initials rule, second-signal list, offline, fail-closed, status |
+| Unit | `unit/test_indian_name_lexicon.py` | Lexicon size, source note, stoplist filtering, real-name preservation |
+| Unit | `unit/test_preview_review.py` | Review items from merged masks, per-body offsets, unmask-all |
+| Unit | `unit/test_privacy_detectors.py` | Every detector category, Luhn/mod-97/Verhoeff/GSTIN validation, entropy vs prose, offset integrity, clean-text false-positive controls |
 | Unit | `unit/test_sanitizer.py` | Redaction irreversibility, stable/reversible tokens, workspace scoping, encrypted map (no raw value), tamper fail-closed, malformed map, 128-bit tokens, concurrent map serialization |
-| Unit | `unit/test_policy_engine.py` | Rule matrix R0–R10, default-deny, Strict Local Mode, provider/agent allowlist, approval-hash binding, determinism |
+| Unit | `unit/test_policy_engine.py` | Rule matrix, default-deny, Strict Local Mode, provider/agent allowlist, approval-hash binding, determinism |
 | Unit | `unit/test_provider_gateway.py` | Dormant block-before-transport, adapter exact-bytes via mock transport, allowlist rejection, Ed25519 signature bind/reject, transmit-once |
-| Integration | `integration/test_workspaces_api.py` | Health, CRUD, duplicate names, soft-delete reuse, validation, 404 |
-| Integration | `integration/test_workspace_service.py` | Service lifecycle, case-insensitive conflicts, update/audit, delete destroys blobs, audit redaction |
-| Integration | `integration/test_documents_api.py` | Upload + validation, listing, deletion, workspace scoping, auth |
-| Integration | `integration/test_document_parsing.py` | TXT/DOCX/PDF parse flow, encrypted extracted output, pre-parse 409 |
-| Integration | `integration/test_document_chunking.py` | Chunk API, dedupe 409/override, chunk index destruction on delete |
-| Integration | `integration/test_local_intelligence.py` | Index ciphertext, workspace isolation, stale-index detection, index destruction on delete |
-| Integration | `integration/test_intelligence_api.py` | `/intelligence/*` endpoints, model-unavailable, index-required 409, auth |
-| Integration | `integration/test_privacy_api.py` | Scan + report flow, no raw-value leakage, encrypted report, corruption fail-closed, workspace scoping, auth |
-| Integration | `integration/test_privacy_sanitization.py` | Sanitize endpoint, tokenized/redacted output, encrypted derivative, workspace token map, delete + workspace-delete cleanup |
-| Integration | `integration/test_policy_api.py` | Classification default/update, policy info, dry-run evaluate (strict-local deny, approval allow), 404, auth |
-| Integration | `integration/test_approval_api.py` | Preview exact/sanitized, Tauri-key registration, signature approve/reject, forged rejection, dormant execute |
-| Integration | `integration/test_approval_lifecycle.py` | Approvals revoked + preview payloads destroyed on document/workspace delete |
+| Integration | `integration/test_privacy_api.py` | Scan + report flow, no raw-value leakage, encrypted report, corruption fail-closed, name-detection status, auth |
+| Integration | `integration/test_approval_api.py` | Preview exact/sanitized, review items, extra masks, unmatched masks, unmask, Tauri-key registration, signature approve/reject, dormant execute |
+| Integration | `integration/test_task_history_api.py` | Result restore limited to payload tokens, altered/unknown tokens stay, unsupported stays masked, auth |
+| Integration | `integration/test_v11_regression.py` | v1.1 behaviours still hold: egress off, signed challenge, single-use approval, prefix-only key recognition, refusals, chain, data reopen |
+| Integration | `integration/test_name_detection_failclosed.py` | Fail-closed when the model is missing; reveal is workspace-scoped, token-only, never a secret, no value logged |
 | Integration | `integration/test_audit_chain.py` | Chain verification, tamper detection at the modified sequence |
+| Security | `security/test_no_raw_values.py` | Full flow leaves no raw planted value (incl. v1.2 names/company/hidden/revealed/restored) in logs/SQLite/blobs/audit |
+| Security | `security/test_prompt_injection.py` | Injected instructions stay data; response validation flags only secrets |
 | Security | `security/test_api_security.py` | Token required, wrong token, bearer, headers, Host rejection, CORS allow/deny, token not leaked, 413 limit |
 | Security | `security/test_workspace_isolation.py` | Per-workspace blob keys, deleted-workspace data destruction |
-| Frontend | `src/**/*.test.ts(x)` | `apiRequest` auth header + error envelope mapping, formatters, error boundary recovery |
+| Frontend | `src/**/*.test.ts(x)` | `apiRequest` auth header + error envelope mapping, formatters, Ask/Approval review behaviour, shared review hook, error boundary recovery |
 
 CI runs both suites on every push and pull request (`.github/workflows/ci.yml`).
 
@@ -89,7 +83,8 @@ CI runs both suites on every push and pull request (`.github/workflows/ci.yml`).
 - Prompt-injection fixtures check that retrieved instructions remain untrusted content and response validation flags injection/leak signals.
 - PyInstaller onedir sidecar packaging is built and smoke-tested in isolation. Installer-level smoke remains pending.
 - Performance measurement and demo script are being completed.
-- Playwright was explicitly deferred for this slice; no browser automation dependency is installed.
+- Playwright browser tests (12 mocked + 4 real-backend integration) and axe WCAG 2.1/2.2
+  A/AA scans pass on all 12 routes.
 
 ### End-to-end (backend harness)
 Upload → extract → chunk → index → retrieve → scan/sanitize → context → policy dry run → preview → Tauri-signature verification → execute blocked (dormant), plus stale-index/auth/tamper negative cases.

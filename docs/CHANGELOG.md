@@ -15,7 +15,7 @@ This snapshot is retained as historical evidence; it is not current status.
 - Local load profile: 119 requests, 1 retryable 503 (0.84%), p95 260 ms; within declared
   thresholds. Details in `audit/21_PERFORMANCE.md`.
 
-## [Unreleased]
+## [1.2.0] — 2026-12-29
 
 ### Added (v1.2 — trustworthy detection and one screen)
 
@@ -70,6 +70,41 @@ This snapshot is retained as historical evidence; it is not current status.
   approve → send → restore with a test-only mocked provider transport
   (`AEGIS_MOCK_PROVIDER`, refused in production).
 
+### Added (v1.2 finalisation — review fixes A, B, C)
+
+- **A: hidden items are preserved across every review action.** `useReviewSession`
+  and `ReviewPanel` are shared by the Ask page and the Approval Center, so the two
+  cannot drift. The hidden-item list is sent on every preview request; hiding a
+  second item no longer re-reveals the first. The list is cleared only on a
+  question/document/workspace change, and the user is told when it is cleared; the
+  51st item is refused with a message. The newest preview is always shown after an
+  unmatched hide, the stage returns to "not approved" after any change, "Always
+  hide this" adds the company word before rebuilding, and a request-sequence guard
+  stops an older response from replacing a newer one. Proven by unit tests on both
+  pages and a real-backend browser test that hides two items, unmasks a third, and
+  confirms neither hidden phrase reached the mocked provider.
+- **B: more detection formats, more samples, fail-closed data files.** Added
+  rules and match/near-miss tests for lower/mixed-case PAN near its label,
+  separator-free identifiers (`PGPASSWORD=`), `=>` assignment, XML/HTML credential
+  tags and attributes, CLI flags (`--password X`, `-p X` next to a database
+  client), HTTP header secrets, and SQL `IDENTIFIED BY`. Added 87 secret/ID samples
+  and 40+ clean samples (every kind now ≥ 8). `data/indian_names.txt`,
+  `data/name_stoplist.txt` and `data/upi_handles.txt` are now SHA-256 verified
+  against `data/aegis-data-manifest.json`; a missing, empty or changed file refuses
+  preview and scanning with a plain 503. The packaging script and spec fail (not
+  warn) when a file is missing, and the packaged smoke test proves each list loads.
+  A safe `/api/v1/privacy/name-detection-status` endpoint drives a "Preparing name
+  detection" banner on the Ask and Approval pages; health never waits for the model.
+- **C: leak proof for v1.2 features.** `scripts/verify_no_raw_values.py` now plants
+  a person name, a company word, a hidden phrase, an unmatched hide, a revealed
+  value and a restored answer, scans logs, SQLite (+WAL/SHM), blobs and audit rows,
+  and runs a second question to prove a first answer's restored text never reaches a
+  later payload. It fails (rather than disabling names) when the name model is
+  absent. Added restore/reveal tests (payload-token-only restore, altered/unknown
+  tokens stay, cross-workspace refused, unsupported never restored, secrets never
+  revealed, both routes need the token, neither writes a value) and a packaged check
+  that `AEGIS_MOCK_PROVIDER` is refused in production.
+
 ### D9 targets, performance and release documents
 
 - Detection targets are guarded by `backend/tests/detection/test_detection_targets.py`:
@@ -82,11 +117,7 @@ This snapshot is retained as historical evidence; it is not current status.
   release and there is no fixed version**, so the scoped, expiring pip-audit
   exception remains (see DECISIONS D18).
 
-### Current local verification (2026-12-21)
-
-Uncommitted A1 working tree based on commit `2189883`. 399 backend tests, 88.34% coverage;
-56 frontend unit tests; 11 mocked Playwright tests; one real-backend UI integration test;
-`scripts/test.ps1` exited 0. This does not include clean-PC owner results.
+## [1.1.0] — 2026-12-21
 
 ### Added (v1.1 — make the main flow work)
 

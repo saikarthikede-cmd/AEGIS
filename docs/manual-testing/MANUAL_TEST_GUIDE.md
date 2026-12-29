@@ -1,15 +1,17 @@
 # AEGIS — Manual Test Guide
 
-This guide was refreshed on 2026-12-07 to describe the implemented Phase 6 screens. The
-manual desktop walkthrough remains pending; automated API/unit/build checks do not
-substitute for a human walkthrough. The synthetic fixture `docs/manual-testing/test1.txt`
-is used. **Everything here is local and synthetic. External transmission stays disabled.**
+This guide describes the implemented v1.2 screens (the one-screen **Ask** flow plus the
+other routes). The manual desktop walkthrough remains pending; automated API/unit/build
+checks do not substitute for a human walkthrough. The synthetic fixture
+`docs/manual-testing/test1.txt` is used. **Everything here is local and synthetic.
+External transmission stays disabled.**
 
 ## Current manual-verification status
 
-- Automated backend tests: 264 passing in the latest recorded run.
-- Automated frontend tests: 22 passing; ESLint, typecheck and production build pass.
-- Playwright browser E2E: 6 tests pass, including axe WCAG 2.1 A/AA on all 11 routes.
+- Automated backend tests: 525 passing in the latest recorded run (2026-12-29).
+- Automated frontend tests: 80 passing; ESLint, typecheck and production build pass.
+- Playwright browser E2E: 12 tests pass, including axe WCAG 2.1/2.2 A/AA on all 12 routes,
+  plus 4 real-backend integration tests.
 - Manual desktop UI walkthrough: pending.
 - External egress: disabled by default. Do not enable it as part of this guide.
 
@@ -49,22 +51,26 @@ used as a production secret-storage pattern.
 
 Verify the implemented screens using only the synthetic workspace/document:
 
-1. Dashboard health and workspace summary.
-2. Create a workspace; rename and delete it.
-3. Upload `test1.txt`, parse it, inspect extracted text/chunks, then delete it.
-4. Run local privacy scan and sanitization; confirm only metadata findings are displayed
+1. **Ask** (first item): add a document (parse + index automatically), ask a question,
+   choose "Stay on this computer" or "Allow AI review of this content" (with confirmation),
+   review the masked payload, hide one more item, unmask one non-secret item, approve, send,
+   and read the restored answer.
+2. Dashboard health and workspace summary.
+3. Create a workspace; rename and delete it.
+4. Upload `test1.txt`, parse it, inspect extracted text/chunks, then delete it.
+5. Run local privacy scan and sanitization; confirm only metadata findings are displayed
    and sanitized output does not contain the raw synthetic markers.
-5. If the embedding model is provisioned, build the local index, search, and assemble
+6. If the embedding model is provisioned, build the local index, search, and assemble
    context. Without it, confirm the UI reports unavailable and does not download implicitly.
-6. Inspect Agent Manager; confirm it is descriptive only.
-7. In Approval Center, prepare/review a local preview. With egress off, confirm Send is
+7. Inspect Agent Manager; confirm it is descriptive only.
+8. In Approval Center, prepare/review a local preview. With egress off, confirm Send is
    unavailable or the endpoint fails closed; do not enable egress or add real credentials.
-8. Confirm Task Monitor only displays actual execution attempts (none is expected unless
+9. Confirm Task Monitor only displays actual execution attempts (none is expected unless
    an approved execution was attempted); it is not a live scheduler.
-9. Confirm Results is empty unless a real approved provider request had previously been
-   made; do not generate a live request for this walkthrough.
-10. Review metadata-only Audit Center events and chain verification.
-11. Check Settings and confirm security notes reflect current behavior.
+10. Confirm Results is empty unless a real approved provider request had previously been
+    made; do not generate a live request for this walkthrough.
+11. Review metadata-only Audit Center events and chain verification.
+12. Check Settings and confirm security notes reflect current behavior.
 
 Record browser/desktop issues, keyboard navigation, focus behavior and screenshots without
 including real user data. This guide is not evidence that these manual checks have passed.
@@ -75,7 +81,7 @@ including real user data. This guide is not evidence that these manual checks ha
 powershell -ExecutionPolicy Bypass -File scripts\test.ps1
 ```
 
-Expected latest verified counts: **264 backend tests**, **19 frontend tests**. The script
+Expected latest verified counts: **525 backend tests**, **80 frontend tests**. The script
 also checks coverage, Ruff, TypeScript, frontend build, Rust and dependency audits. A
 Starlette/httpx deprecation warning may appear and is not a failure.
 

@@ -25,7 +25,7 @@ Data that crosses the boundary:
 | UI → backend | Workspace name/description, IDs, document bytes, queries | Validated by Pydantic; extra fields rejected |
 | Backend → UI | Workspace/document metadata, health, error codes, search hits, metadata-only privacy reports | No keys, no file paths, no token, no raw secret values |
 | Backend → disk | Ciphertext, DPAPI blobs, SQLite metadata | Content excluded from SQLite |
-| Backend → external | **Nothing in the current default configuration** | A dormant Groq gateway exists. Only a separately enabled, policy-approved, Tauri-signed exact payload can pass it; no live provider call has been made |
+| Backend → external | **Nothing in the current default configuration** | A gateway exists for Groq, Google Gemini, OpenRouter and OpenAI. Only a separately enabled, policy-approved, Tauri-signed exact payload can pass it; no live provider call has been made |
 
 ## 2. End-to-end flow
 
@@ -37,12 +37,13 @@ Data that crosses the boundary:
 5  Retrieve ─────▶ top-k ───────────────────────────────▶ chunks with sources  [done]
 6  Privacy ──────▶ detect + metadata-only report ───────▶ encrypted report     [done: detect]
                    sanitize / tokenize ─────────────────▶ sanitized context    [done]
-7  Context ──────▶ per-agent packages ──────────────────▶ local source refs       [done; ledger pending]
+7  Context ──────▶ per-agent packages ──────────────────▶ local source refs       [done; ledger done]
 8  Policy ───────▶ allow/deny + matched rules ──────────▶ decision record          [done]
 9  Preview ──────▶ exact bytes + hash ──────────────────▶ encrypted pending approval [done]
-10 Gateway ──────▶ verify hash/policy/approval ─────────▶ Groq HTTPS (egress OFF)   [done, dormant]
+10 Gateway ──────▶ verify hash/policy/approval ─────────▶ provider HTTPS (egress OFF)   [done, dormant]
 11 Response ─────▶ broker ──▶ validation ───────────────▶ encrypted local results  [implemented; live path untested]
-12 Audit ────────▶ metadata + hashes only                                      [done]
+12 Restore ───────▶ token→value for payload tokens only ─▶ response-only, never stored [done v1.2]
+13 Audit ────────▶ metadata + hashes only                                      [done]
 ```
 
 ## 3. Egress invariants (must hold at every phase)

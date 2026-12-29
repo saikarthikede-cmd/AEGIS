@@ -1,35 +1,36 @@
 # Implementation Status
 
-Last updated: 2026-12-21 (v1.1 main-flow release candidate, verified in this workspace)
-This file reflects **tested** reality, not intent. Latest verification (2026-12-21, uncommitted working tree based on commit 2189883): **399 backend tests**;
-coverage 88.34%; 56 frontend unit tests; Ruff/ESLint clean; frontend typecheck/build clean.
-Eleven mocked Playwright tests and one real-backend UI integration test pass. Lighthouse CI
+Last updated: 2026-12-29 (v1.2 release candidate, verified in this workspace)
+This file reflects **tested** reality, not intent. Latest verification (2026-12-29, `release/v1.2`): **525 backend tests**;
+coverage ~88%; 80 frontend unit tests; Ruff/ESLint clean; frontend typecheck/build clean.
+Twelve mocked Playwright tests and four real-backend integration tests pass. Lighthouse CI
 budgets pass. The packaged sidecar was rebuilt with the bundled, hash-verified search
-model and passed the isolated smoke test; manual desktop UI verification and
-certification/independent pen-test work remain out of scope/pending.
+model and the bundled privacy data files, and passed the isolated smoke test; manual
+desktop UI verification, the clean-PC test and certification/independent pen-test work
+remain out of scope/pending.
 
-> **v1.1 scope:** the main flow works end-to-end — create a workspace, upload a
-> document, build the index, ask a question, review the masked payload, approve
-> it, send it, and read the answer. Sending is off by default; any user switches
-> it on in **Settings** after a native confirmation. **v1.1 is for made-up data
-> only**; name and Indian-identifier detection is v1.2.
+> **v1.2 scope:** the whole flow works on one screen (**Ask**) — add a document, ask a
+> question, choose where it may go, review the masked payload, approve it, send it, and
+> read the answer. Sending is off by default; any user switches it on in **Settings**
+> after a native confirmation. **v1.2 is for made-up data only**; the clean-PC test, the
+> native approval box and a real provider send are **not yet verified by a person**.
 
 > **Phase numbering:** This project uses the **Master Engineering Directive**
 > numbering (Phase 0 = foundation). The repository docs were previously offset by
 > one (foundation was labelled "Phase 1"). This file is now aligned to the directive.
 
-**Build identity:** Source manifests target **1.1.0** (`pyproject.toml`, `frontend/package.json` + lockfile, Cargo + lockfile, and Tauri config); the backend health response and Settings About panel report the version and commit. The version-agreement and Settings UI tests pass. The packaged 1.1.0 installer embeds the version and commit (the build script generates a build-identity constant for the Tauri shell and bakes the commit into the frozen sidecar); the isolated installed-app smoke test verifies `version=1.1.0 commit=2189883`.
+**Build identity:** Source manifests target **1.2.0** (`pyproject.toml`, `frontend/package.json` + lockfile, Cargo + lockfile, and Tauri config); the backend health response and Settings About panel report the version and commit. The version-agreement and Settings UI tests pass. The packaged 1.2.0 installer embeds the version and commit (the build script generates a build-identity constant for the Tauri shell and bakes the commit into the frozen sidecar); the isolated installed-app smoke test verifies the installed version and commit.
 
 | Phase | Scope | Status |
 |---|---|---|
 | 0 | Repository, backend, frontend, Tauri shell, encrypted storage, workspaces, audit, health | Complete; desktop launch validated |
-| 1 | Documents: upload, parse PDF/DOCX/TXT, metadata, provenance | Complete; current suite 399 backend tests passing |
-| 2 | Local intelligence: chunk, fastembed, FAISS, retrieval | Complete; search model bundled in the installer; current suite 399 backend tests passing |
-| 3 | Privacy engine: detection, redaction, tokenization, policy, Strict Local Mode | Complete; masked output is not re-detected; current suite 399 backend tests passing |
-| 4 | Provider gateway, approval binding, multiple providers, agents | Complete for the main flow (sending default OFF; user-controlled switch in Settings); current suite 399 backend tests passing |
-| 5 | Integration, security regression suite, packaging, demo | In progress; backend E2E/security incl. a full mocked send, sidecar + bundled model, installer smoke and benchmark done; G5 pending |
-| 6 | User-facing workflow completion | All 11 routes implemented; workspace mode/classification editable; Playwright E2E + axe pass; manual desktop verification pending |
-| v1.2 | Detection quality + company word list + one screen | In progress on `release/v1.2` (D1–D5 and D4.1 done; B4a/B4b/B4c done). See the v1.2 progress snapshot. |
+| 1 | Documents: upload, parse PDF/DOCX/TXT, metadata, provenance | Complete; current suite 525 backend tests passing |
+| 2 | Local intelligence: chunk, fastembed, FAISS, retrieval | Complete; search model bundled in the installer; current suite 525 backend tests passing |
+| 3 | Privacy engine: detection, redaction, tokenization, policy, Strict Local Mode | Complete; masked output is not re-detected; current suite 525 backend tests passing |
+| 4 | Provider gateway, approval binding, multiple providers, agents | Complete for the main flow (sending default OFF; user-controlled switch in Settings); current suite 525 backend tests passing |
+| 5 | Integration, security regression suite, packaging, demo | Complete for the automated suite; clean-PC test and G5 remain person/pending |
+| 6 | User-facing workflow completion | All 12 routes implemented, including the v1.2 Ask one-screen flow; workspace mode/classification editable; Playwright E2E + axe pass; manual desktop verification pending |
+| v1.2 | Detection quality + company word list + one screen | Complete on `release/v1.2` (D1–D9); see the v1.2 progress snapshot and `docs/V1_2_COMPLETION.md`. |
 
 ## Phase 0 — verified items
 

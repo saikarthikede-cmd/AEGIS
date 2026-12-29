@@ -16,7 +16,7 @@ Canonical phase numbering for AEGIS, aligned to the **Master Engineering Directi
 | **3** | Privacy engine, policy & Strict Local Mode | PII/secret detection, redaction, tokenization, deterministic policy | ✅ Complete |
 | **4** | Controlled external access & multi-agent | One provider, gateway, approval binding, agents, result broker | ✅ Complete (dormant/fail-closed) |
 | **5** | Integration, validation & release | E2E workflow, security suite, packaging, demo | 🟡 In progress (backend E2E/security, sidecar, NSIS build and installed-app smoke complete; G5 pending) |
-| **6** | User-facing workflow completion | Implement all current desktop workflows using local APIs | 🟡 Implemented; all 11 routes have pages; Playwright E2E + axe pass; manual desktop verification pending |
+| **6** | User-facing workflow completion | Implement all current desktop workflows using local APIs | 🟢 Implemented; all 12 routes have pages (incl. the v1.2 Ask one-screen flow); Playwright E2E + axe pass; manual desktop verification pending |
 
 ## Phase 1 — remaining work
 
