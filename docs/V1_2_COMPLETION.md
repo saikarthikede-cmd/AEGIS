@@ -118,7 +118,7 @@ human (clean-PC test, native dialog); **N/A** = not in v1.2 by design.
 | D9.2 | Performance reported (cold load, warm 100 KB, installer, memory) | Done | `docs/IMPLEMENTATION_STATUS.md` | measured (see report) |
 | D9.3 | KNOWN_LIMITATIONS updated and consistent | Done | `docs/KNOWN_LIMITATIONS.md` | this review |
 | D9.4 | README/CHANGELOG/IMPLEMENTATION_STATUS/DECISIONS/DEMO updated | Done | those files | this review |
-| D9.5 | Alembic migration only if needed | N/A | no new table in v1.2 | — |
+| D9.5 | Alembic migration only if needed | Done | v1.2 added `0010_disclosure_ledger` and `0011_app_settings` (needed for R11 and user settings) | migration tests |
 | D9.6 | Clean-PC test on a real machine | **Person** | `demo/CLEAN_PC_TEST.md` | not yet run by a person |
 
 ## Release checklist
@@ -159,7 +159,7 @@ human (clean-PC test, native dialog); **N/A** = not in v1.2 by design.
 | E3 backend suite three times | Done | three runs exit 0 |
 | E4 Pillow check | Done | 13.0.0 still latest; exception stays |
 | E5 Docker build/health/401/egress-off | Done | compose up healthy; checks passed |
-| E6–E9 installer build + smoke + manifest | Done | 183.31 MiB (192,213,993 bytes), SHA-256 `FA14CE07…E1ABE8A`, built from `9378c6b` |
-| E10 push + CI green | Done | CI run #47 success on the release head |
-| F merge + tag `v1.2.0-rc1` | Done | see final report |
+| E6–E9 installer build + smoke + manifest | In progress | rebuilt from the final commit after the B3 fix; see final report |
+| E10 push + CI green | In progress | see final report |
+| F merge + tag `v1.2.0-rc1` | In progress | see final report |
 
