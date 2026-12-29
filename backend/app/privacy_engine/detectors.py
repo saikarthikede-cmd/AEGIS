@@ -15,10 +15,12 @@ from __future__ import annotations
 import math
 import re
 import threading
+from bisect import bisect_right
 from collections import Counter
 from pathlib import Path
 
 from app.privacy_engine.contracts import Category, Finding
+from app.privacy_engine.possible_secret import find_possible_secrets
 
 # --- compiled patterns -------------------------------------------------------
 _PRIVATE_KEY_MARKER = re.compile(
@@ -1032,7 +1034,37 @@ def detect(text: str) -> list[Finding]:
                 )
             )
 
+    findings += _possible_secrets(text, findings)
+
     return sorted(findings, key=lambda f: (f.start, f.end))
+
+
+def _possible_secrets(text: str, exact: list[Finding]) -> list[Finding]:
+    """Safety-net guesses, minus those an exact rule already covers entirely."""
+    covered: list[list[int]] = []
+    for start, end in sorted((f.start, f.end) for f in exact):
+        if covered and start <= covered[-1][1]:
+            covered[-1][1] = max(covered[-1][1], end)
+        else:
+            covered.append([start, end])
+    starts = [start for start, _ in covered]
+    guesses: list[Finding] = []
+    for start, end, line in find_possible_secrets(text):
+        index = bisect_right(starts, start) - 1
+        if index >= 0 and end <= covered[index][1]:
+            continue
+        guesses.append(
+            Finding(
+                category=Category.POSSIBLE_SECRET,
+                start=start,
+                end=end,
+                detector="near_credential_word",
+                confidence=0.4,
+                line=line,
+                match=text[start:end],
+            )
+        )
+    return guesses
 
 
 def _looks_like_prose(value: str) -> bool:

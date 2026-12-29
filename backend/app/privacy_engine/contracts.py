@@ -33,6 +33,8 @@ class Category(str, Enum):
     IBAN = "iban"
     SSN = "ssn"
     HIGH_ENTROPY_SECRET = "high_entropy_secret"
+    # A guess: a secret-looking value near a credential word. Reversible.
+    POSSIBLE_SECRET = "possible_secret"
     # Indian identifiers and the application-scoped company word list (v1.2).
     AADHAAR = "aadhaar"
     PAN = "pan"
@@ -86,6 +88,7 @@ REVERSIBLE_CATEGORIES: frozenset[Category] = frozenset(
         Category.IPV4_PUBLIC,
         Category.COMPANY_TERM,
         Category.USER_MARKED,
+        Category.POSSIBLE_SECRET,
     }
 )
 

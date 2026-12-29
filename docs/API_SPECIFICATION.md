@@ -291,7 +291,11 @@ Response `200`:
 Categories include: private keys, API keys, AWS/GitHub/Slack tokens, JWTs, bearer
 tokens, connection strings, password assignments, emails, phone numbers, private
 IPv4 addresses, credit cards (Luhn-validated), IBANs (mod-97), SSNs, and
-high-entropy secrets. Errors: `409 document_not_parsed`.
+high-entropy secrets, Indian identifiers, person names, company words, and
+`possible_secret`: a guess for a secret-looking value (6 or more characters mixing
+letters with digits or symbols) near a credential word. It is reversible, so the
+user can show it for one send; exact secret rules win over it and stay permanent.
+Errors: `409 document_not_parsed`.
 
 ### GET /workspaces/{workspace_id}/documents/{document_id}/privacy/report
 
