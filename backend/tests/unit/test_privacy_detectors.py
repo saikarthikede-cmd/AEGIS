@@ -281,6 +281,8 @@ def test_ifsc_shape() -> None:
 def test_upi_needs_known_handle_or_label() -> None:
     assert Category.UPI_ID in _categories("Pay to UPI ID asha.verma@okaxis today")
     assert Category.UPI_ID in _categories("UPI 9988776655@randombank now")
+    # A known handle is caught even with no UPI/VPA label nearby.
+    assert Category.UPI_ID in _categories("send it to asha@okaxis today")
     # An ordinary email (dotted domain) is an email, not a UPI ID.
     categories = _categories("write to asha.verma@example.com")
     assert Category.EMAIL in categories and Category.UPI_ID not in categories

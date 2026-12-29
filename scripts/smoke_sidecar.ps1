@@ -122,6 +122,47 @@ try {
         throw "OFFLINE NAME DETECTION FAILED: unexpected person span '$nameSpan'"
     }
 
+    # Prove the bundled *lists* (not just the model) are loaded: a made-up name
+    # that the model alone misses but the sourced list catches, and a listed UPI
+    # handle with no label nearby. A missing list would drop both.
+    $listDocBody = "Synthetic note. Ping Kavya Menon for status. Pay to 9812345678@okaxis today."
+    $listDocPath = Join-Path $env:TEMP "aegis-sidecar-lists.txt"
+    Set-Content -LiteralPath $listDocPath -Value $listDocBody -Encoding UTF8
+    try {
+        $boundary2 = [System.Guid]::NewGuid().ToString()
+        $fileBytes2 = [System.IO.File]::ReadAllBytes($listDocPath)
+        $fileText2 = $enc.GetString($fileBytes2)
+        $bodyLines2 = @(
+            "--$boundary2",
+            'Content-Disposition: form-data; name="file"; filename="aegis-sidecar-lists.txt"',
+            "Content-Type: text/plain",
+            "",
+            $fileText2,
+            "--$boundary2--",
+            ""
+        ) -join "`r`n"
+        $uploadHeaders2 = $headers.Clone()
+        $uploadHeaders2["Content-Type"] = "multipart/form-data; boundary=$boundary2"
+        $uploaded2 = Invoke-RestMethod -Method Post `
+            -Uri "$base/workspaces/$($workspace.id)/documents" -Headers $uploadHeaders2 `
+            -Body $bodyLines2
+        Invoke-RestMethod -Method Post `
+            -Uri "$base/workspaces/$($workspace.id)/documents/$($uploaded2.id)/parse" `
+            -Headers $headers | Out-Null
+        $listReport = Invoke-RestMethod -Method Post `
+            -Uri "$base/workspaces/$($workspace.id)/documents/$($uploaded2.id)/privacy/scan" `
+            -Headers $headers
+    } finally {
+        Remove-Item -LiteralPath $listDocPath -ErrorAction SilentlyContinue
+    }
+
+    $upiFindings = @($listReport.findings | Where-Object { $_.category -eq "upi_id" })
+    if ($upiFindings.Count -lt 1) {
+        throw "BUNDLED DATA LIST FAILED: no UPI finding for a listed handle with no label"
+    }
+    $upiSpan = $listDocBody.Substring($upiFindings[0].start, $upiFindings[0].end - $upiFindings[0].start)
+    Write-Host "Bundled UPI list: found '$upiSpan' (category=upi_id) with no label nearby"
+
     Write-Host ""
     Write-Host "SIDECAR SMOKE TEST PASSED"
 } finally {

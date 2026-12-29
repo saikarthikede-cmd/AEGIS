@@ -1,0 +1,17 @@
+{
+  "files": {
+    "indian_names.txt": {
+      "sha256": "aee8874597ea7eebf2126b6f4df5813dc063a54837eea48dc0b3af1e262958ce",
+      "size": 135749
+    },
+    "name_stoplist.txt": {
+      "sha256": "2ed60fb343ac85b6df1198ae5a2bff09ea654b82d753e34af5d98debb8ae4f55",
+      "size": 4124
+    },
+    "upi_handles.txt": {
+      "sha256": "36a3f33b3b2db77f489078a0902de31ccb73305f52691bed454d3cac5478ec8d",
+      "size": 392
+    }
+  },
+  "format_version": 1
+}

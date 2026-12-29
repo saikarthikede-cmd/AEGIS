@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 
 import { Badge, Card, ErrorBanner, PageHeader, Spinner } from "../components/ui";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { NameDetectionBanner } from "../components/NameDetectionBanner";
 import { ReviewPanel } from "../components/ReviewPanel";
 import { useReviewSession } from "../hooks/useReviewSession";
 import { denialGuidance } from "../lib/approvalMessages";
@@ -266,6 +267,7 @@ export function AskPage() {
 
       {loading ? <Spinner label="Loading workspaces, providers and sending status…" /> : null}
       {pageError ? <ErrorBanner message={pageError} /> : null}
+      <NameDetectionBanner />
       {error ? <ErrorBanner message={error} /> : null}
       {guidance ? (
         <div role="note" className="mb-4 rounded-lg border border-warn-400/30 bg-warn-400/10 px-4 py-3 text-sm text-warn-200">

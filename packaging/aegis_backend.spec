@@ -28,18 +28,20 @@ datas = [
 ]
 
 # Bundle the privacy-engine data files (Indian-name lexicon, name stoplist, UPI
-# handles). These are read from disk relative to the module (``Path(__file__)``),
-# so they must ship as data files; they are not part of the PYZ archive and
-# PyInstaller does not collect them automatically.
+# handles) plus their integrity manifest. These are read from disk relative to the
+# module (``Path(__file__)``), so they must ship as data files; they are not part
+# of the PYZ archive and PyInstaller does not collect them automatically. A
+# missing file is a hard build failure (Part B3), not a warning: shipping without
+# the lexicon silently weakens masking.
 PRIVACY_DATA = ROOT / "backend" / "app" / "privacy_engine" / "data"
-if PRIVACY_DATA.is_dir():
-    datas.append((str(PRIVACY_DATA), "app/privacy_engine/data"))
-else:
-    print(
-        "WARNING: privacy_engine/data is missing; the installer will not "
-        "include the Indian-name lexicon or UPI handles.",
-        file=sys.stderr,
+REQUIRED_DATA_FILES = ("indian_names.txt", "name_stoplist.txt", "upi_handles.txt", "aegis-data-manifest.json")
+_missing = [name for name in REQUIRED_DATA_FILES if not (PRIVACY_DATA / name).is_file()]
+if _missing:
+    raise SystemExit(
+        f"ERROR: privacy_engine/data is missing required file(s): {', '.join(_missing)}. "
+        "The installer would ship without full masking. Run the data manifest build first."
     )
+datas.append((str(PRIVACY_DATA), "app/privacy_engine/data"))
 
 # Bundle the provisioned model snapshot (config.effective_embedding_cache finds
 # it under sys._MEIPASS/models/fastembed in frozen builds).

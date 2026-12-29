@@ -162,6 +162,28 @@ def test_detect_names_makes_no_network_calls(tmp_path: Path, monkeypatch) -> Non
     assert any(f.match == "Asha Verma" for f in findings)
 
 
+def test_name_status_is_loading_then_ready(tmp_path: Path, monkeypatch) -> None:
+    names.reset_name_detector()
+    assert names.name_detection_status() == "loading"
+    fake = object()
+    monkeypatch.setattr(names, "_build", lambda _path: fake)
+    assert names.get_name_detector(tmp_path) is fake
+    assert names.name_detection_status() == "ready"
+
+
+def test_name_status_becomes_unavailable_on_load_failure(tmp_path: Path, monkeypatch) -> None:
+    names.reset_name_detector()
+
+    def fail(_path: Path):
+        raise OSError("synthetic failure")
+
+    monkeypatch.setattr(names, "_build", fail)
+    with pytest.raises(names.NameDetectionUnavailable):
+        names.get_name_detector(tmp_path)
+    assert names.name_detection_status() == "unavailable"
+    names.reset_name_detector()
+
+
 def test_detect_names_fails_closed_when_model_missing(tmp_path: Path) -> None:
     names.reset_name_detector()
     with pytest.raises(names.NameDetectionUnavailable):

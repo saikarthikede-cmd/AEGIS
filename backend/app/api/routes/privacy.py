@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.api.dependencies import BlobFactoryDep, SessionDep, require_token
 from app.core.exceptions import AegisError
+from app.privacy_engine import names as name_detection
 from app.privacy_engine import service
 from app.privacy_engine.contracts import SECRET_CATEGORIES
 from app.privacy_engine.schemas import FindingOut, PrivacyReportOut, SanitizedContentOut
@@ -28,6 +29,12 @@ reveal_router = APIRouter(
     dependencies=[Depends(require_token)],
 )
 
+status_router = APIRouter(
+    prefix="/privacy",
+    tags=["privacy"],
+    dependencies=[Depends(require_token)],
+)
+
 
 class RevealRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -36,6 +43,33 @@ class RevealRequest(BaseModel):
 
 class RevealResponse(BaseModel):
     value: str
+
+
+class NameDetectionStatusOut(BaseModel):
+    status: str  # loading | ready | unavailable | disabled
+    message: str
+
+
+@status_router.get("/name-detection-status", response_model=NameDetectionStatusOut)
+def get_name_detection_status() -> NameDetectionStatusOut:
+    """Safe status only; does not wait for model loading or expose paths."""
+    from app.privacy_engine.detectors import name_detection_enabled
+
+    if not name_detection_enabled():
+        return NameDetectionStatusOut(status="disabled", message="Name detection is disabled")
+    status_value = name_detection.name_detection_status()
+    messages = {
+        "loading": "Preparing name detection. This normally takes a few seconds.",
+        "ready": "Name detection is ready and runs offline.",
+        "unavailable": (
+            "Name detection is unavailable. Preview and scanning are refused until it is repaired."
+        ),
+        "idle": "Preparing name detection.",
+    }
+    return NameDetectionStatusOut(
+        status=status_value,
+        message=messages.get(status_value, "Name detection status unavailable"),
+    )
 
 
 # Content-Disposition needs an ASCII-safe token; anything else is dropped so a

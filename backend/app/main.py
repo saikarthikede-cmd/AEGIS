@@ -219,6 +219,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(intelligence.router, prefix="/api/v1")
     app.include_router(privacy.router, prefix="/api/v1")
     app.include_router(privacy.reveal_router, prefix="/api/v1")
+    app.include_router(privacy.status_router, prefix="/api/v1")
     app.include_router(company_terms.router, prefix="/api/v1")
     app.include_router(policy.router, prefix="/api/v1")
     app.include_router(approvals.router, prefix="/api/v1")

@@ -62,6 +62,13 @@ if ($nameVerifyExit -ne 0) {
     throw "Name-model verification failed (exit $nameVerifyExit). Delete packaging\spacy-model-cache and rebuild."
 }
 
+Write-Host "Verifying privacy-engine data-file hashes..."
+& $python -c "from app.privacy_engine.data_integrity import verify_all_data_files; verify_all_data_files()"
+$dataVerifyExit = $LASTEXITCODE
+if ($dataVerifyExit -ne 0) {
+    throw "Privacy data verification failed (exit $dataVerifyExit). Restore the pinned data files and manifest."
+}
+
 Write-Host "Building backend sidecar..."
 # Include the source commit inside the frozen sidecar. The Tauri parent also
 # passes this value at runtime, but the embedded fallback makes packaged identity

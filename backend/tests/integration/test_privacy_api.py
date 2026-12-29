@@ -9,6 +9,42 @@ from app.encrypted_storage.blob_store import BlobNotFoundError
 from app.privacy_engine.contracts import report_blob_id
 
 
+def test_name_detection_status_is_safe_and_authenticated(client: TestClient, monkeypatch) -> None:
+    from app.privacy_engine import detectors, names
+
+    monkeypatch.setattr(detectors, "name_detection_enabled", lambda: True)
+    monkeypatch.setattr(names, "name_detection_status", lambda: "loading")
+    response = client.get("/api/v1/privacy/name-detection-status")
+    assert response.status_code == 200
+    assert response.json() == {
+        "status": "loading",
+        "message": "Preparing name detection. This normally takes a few seconds.",
+    }
+    assert "path" not in response.text.lower()
+
+    unauthenticated = client.get(
+        "/api/v1/privacy/name-detection-status",
+        headers={"X-AEGIS-Token": ""},
+    )
+    assert unauthenticated.status_code == 401
+
+
+def test_name_detection_status_explains_unavailable_and_disabled(
+    client: TestClient, monkeypatch
+) -> None:
+    from app.privacy_engine import detectors, names
+
+    monkeypatch.setattr(detectors, "name_detection_enabled", lambda: True)
+    monkeypatch.setattr(names, "name_detection_status", lambda: "unavailable")
+    unavailable = client.get("/api/v1/privacy/name-detection-status").json()
+    assert unavailable["status"] == "unavailable"
+    assert "refused" in unavailable["message"].lower()
+
+    monkeypatch.setattr(detectors, "name_detection_enabled", lambda: False)
+    disabled = client.get("/api/v1/privacy/name-detection-status").json()
+    assert disabled["status"] == "disabled"
+
+
 def _upload_parse(
     client: TestClient, workspace_id: str, body: bytes, name: str = "notes.txt"
 ) -> str:

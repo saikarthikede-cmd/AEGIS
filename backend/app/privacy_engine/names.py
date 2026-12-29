@@ -24,7 +24,6 @@ Design decisions (see ``docs/DECISIONS.md`` D19):
 
 from __future__ import annotations
 
-import contextlib
 import re
 import threading
 from pathlib import Path
@@ -37,9 +36,6 @@ from app.privacy_engine.name_model import verify_name_model_snapshot
 # long input cannot exhaust memory or hit spaCy's max-length guard.
 MAX_WINDOW = 100_000
 WINDOW_OVERLAP = 500
-
-_NAME_LIST_PATH = Path(__file__).with_name("data") / "indian_names.txt"
-_NAME_STOPLIST_PATH = Path(__file__).with_name("data") / "name_stoplist.txt"
 
 # Two adjacent capitalised tokens. The Indian-name list can confirm a pair whose
 # tokens spaCy's NER does not label; a token must start with a capital and be a
@@ -68,15 +64,10 @@ class NameDetectionUnavailable(SecurityUnavailableError):
 
 
 def _load_name_list() -> frozenset[str]:
-    try:
-        lines = _NAME_LIST_PATH.read_text(encoding="utf-8").splitlines()
-    except OSError:  # pragma: no cover - data file ships beside the module
-        return frozenset()
-    return frozenset(
-        line.strip().casefold()
-        for line in lines
-        if line.strip() and not line.lstrip().startswith("#")
-    )
+    from app.privacy_engine.data_integrity import read_verified_lines
+
+    lines = read_verified_lines("indian_names.txt")
+    return frozenset(line.casefold() for line in lines)
 
 
 def _load_stoplist() -> frozenset[str]:
@@ -87,20 +78,30 @@ def _load_stoplist() -> frozenset[str]:
     Removing them cuts false alarms without touching real given names or
     surnames (see ``data/name_stoplist.txt``).
     """
-    try:
-        lines = _NAME_STOPLIST_PATH.read_text(encoding="utf-8").splitlines()
-    except OSError:  # pragma: no cover - data file ships beside the module
-        return frozenset()
-    return frozenset(
-        line.strip().casefold()
-        for line in lines
-        if line.strip() and not line.lstrip().startswith("#")
-    )
+    from app.privacy_engine.data_integrity import read_verified_lines
+
+    lines = read_verified_lines("name_stoplist.txt")
+    return frozenset(line.casefold() for line in lines)
 
 
 # The name signal is the sourced lexicon minus the stoplist, so a bare "Chennai",
-# "Doctor" or "See" is never treated as a person-name word.
-_KNOWN_NAMES = _load_name_list() - _load_stoplist()
+# "Doctor" or "See" is never treated as a person-name word. Computed lazily so a
+# missing or altered data file refuses at *use* (a plain 503), not at import.
+_KNOWN_NAMES_CACHE: frozenset[str] | None = None
+
+
+def known_names() -> frozenset[str]:
+    """Return the verified name signal, loading and caching it on first use."""
+    global _KNOWN_NAMES_CACHE
+    if _KNOWN_NAMES_CACHE is None:
+        _KNOWN_NAMES_CACHE = _load_name_list() - _load_stoplist()
+    return _KNOWN_NAMES_CACHE
+
+
+def __getattr__(name: str) -> object:  # PEP 562: lazy module attribute
+    if name == "_KNOWN_NAMES":
+        return known_names()
+    raise AttributeError(name)
 
 # A pair whose *first* word is one of these must not be treated as a name. These
 # are words that commonly start an ordinary sentence ("The Chennai team",
@@ -187,7 +188,7 @@ class NameDetector:
             # is not a name, even if the second word is a real name word.
             if word.casefold() in _PAIR_BLOCKLIST:
                 continue
-            if word.casefold() in _KNOWN_NAMES or next_word.casefold() in _KNOWN_NAMES:
+            if word.casefold() in known_names() or next_word.casefold() in known_names():
                 spans.append((start, next_end))
         return spans
 
@@ -246,6 +247,23 @@ def _dedupe(findings: list[Finding]) -> list[Finding]:
 _detector: NameDetector | None = None
 _detector_lock = threading.Lock()
 _detector_error: str | None = None
+# Safe, value-free status for the UI: "loading", "ready" or "unavailable".
+_name_status: str = "idle"
+_status_lock = threading.Lock()
+
+
+def set_name_status(status: str) -> None:
+    global _name_status
+    with _status_lock:
+        _name_status = status
+
+
+def name_detection_status() -> str:
+    """Return the current name-detector status without loading anything."""
+    with _status_lock:
+        if _name_status == "idle":
+            return "ready" if _detector is not None else "loading"
+        return _name_status
 
 
 def _build(model_dir: Path) -> NameDetector:
@@ -261,17 +279,23 @@ def get_name_detector(model_dir: Path) -> NameDetector:
     """
     global _detector, _detector_error
     if _detector is not None:
+        set_name_status("ready")
         return _detector
     with _detector_lock:
         if _detector is not None:
+            set_name_status("ready")
             return _detector
         if _detector_error is not None:
+            set_name_status("unavailable")
             raise NameDetectionUnavailable()
+        set_name_status("loading")
         try:
             _detector = _build(model_dir)
         except Exception as exc:  # noqa: BLE001 - normalise to a safe, plain error
             _detector_error = "name_model_unavailable"
+            set_name_status("unavailable")
             raise NameDetectionUnavailable() from exc
+        set_name_status("ready")
         return _detector
 
 
@@ -281,6 +305,7 @@ def reset_name_detector() -> None:
     with _detector_lock:
         _detector = None
         _detector_error = None
+        set_name_status("idle")
 
 
 def detect_names(text: str, model_dir: Path) -> list[Finding]:
@@ -296,5 +321,8 @@ def detect_names(text: str, model_dir: Path) -> list[Finding]:
 
 def warm_name_detector(model_dir: Path) -> None:
     """Best-effort warm-up for a background thread; never raises."""
-    with contextlib.suppress(Exception):
+    set_name_status("loading")
+    try:
         get_name_detector(model_dir)
+    except Exception:
+        set_name_status("unavailable")

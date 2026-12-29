@@ -4,6 +4,7 @@ import { ApiError, apiRequest } from "../services/api";
 import { registerTauriApprovalKey } from "../services/approvals";
 import type { WorkspaceList } from "../types/api";
 import { Badge, Card, ErrorBanner, PageHeader, Spinner } from "../components/ui";
+import { NameDetectionBanner } from "../components/NameDetectionBanner";
 import { ReviewPanel } from "../components/ReviewPanel";
 import { useReviewSession } from "../hooks/useReviewSession";
 import { denialGuidance } from "../lib/approvalMessages";
@@ -155,6 +156,7 @@ export function ApprovalPage() {
 
       {loading ? <Spinner label="Loading local provider and workspace status…" /> : null}
       {pageError ? <ErrorBanner message={pageError} /> : null}
+      <NameDetectionBanner />
       {error ? <ErrorBanner message={error} /> : null}
       {guidance ? (
         <div

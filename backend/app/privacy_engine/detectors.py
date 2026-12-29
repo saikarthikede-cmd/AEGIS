@@ -52,8 +52,8 @@ _AEGIS_MARKER_SKIP = rf"(?!(?:{_MARKER_OR_TOKEN})(?![^\s\"',;}}\].)]))"
 # The identifier length is bounded: an unbounded ``[\w.\-]+`` before an optional
 # separator backtracks quadratically on a long separator-free run (e.g. repeated
 # ``123-456-``), so a deterministic DoS guard caps it. Real identifiers are short.
-_SETTING_IDENTIFIER = r"[\"']?(?P<ident>[A-Za-z0-9_.\-]{1,64})[\"']?"
-_SETTING_SEP = r"\s*[:=]\s*"
+_SETTING_IDENTIFIER = r"(?:\$env:)?[\"']?(?P<ident>[A-Za-z0-9_.\-]{1,64})[\"']?"
+_SETTING_SEP = r"\s*(?::=|=>|:|=)\s*"
 _SETTING_VALUE = (
     rf"[\"']?{_AEGIS_MARKER_SKIP}(?P<value>"
     r"\[DEMO[ \t]+[^\]\r\n]{1,100}\]"
@@ -62,6 +62,43 @@ _SETTING_VALUE = (
 )
 _PASSWORD_SETTING = re.compile(
     rf"(?i){_SETTING_IDENTIFIER}{_SETTING_SEP}{_SETTING_VALUE}"
+)
+# Command-line flags with a space: `--password X`, `--api-key X`.
+_CLI_PASSWORD_FLAG = re.compile(
+    r"(?i)(?<![\w-])--(?P<flag>password|passwd|pwd|passphrase|secret|token|api-?key)"
+    r"[ \t]+[\"']?(?P<value>[^\s\"',;}\]]{4,})"
+)
+# `-p X` is a password only next to a known database client.
+_DB_CLIENT_DASH_P = re.compile(
+    r"(?i)\b(?:psql|mysql|mysqldump|mariadb|mongo|mongosh|redis-cli|sqlcmd|pg_dump)"
+    r"\b[^\n]{0,80}?[ \t]-p[ \t]+[\"']?(?P<value>[^\s\"',;}\]]{4,})"
+)
+# HTTP header lines whose name means a credential. Require a hyphen or a known
+# header-ish name so plain `password: value` config lines are handled by the
+# setting rule (which correctly skips AEGIS markers and placeholders).
+_HTTP_HEADER_SECRET = re.compile(
+    r"(?im)^[ \t]*(?P<name>[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*"
+    r"(?:api-?key|auth-?token|access-?token|secret))"
+    r"[ \t]*:[ \t]*[\"']?(?P<value>[^\s\"',;}\]]{4,})"
+)
+# XML/HTML element whose tag name is a credential: <password>...</password>.
+_MARKUP_ELEMENT = re.compile(
+    r"(?is)<(?P<tag>password|passwd|pwd|passphrase|secret|token|api-?key|apikey)\b[^>]*>"
+    r"(?P<value>[^<]{1,200})</"
+)
+# XML/HTML attribute named after a credential: password="...".
+_MARKUP_ATTRIBUTE = re.compile(
+    r"(?i)\b(?P<attr>password|passwd|pwd|passphrase|secret|token|api-?key|apikey)"
+    r"\s*=\s*[\"'](?P<value>[^\"']{4,})[\"']"
+)
+# A hidden input whose name is a credential and whose value carries the secret.
+_MARKUP_NAMED_VALUE = re.compile(
+    r"(?is)\bname\s*=\s*[\"'](?P<attr>password|passwd|pwd|passphrase|secret|token|api-?key|apikey)"
+    r"[\"'][^>]{0,200}?\bvalue\s*=\s*[\"'](?P<value>[^\"']{4,})[\"']"
+)
+# SQL: `IDENTIFIED BY '...'`.
+_SQL_IDENTIFIED_BY = re.compile(
+    r"(?i)\bIDENTIFIED\s+BY\s+[\"']?(?P<value>[^\s\"',;}\]]{4,})"
 )
 _DEMO_CREDENTIAL = re.compile(r"(?i)\[DEMO[ \t]+[a-z0-9_ -]{1,80} (?:key|token|password|secret)\]")
 # Password stated in prose: "password is X", "pwd: X", "the passcode was X".
@@ -170,6 +207,12 @@ _AADHAAR_LABEL = re.compile(r"(?i)\b(?:aadhaar|aadhar|uid)\b")
 # PAN: five letters, four digits, one letter (fourth letter in a fixed set).
 _PAN_LABEL = re.compile(r"(?i)\bpan\b")
 _PAN_CANDIDATE = re.compile(r"(?<![A-Za-z0-9])[A-Z]{5}[0-9]{4}[A-Z](?![A-Za-z0-9])")
+# Case-insensitive PAN shape, used only when the word PAN is nearby (owner rule:
+# mask a lower/mixed-case PAN next to its label, but never unlabelled lower-case
+# text that merely looks like one).
+_PAN_CANDIDATE_ANY_CASE = re.compile(
+    r"(?<![A-Za-z0-9])[A-Za-z]{5}[0-9]{4}[A-Za-z](?![A-Za-z0-9])"
+)
 
 _GSTIN = re.compile(r"(?<![A-Za-z0-9])(\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z])(?![A-Za-z0-9])")
 _IFSC = re.compile(r"(?<![A-Za-z0-9])([A-Z]{4}0[A-Z0-9]{6})(?![A-Za-z0-9])")
@@ -222,6 +265,21 @@ _STRONG_PASSWORD_WORDS = frozenset(
     {"password", "passwd", "pwd", "passphrase", "secret", "apikey"}
 )
 _PASSWORD_TAIL_WORDS = _WEAK_PASSWORD_WORDS | _STRONG_PASSWORD_WORDS
+# Ordinary English words that merely end in a weak password word and are not
+# credentials when used as an identifier.
+_PASSWORD_TAIL_EXCEPTIONS = frozenset(
+    {
+        "compass",
+        "bypass",
+        "surpass",
+        "monkey",
+        "hockey",
+        "turkey",
+        "whiskey",
+        "donkey",
+        "jockey",
+    }
+)
 _VERHOEFF_D = (
     (0, 1, 2, 3, 4, 5, 6, 7, 8, 9),
     (1, 2, 3, 4, 0, 6, 7, 8, 9, 5),
@@ -250,22 +308,22 @@ _MOBILE_PREFIXES = ("+91", "91", "0")
 _PLACEHOLDER_WORDS = ("your", "xxx", "changeme", "example", "placeholder")
 _ENV_REFERENCES = ("${", "process.env", "os.environ", "getenv(", "%env")
 
-_UPI_HANDLES_PATH = Path(__file__).with_name("data") / "upi_handles.txt"
-
 
 def _load_upi_handles() -> frozenset[str]:
-    try:
-        lines = _UPI_HANDLES_PATH.read_text(encoding="utf-8").splitlines()
-    except OSError:  # pragma: no cover - data file ships alongside the module
-        return frozenset()
-    return frozenset(
-        line.strip().lower()
-        for line in lines
-        if line.strip() and not line.lstrip().startswith("#")
-    )
+    from app.privacy_engine.data_integrity import read_verified_lines
+
+    return frozenset(line.lower() for line in read_verified_lines("upi_handles.txt"))
 
 
-_KNOWN_UPI_HANDLES = _load_upi_handles()
+_KNOWN_UPI_HANDLES_CACHE: frozenset[str] | None = None
+
+
+def _known_upi_handles() -> frozenset[str]:
+    """Return the verified UPI handle list, loading and caching it on first use."""
+    global _KNOWN_UPI_HANDLES_CACHE
+    if _KNOWN_UPI_HANDLES_CACHE is None:
+        _KNOWN_UPI_HANDLES_CACHE = _load_upi_handles()
+    return _KNOWN_UPI_HANDLES_CACHE
 
 
 # --- name detection configuration (v1.2 D4.1) --------------------------------
@@ -454,6 +512,8 @@ def _looks_like_value(value: str) -> bool:
         return False
     if lowered in {"xxx", "xxxx", "xxxxx"}:
         return False
+    if lowered in {"changeme", "change-me", "change_me", "placeholder", "example"}:
+        return False
     return not (_AEGIS_TOKEN.fullmatch(value) or re.fullmatch(_MARKER_OR_TOKEN, value))
 
 
@@ -464,6 +524,26 @@ def _identifier_tail_word(identifier: str) -> str:
         for piece in re.findall(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|[0-9]+|[A-Z]+", chunk):
             parts.append(piece)
     return parts[-1].lower() if parts else identifier.lower()
+
+
+def _identifier_password_word(identifier: str) -> str | None:
+    """Return the password-like word an identifier ends with, or ``None``.
+
+    Handles a separator (``DB_PASSWORD``), a camelCase join (``sessionToken``) and
+    a separator-free compound (``PGPASSWORD``, ``dbpassword``). Ordinary English
+    words that merely end in a weak word (``compass``, ``bypass``, ``monkey``) are
+    listed in ``_PASSWORD_TAIL_EXCEPTIONS`` and never match.
+    """
+    tail = _identifier_tail_word(identifier)
+    if tail in _PASSWORD_TAIL_WORDS:
+        return tail
+    lowered = identifier.lower()
+    if lowered in _PASSWORD_TAIL_EXCEPTIONS:
+        return None
+    for word in _PASSWORD_TAIL_WORDS:
+        if lowered.endswith(word):
+            return word
+    return None
 
 
 def _weak_value_ok(value: str) -> bool:
@@ -511,9 +591,19 @@ def _find_all(
 
 
 def detect(text: str) -> list[Finding]:
-    """Return all findings for ``text``. Order is by start offset."""
+    """Return all findings for ``text``. Order is by start offset.
+
+    The bundled name and UPI data files are mandatory privacy controls. Verify
+    their sizes and hashes before scanning any content so a damaged file cannot
+    silently reduce masking, even for input that would not otherwise reach that
+    detector's list lookup.
+    """
     if not text:
         return []
+
+    from app.privacy_engine.data_integrity import verify_all_data_files
+
+    verify_all_data_files()
 
     findings: list[Finding] = []
     findings += _find_private_keys(text)
@@ -532,8 +622,8 @@ def detect(text: str) -> list[Finding]:
     for match in _PASSWORD_SETTING.finditer(text):
         identifier = match.group("ident")
         value = match.group("value")
-        tail = _identifier_tail_word(identifier)
-        if tail not in _PASSWORD_TAIL_WORDS:
+        tail = _identifier_password_word(identifier)
+        if tail is None:
             continue
         if any(word in identifier.lower() for word in _PLACEHOLDER_WORDS):
             # A placeholder identifier is not a real credential.
@@ -557,6 +647,61 @@ def detect(text: str) -> list[Finding]:
                 match=text[start:end],
             )
         )
+
+    # Other config/code/markup formats for a labelled credential value. Each adds
+    # the value span unless it overlaps a span already found.
+    def _add_labelled(
+        pattern: re.Pattern[str], detector: str, confidence: float, *, value_group: str = "value"
+    ) -> None:
+        existing = [(f.start, f.end) for f in findings]
+        for match in pattern.finditer(text):
+            start, end = match.span(value_group)
+            if start < 0:
+                continue
+            value = text[start:end]
+            if not _looks_like_value(value):
+                continue
+            if any(other_start <= start < other_end for other_start, other_end in existing):
+                continue
+            existing.append((start, end))
+            findings.append(
+                Finding(
+                    category=Category.PASSWORD_ASSIGNMENT,
+                    start=start,
+                    end=end,
+                    detector=detector,
+                    confidence=confidence,
+                    line=_line_of(text, start),
+                    match=value,
+                )
+            )
+
+    _add_labelled(_CLI_PASSWORD_FLAG, "cli_password_flag", 0.8)
+    for match in _DB_CLIENT_DASH_P.finditer(text):
+        # `-p` is also the port flag for many tools; a short all-digit value is far
+        # more likely a port than a password, so do not mask it.
+        value = match.group("value")
+        if value.isdigit() and len(value) <= 5:
+            continue
+        start, end = match.span("value")
+        if any(f.start <= start < f.end for f in findings):
+            continue
+        findings.append(
+            Finding(
+                category=Category.PASSWORD_ASSIGNMENT,
+                start=start,
+                end=end,
+                detector="db_client_dash_p",
+                confidence=0.75,
+                line=_line_of(text, start),
+                match=value,
+            )
+        )
+    _add_labelled(_HTTP_HEADER_SECRET, "http_header_secret", 0.8)
+    _add_labelled(_MARKUP_ELEMENT, "markup_element", 0.8)
+    _add_labelled(_MARKUP_ATTRIBUTE, "markup_attribute", 0.8)
+    _add_labelled(_MARKUP_NAMED_VALUE, "markup_named_value", 0.8)
+    _add_labelled(_SQL_IDENTIFIED_BY, "sql_identified_by", 0.75)
 
     prose_spans = {(f.start, f.end) for f in findings}
     for pattern, detector, confidence in (
@@ -636,12 +781,15 @@ def detect(text: str) -> list[Finding]:
         )
 
     # PAN: the standard shape with a restricted fourth letter, or any PAN-shaped
-    # token within 30 characters after the word PAN.
+    # token within 30 characters after the word PAN. A lower/mixed-case PAN is
+    # masked only when the label PAN is nearby (owner rule).
+    pan_spans: set[tuple[int, int]] = set()
     for match in _PAN_CANDIDATE.finditer(text):
         value = match.group(0)
         labelled = _label_near(text, match.start(), _PAN_LABEL, window=30)
         if not (value[3] in _PAN_FOURTH_LETTERS or labelled):
             continue
+        pan_spans.add(match.span())
         findings.append(
             Finding(
                 category=Category.PAN,
@@ -649,6 +797,26 @@ def detect(text: str) -> list[Finding]:
                 end=match.end(),
                 detector="pan" if value[3] in _PAN_FOURTH_LETTERS else "pan_labelled",
                 confidence=0.85 if value[3] in _PAN_FOURTH_LETTERS else 0.7,
+                line=_line_of(text, match.start()),
+                match=value,
+            )
+        )
+    for match in _PAN_CANDIDATE_ANY_CASE.finditer(text):
+        if match.span() in pan_spans:
+            continue
+        if not _label_near(text, match.start(), _PAN_LABEL, window=30):
+            continue
+        value = match.group(0)
+        if value.upper() == value:
+            # Already handled by the uppercase pass above.
+            continue
+        findings.append(
+            Finding(
+                category=Category.PAN,
+                start=match.start(),
+                end=match.end(),
+                detector="pan_labelled_case_insensitive",
+                confidence=0.7,
                 line=_line_of(text, match.start()),
                 match=value,
             )
@@ -681,7 +849,7 @@ def detect(text: str) -> list[Finding]:
         if any(start <= match.start() < end for start, end in strong_spans):
             continue
         _local, _, handle = match.group(1).partition("@")
-        known = handle.lower() in _KNOWN_UPI_HANDLES
+        known = handle.lower() in _known_upi_handles()
         labelled = _label_near(text, match.start(), _UPI_LABEL, window=30)
         if not (known or labelled):
             continue
