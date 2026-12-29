@@ -32,29 +32,45 @@ $env:AEGIS_API_TOKEN = $token
 # blocked. The guard allows loopback so the local API and this client still work.
 $env:AEGIS_BLOCK_OUTBOUND_SOCKETS = "true"
 
-# C4: a production build must refuse to start when either test-only mock is
-# enabled. Each check launches the packaged sidecar with one flag at a time and
-# requires a non-zero exit with no healthy listener.
+# C4: a production build must refuse to serve when either test-only mock is
+# enabled. Each check launches the packaged sidecar with one flag at a time on a
+# dedicated port and requires that it never becomes healthy (the settings guard
+# raises before the server starts). A windowed build may show an error dialog and
+# keep the process alive, so the process must be killed after the check.
 New-Item -ItemType Directory -Force -Path (Join-Path $root "artifacts") | Out-Null
+$refusePort = 8790
 foreach ($mockVariable in @("AEGIS_MOCK_PROVIDER", "AEGIS_MOCK_EMBEDDINGS")) {
-    Write-Host "Checking that a production build refuses $mockVariable..."
+    Write-Host "Checking that a production build refuses to serve with $mockVariable..."
     [Environment]::SetEnvironmentVariable($mockVariable, "true", "Process")
+    [Environment]::SetEnvironmentVariable("AEGIS_PORT", "$refusePort", "Process")
     $refuseOut = Join-Path $root "artifacts\sidecar-refuse-$mockVariable.out"
     $refuseErr = Join-Path $root "artifacts\sidecar-refuse-$mockVariable.err"
     $refused = Start-Process -FilePath $exe -PassThru -WindowStyle Hidden `
         -RedirectStandardOutput $refuseOut -RedirectStandardError $refuseErr
-    $refused.WaitForExit(30000) | Out-Null
-    if (-not $refused.HasExited) {
-        & taskkill /PID $refused.Id /T /F 2>&1 | Out-Null
-        [Environment]::SetEnvironmentVariable($mockVariable, $null, "Process")
-        throw "SECURITY FAILURE: packaged backend started with $mockVariable set"
+    $served = $false
+    for ($i = 0; $i -lt 20; $i++) {
+        Start-Sleep -Milliseconds 500
+        try {
+            Invoke-RestMethod "http://127.0.0.1:$refusePort/api/v1/health" -TimeoutSec 1 | Out-Null
+            $served = $true
+            break
+        } catch {
+            # Not serving (expected).
+        }
     }
-    if ($refused.ExitCode -eq 0) {
-        [Environment]::SetEnvironmentVariable($mockVariable, $null, "Process")
-        throw "SECURITY FAILURE: packaged backend accepted $mockVariable (exit 0)"
+    if ($refused -and -not $refused.HasExited) {
+        & taskkill /PID $refused.Id /T /F 2>&1 | Out-Null
     }
     [Environment]::SetEnvironmentVariable($mockVariable, $null, "Process")
-    Write-Host "Refused $mockVariable as expected (exit $($refused.ExitCode))"
+    [Environment]::SetEnvironmentVariable("AEGIS_PORT", "$port", "Process")
+    if ($served) {
+        throw "SECURITY FAILURE: packaged backend served with $mockVariable set"
+    }
+    $stderrText = Get-Content $refuseErr -ErrorAction SilentlyContinue | Out-String
+    if ($stderrText -notmatch "test mocks are not permitted") {
+        throw "SECURITY FAILURE: packaged backend did not report the mock guard for $mockVariable"
+    }
+    Write-Host "Refused $mockVariable as expected (no listener; guard reported)"
 }
 
 Write-Host "Starting packaged backend on $base"
