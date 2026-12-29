@@ -154,12 +154,12 @@ human (clean-PC test, native dialog); **N/A** = not in v1.2 by design.
 | D-2 v1.1 regression tests | Done | `test_v11_regression.py` |
 | D-3 documents match code | Done | docs updated (this run) |
 | D-4 clean-PC checklist | Done | `demo/CLEAN_PC_TEST.md` |
-| E1 `scripts/test.ps1` exit 0 | Done | see final report |
-| E2 `verify_no_raw_values.py` passes | Done | exit 0 |
+| E1 `scripts/test.ps1` exit 0 | Done | 596 backend tests, 88.38% coverage, 80 frontend, 12 browser E2E, 4 integration; exit 0 |
+| E2 `verify_no_raw_values.py` passes | Done | self-test + flow exit 0 |
 | E3 backend suite three times | Done | three runs exit 0 |
 | E4 Pillow check | Done | 13.0.0 still latest; exception stays |
 | E5 Docker build/health/401/egress-off | Done | compose up healthy; checks passed |
-| E6–E9 installer build + smoke + manifest | Done | see final report |
-| E10 push + CI green | Done | see final report |
+| E6–E9 installer build + smoke + manifest | Done | 183.31 MiB (192,213,993 bytes), SHA-256 `FA14CE07…E1ABE8A`, built from `9378c6b` |
+| E10 push + CI green | Done | CI run #47 success on the release head |
 | F merge + tag `v1.2.0-rc1` | Done | see final report |
 

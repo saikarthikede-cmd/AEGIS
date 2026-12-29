@@ -197,6 +197,20 @@ try {
         Remove-Item -LiteralPath $listDocPath -ErrorAction SilentlyContinue
     }
 
+    $personFindings = @($listReport.findings | Where-Object { $_.category -eq "person" })
+    $listedNameFound = $false
+    foreach ($finding in $personFindings) {
+        $span = $listDocBody.Substring($finding.start, $finding.end - $finding.start)
+        if ($span -eq "Kavya Menon") {
+            $listedNameFound = $true
+            break
+        }
+    }
+    if (-not $listedNameFound) {
+        throw "BUNDLED DATA LIST FAILED: common name signal did not find Kavya Menon"
+    }
+    Write-Host "Bundled name list: found 'Kavya Menon' (model-alone miss)"
+
     $upiFindings = @($listReport.findings | Where-Object { $_.category -eq "upi_id" })
     if ($upiFindings.Count -lt 1) {
         throw "BUNDLED DATA LIST FAILED: no UPI finding for a listed handle with no label"
