@@ -64,6 +64,13 @@ function renderPage() {
   );
 }
 
+function setSelection(value: string) {
+  Object.defineProperty(window, "getSelection", {
+    configurable: true,
+    value: () => ({ toString: () => value }),
+  });
+}
+
 function preview(egressEnabled: boolean) {
   return {
     approval_id: "approval-1",
@@ -137,7 +144,7 @@ function setupApi(egressEnabled: boolean) {
 afterEach(() => vi.clearAllMocks());
 
 describe("AskPage", () => {
-  it("shows the six steps and the restrictive default destination", async () => {
+  it("shows the steps and the restrictive default destination", async () => {
     setupApi(false);
     renderPage();
     await screen.findByLabelText("Question");
@@ -145,7 +152,6 @@ describe("AskPage", () => {
     expect(screen.getByRole("heading", { name: "2. Ask" })).toBeVisible();
     expect(screen.getByRole("heading", { name: "3. Where may this go?" })).toBeVisible();
     expect(screen.getByRole("heading", { name: "4. Review before sending" })).toBeVisible();
-    expect(screen.getByRole("heading", { name: "6. Answer" })).toBeVisible();
     expect(screen.getByText("Stay on this computer")).toBeVisible();
     expect(screen.getByText("Sending is off — no network requests")).toBeVisible();
   });
@@ -199,6 +205,71 @@ describe("AskPage", () => {
     expect(createApprovalPreview.mock.calls.at(-1)?.[0].unmask).toContain(
       "[[AEGIS:TOKEN:" + "a".repeat(32) + "]]",
     );
+  });
+
+  it("hides two items and keeps both hidden (A1)", async () => {
+    setupApi(false);
+    renderPage();
+    await screen.findByLabelText("Question");
+    fireEvent.change(screen.getByLabelText("Question"), { target: { value: "Review this" } });
+    fireEvent.click(screen.getByRole("button", { name: "Build masked preview" }));
+    await screen.findByText(/^SHA-256:/);
+
+    const userMessage = screen.getByText(/Contact/).closest("pre");
+    setSelection("first phrase");
+    fireEvent.mouseUp(userMessage!);
+    fireEvent.click(screen.getByRole("button", { name: "Also hide this" }));
+    await waitFor(() => expect(createApprovalPreview).toHaveBeenCalledTimes(2));
+
+    setSelection("second phrase");
+    fireEvent.mouseUp(userMessage!);
+    fireEvent.click(screen.getByRole("button", { name: "Also hide this" }));
+    await waitFor(() => expect(createApprovalPreview).toHaveBeenCalledTimes(3));
+    expect(createApprovalPreview.mock.calls.at(-1)?.[0].extra_masks).toEqual([
+      "first phrase",
+      "second phrase",
+    ]);
+  });
+
+  it("keeps hidden items hidden when an email is unmasked, and rebuilds (A1)", async () => {
+    setupApi(false);
+    renderPage();
+    await screen.findByLabelText("Question");
+    fireEvent.change(screen.getByLabelText("Question"), { target: { value: "Review this" } });
+    fireEvent.click(screen.getByRole("button", { name: "Build masked preview" }));
+    await screen.findByText(/^SHA-256:/);
+
+    const userMessage = screen.getByText(/Contact/).closest("pre");
+    setSelection("hidden phrase");
+    fireEvent.mouseUp(userMessage!);
+    fireEvent.click(screen.getByRole("button", { name: "Also hide this" }));
+    await waitFor(() => expect(createApprovalPreview).toHaveBeenCalledTimes(2));
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "Show it for this send" }));
+    await waitFor(() => expect(createApprovalPreview).toHaveBeenCalledTimes(3));
+    expect(createApprovalPreview.mock.calls.at(-1)?.[0].extra_masks).toEqual(["hidden phrase"]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Rebuild masked preview" }));
+    await waitFor(() => expect(createApprovalPreview).toHaveBeenCalledTimes(4));
+    expect(createApprovalPreview.mock.calls.at(-1)?.[0].extra_masks).toEqual(["hidden phrase"]);
+  });
+
+  it("offers always-hide on the Ask page too (A3)", async () => {
+    setupApi(false);
+    renderPage();
+    await screen.findByLabelText("Question");
+    fireEvent.change(screen.getByLabelText("Question"), { target: { value: "Review this" } });
+    fireEvent.click(screen.getByRole("button", { name: "Build masked preview" }));
+    await screen.findByText(/^SHA-256:/);
+
+    const userMessage = screen.getByText(/Contact/).closest("pre");
+    setSelection("a phrase");
+    fireEvent.mouseUp(userMessage!);
+    expect(screen.getByLabelText("Always hide this (add to Company words)")).toBeVisible();
+    // The Ask page shares the same review panel, so it also has the secret
+    // guard and the unmask control.
+    expect(screen.getByText("Secrets can never be shown")).toBeVisible();
+    expect(screen.getByRole("checkbox", { name: "Show it for this send" })).toBeVisible();
   });
 
   it("uploads a dropped file, parses it and builds the index automatically", async () => {

@@ -208,7 +208,7 @@ describe("ApprovalPage sending status", () => {
     expect(revealToken).toHaveBeenCalledWith("ws-1", expect.stringContaining("AEGIS:TOKEN"));
   });
 
-  it("sends selected text as an extra mask and always-hide adds a company term", async () => {
+  it("hides two items and keeps both hidden (A1)", async () => {
     setupApi(false);
     renderPage();
     fireEvent.change(await screen.findByLabelText("Question"), { target: { value: "Review this" } });
@@ -216,40 +216,157 @@ describe("ApprovalPage sending status", () => {
     await screen.findByText("User message (masked)");
 
     const userMessage = screen.getByText(/Contact/).closest("pre");
-    expect(userMessage).not.toBeNull();
-    fireEvent.mouseUp(userMessage!, { getSelection: () => ({ toString: () => "confidential phrase" }) });
-    // jsdom selection is read via window.getSelection, so supply it directly.
+    // Hide A.
+    Object.defineProperty(window, "getSelection", { configurable: true, value: () => ({ toString: () => "first phrase" }) });
+    fireEvent.mouseUp(userMessage!);
+    fireEvent.click(screen.getByRole("button", { name: "Also hide this" }));
+    await waitFor(() => expect(createApprovalPreview).toHaveBeenCalledTimes(2));
+    expect(createApprovalPreview.mock.calls.at(-1)?.[0].extra_masks).toEqual(["first phrase"]);
+
+    // Hide B: the full list is still sent, so A stays hidden.
+    Object.defineProperty(window, "getSelection", { configurable: true, value: () => ({ toString: () => "second phrase" }) });
+    fireEvent.mouseUp(userMessage!);
+    fireEvent.click(screen.getByRole("button", { name: "Also hide this" }));
+    await waitFor(() => expect(createApprovalPreview).toHaveBeenCalledTimes(3));
+    expect(createApprovalPreview.mock.calls.at(-1)?.[0].extra_masks).toEqual([
+      "first phrase",
+      "second phrase",
+    ]);
+  });
+
+  it("keeps hidden items hidden when an email is unmasked (A1)", async () => {
+    setupApi(false);
+    renderPage();
+    fireEvent.change(await screen.findByLabelText("Question"), { target: { value: "Review this" } });
+    fireEvent.click(screen.getByRole("button", { name: "Build sanitized preview" }));
+    await screen.findByText("User message (masked)");
+
+    const userMessage = screen.getByText(/Contact/).closest("pre");
+    Object.defineProperty(window, "getSelection", { configurable: true, value: () => ({ toString: () => "hidden phrase" }) });
+    fireEvent.mouseUp(userMessage!);
+    fireEvent.click(screen.getByRole("button", { name: "Also hide this" }));
+    await waitFor(() => expect(createApprovalPreview).toHaveBeenCalledTimes(2));
+
+    fireEvent.click(screen.getAllByRole("checkbox", { name: "Show it for this send" })[0]);
+    await waitFor(() => expect(createApprovalPreview).toHaveBeenCalledTimes(3));
+    const last = createApprovalPreview.mock.calls.at(-1)?.[0];
+    expect(last.extra_masks).toEqual(["hidden phrase"]);
+    expect(last.unmask).toContain("[[AEGIS:TOKEN:" + "a".repeat(32) + "]]");
+  });
+
+  it("keeps hidden items hidden when the preview is rebuilt (A1)", async () => {
+    setupApi(false);
+    renderPage();
+    fireEvent.change(await screen.findByLabelText("Question"), { target: { value: "Review this" } });
+    fireEvent.click(screen.getByRole("button", { name: "Build sanitized preview" }));
+    await screen.findByText("User message (masked)");
+
+    const userMessage = screen.getByText(/Contact/).closest("pre");
+    Object.defineProperty(window, "getSelection", { configurable: true, value: () => ({ toString: () => "hidden phrase" }) });
+    fireEvent.mouseUp(userMessage!);
+    fireEvent.click(screen.getByRole("button", { name: "Also hide this" }));
+    await waitFor(() => expect(createApprovalPreview).toHaveBeenCalledTimes(2));
+
+    fireEvent.click(screen.getByRole("button", { name: "Rebuild sanitized preview" }));
+    await waitFor(() => expect(createApprovalPreview).toHaveBeenCalledTimes(3));
+    expect(createApprovalPreview.mock.calls.at(-1)?.[0].extra_masks).toEqual(["hidden phrase"]);
+  });
+
+  it("clears hidden items and says so when the question changes (A1)", async () => {
+    setupApi(false);
+    renderPage();
+    fireEvent.change(await screen.findByLabelText("Question"), { target: { value: "Review this" } });
+    fireEvent.click(screen.getByRole("button", { name: "Build sanitized preview" }));
+    await screen.findByText("User message (masked)");
+    const userMessage = screen.getByText(/Contact/).closest("pre");
+    Object.defineProperty(window, "getSelection", { configurable: true, value: () => ({ toString: () => "hidden phrase" }) });
+    fireEvent.mouseUp(userMessage!);
+    fireEvent.click(screen.getByRole("button", { name: "Also hide this" }));
+    await waitFor(() => expect(createApprovalPreview).toHaveBeenCalledTimes(2));
+
+    fireEvent.change(screen.getByLabelText("Question"), { target: { value: "A new question" } });
+    expect(await screen.findByText(/Hidden items were cleared because/)).toBeVisible();
+  });
+
+  it("refuses the 51st hidden item instead of dropping it silently (A1)", async () => {
+    setupApi(false);
+    renderPage();
+    fireEvent.change(await screen.findByLabelText("Question"), { target: { value: "Review this" } });
+    fireEvent.click(screen.getByRole("button", { name: "Build sanitized preview" }));
+    await screen.findByText("User message (masked)");
+
+    const userMessage = screen.getByText(/Contact/).closest("pre");
+    for (let i = 0; i < 50; i += 1) {
+      Object.defineProperty(window, "getSelection", { configurable: true, value: () => ({ toString: () => `phrase-${i}` }) });
+      fireEvent.mouseUp(userMessage!);
+      fireEvent.click(screen.getByRole("button", { name: "Also hide this" }));
+      await waitFor(() => expect(createApprovalPreview).toHaveBeenCalledTimes(i + 2));
+    }
+    Object.defineProperty(window, "getSelection", { configurable: true, value: () => ({ toString: () => "phrase-51" }) });
+    fireEvent.mouseUp(userMessage!);
+    fireEvent.click(screen.getByRole("button", { name: "Also hide this" }));
+    expect(await screen.findByText(/at most 50 items/i)).toBeVisible();
+    expect(createApprovalPreview).toHaveBeenCalledTimes(51);
+  });
+
+  it("always-hide adds the company word first, then builds a valid preview (A2)", async () => {
+    setupApi(false);
+    renderPage();
+    fireEvent.change(await screen.findByLabelText("Question"), { target: { value: "Review this" } });
+    fireEvent.click(screen.getByRole("button", { name: "Build sanitized preview" }));
+    await screen.findByText("User message (masked)");
+
+    const userMessage = screen.getByText(/Contact/).closest("pre");
     Object.defineProperty(window, "getSelection", { configurable: true, value: () => ({ toString: () => "confidential phrase" }) });
     fireEvent.mouseUp(userMessage!);
     fireEvent.click(screen.getByLabelText("Always hide this (add to Company words)"));
     fireEvent.click(screen.getByRole("button", { name: "Also hide this" }));
-    await waitFor(() => expect(createApprovalPreview).toHaveBeenCalledTimes(2));
+    await waitFor(() =>
+      expect(apiRequest).toHaveBeenCalledWith("/company-terms", expect.objectContaining({ method: "POST" })),
+    );
+    // The company word is added before the rebuild, and the phrase is not left as
+    // a per-send extra mask.
     const last = createApprovalPreview.mock.calls.at(-1)?.[0];
-    expect(last.extra_masks).toContain("confidential phrase");
-    expect(apiRequest).toHaveBeenCalledWith("/company-terms", expect.objectContaining({ method: "POST" }));
+    expect(last.extra_masks).not.toContain("confidential phrase");
   });
 
-  it("tells the user when selected text is not found instead of hiding nothing", async () => {
+  it("shows the newest preview when a hide finds nothing (A2)", async () => {
     setupApi(false);
     renderPage();
     fireEvent.change(await screen.findByLabelText("Question"), { target: { value: "Review this" } });
     fireEvent.click(screen.getByRole("button", { name: "Build sanitized preview" }));
     await screen.findByText("User message (masked)");
 
-    // The rebuild reports the selection as not found in the payload.
     createApprovalPreview.mockResolvedValueOnce({
       ...preview(false),
-      unmatched_masks: ["confidential phrase"],
+      payload_hash: "b".repeat(64),
+      unmatched_masks: ["nowhere text"],
     });
     const userMessage = screen.getByText(/Contact/).closest("pre");
-    Object.defineProperty(window, "getSelection", { configurable: true, value: () => ({ toString: () => "confidential phrase" }) });
+    Object.defineProperty(window, "getSelection", { configurable: true, value: () => ({ toString: () => "nowhere text" }) });
     fireEvent.mouseUp(userMessage!);
     fireEvent.click(screen.getByRole("button", { name: "Also hide this" }));
 
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent(/was not found in the question or the sources/i);
-    // Nothing was added to Company words, because nothing was hidden.
-    expect(apiRequest).not.toHaveBeenCalledWith("/company-terms", expect.objectContaining({ method: "POST" }));
+    // The newest preview is shown beside the message.
+    expect(screen.getByText(/SHA-256: b{64}/)).toBeVisible();
+  });
+
+  it("returns the stage to not-approved after a review change (A2)", async () => {
+    setupApi(true);
+    renderPage();
+    fireEvent.change(await screen.findByLabelText("Question"), { target: { value: "Review this" } });
+    fireEvent.click(screen.getByRole("button", { name: "Build sanitized preview" }));
+    const approve = await screen.findByRole("button", { name: "Approve this exact payload" });
+    fireEvent.click(approve);
+    await waitFor(() => expect(approveExactPreview).toHaveBeenCalled());
+    expect(screen.getByRole("button", { name: "Send approved request" })).toBeEnabled();
+
+    // Any review change returns the stage to not-approved.
+    fireEvent.click(screen.getAllByRole("checkbox", { name: "Show it for this send" })[0]);
+    await waitFor(() => expect(createApprovalPreview).toHaveBeenCalledTimes(2));
+    expect(screen.getByRole("button", { name: "Send approved request" })).toBeDisabled();
   });
 
   it("allows showing a reversible item only by rebuilding the preview", async () => {

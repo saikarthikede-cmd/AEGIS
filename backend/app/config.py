@@ -149,6 +149,9 @@ class Settings(BaseSettings):
     # Test-only deterministic embedding provider; lets integration tests exercise
     # the real index/preview routes without downloading model weights.
     mock_embeddings: bool = False
+    # Test-only: comma-separated phrases the mocked provider must never receive.
+    # The mock only reports present/absent; it never echoes a value.
+    mock_provider_forbid: str = ""
 
     @model_validator(mode="after")
     def _enforce_loopback_bind(self) -> Settings:

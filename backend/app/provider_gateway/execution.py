@@ -38,8 +38,17 @@ def _adapter_for(provider: str, settings: Settings) -> OpenAICompatibleProvider:
     """
     if settings.mock_provider:
         import json as _json
+        import re as _re
 
         import httpx
+
+        # Test-only: phrases that must never reach the provider. The handler only
+        # reports present/absent in the answer; it never echoes or stores a value.
+        forbidden = [
+            phrase.strip()
+            for phrase in (settings.mock_provider_forbid or "").split(",")
+            if phrase.strip()
+        ]
 
         def handler(request: httpx.Request) -> httpx.Response:
             body = _json.loads(request.content)
@@ -47,13 +56,13 @@ def _adapter_for(provider: str, settings: Settings) -> OpenAICompatibleProvider:
             # Reference any complete AEGIS token from the payload verbatim. A
             # complete token is never re-flagged as a secret, and restore can
             # resolve it, so this exercises D7 without leaking anything.
-            import re as _re
-
             tokens = _re.findall(r"\[\[AEGIS:TOKEN:[0-9a-f]{32}\]\]", user_message)
             reference = f" The local reference {tokens[0]} is the contact." if tokens else ""
+            leaked = [phrase for phrase in forbidden if phrase in user_message]
+            verdict = "hidden-check: leaked" if leaked else "hidden-check: clean"
             answer = (
                 "Synthetic review: the note asks the team to escalate to the "
-                "named contact for the review." + reference
+                "named contact for the review." + reference + " " + verdict
             )
             return httpx.Response(
                 200,

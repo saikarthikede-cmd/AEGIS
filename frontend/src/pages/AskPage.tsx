@@ -1,25 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 
-import { Badge, Card, EmptyState, ErrorBanner, PageHeader, Spinner } from "../components/ui";
+import { Badge, Card, ErrorBanner, PageHeader, Spinner } from "../components/ui";
 import { ConfirmDialog } from "../components/ConfirmDialog";
-import { highlightReview } from "../lib/highlightReview";
-import { denialGuidance, EXECUTION_TIMEOUT_MESSAGE } from "../lib/approvalMessages";
+import { ReviewPanel } from "../components/ReviewPanel";
+import { useReviewSession } from "../hooks/useReviewSession";
+import { denialGuidance } from "../lib/approvalMessages";
 import { classificationLabel, modeLabel } from "../lib/format";
-import { ApiError, apiRequest } from "../services/api";
+import { apiRequest } from "../services/api";
 import { uploadDocument, parseDocument, listDocuments } from "../services/documents";
 import { buildIndex } from "../services/intelligence";
-import {
-  approveExactPreview,
-  createApprovalPreview,
-  executeApprovedPreview,
-  registerTauriApprovalKey,
-  rejectPreview,
-  revealToken,
-} from "../services/approvals";
-import type { ApprovalPreview } from "../services/approvals";
-import { getBrokeredResult } from "../services/history";
-import type { BrokeredResult } from "../services/history";
+import { registerTauriApprovalKey } from "../services/approvals";
 import { getEgressStatus } from "../services/egress";
 import { listProviders } from "../services/providers";
 import type { ProviderInfo } from "../services/providers";
@@ -45,8 +36,7 @@ export function AskPage() {
   const [documents, setDocuments] = useState<DocumentSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [pageError, setPageError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
 
@@ -56,18 +46,23 @@ export function AskPage() {
   const [destination, setDestination] = useState<"stay" | "review">("stay");
   const [pendingDestination, setPendingDestination] = useState<"review" | null>(null);
 
-  const [preview, setPreview] = useState<ApprovalPreview | null>(null);
-  const [stage, setStage] = useState<"pending" | "approved" | "sending" | "attempted">("pending");
-  const [previewErrorCode, setPreviewErrorCode] = useState<string | null>(null);
-  const [result, setResult] = useState<BrokeredResult | null>(null);
-  const [selectedText, setSelectedText] = useState("");
-  const [unmaskIds, setUnmaskIds] = useState<string[]>([]);
-  const [revealed, setRevealed] = useState<Record<string, string>>({});
-  const [showExactBytes, setShowExactBytes] = useState(false);
-  const [resultShowMasked, setResultShowMasked] = useState(false);
+  const session = useReviewSession({
+    workspaceId,
+    query,
+    task,
+    agent,
+    provider: providerName,
+  });
+  const { preview, busy: reviewBusy, error, notice, setNotice, clearMasks } = session;
+  const busyAll = busy || reviewBusy;
 
   const activeWorkspace = workspaces.find((item) => item.id === workspaceId) ?? null;
-  const guidance = denialGuidance(previewErrorCode ?? preview?.policy?.reason);
+  const guidance = denialGuidance(session.errorCode ?? preview?.policy?.reason);
+
+  const workspaceIdRef = useRef(workspaceId);
+  useEffect(() => {
+    workspaceIdRef.current = workspaceId;
+  }, [workspaceId]);
 
   const loadDocuments = useCallback(async (id: string) => {
     if (!id) {
@@ -83,7 +78,7 @@ export function AskPage() {
 
   const reload = useCallback(async () => {
     setLoading(true);
-    setError(null);
+    setPageError(null);
     try {
       const [workspaceResult, providerList, egress] = await Promise.all([
         apiRequest<WorkspaceList>("/workspaces"),
@@ -98,44 +93,36 @@ export function AskPage() {
           ? current
           : providerList.items[0]?.name ?? "groq",
       );
-      const nextId = workspaceResult.items.some((item) => item.id === workspaceId)
-        ? workspaceId
+      setWorkspaceId((current) =>
+        workspaceResult.items.some((item) => item.id === current)
+          ? current
+          : workspaceResult.items[0]?.id || "",
+      );
+      const nextId = workspaceResult.items.some((item) => item.id === workspaceIdRef.current)
+        ? workspaceIdRef.current
         : workspaceResult.items[0]?.id || "";
-      setWorkspaceId(nextId);
       await loadDocuments(nextId);
-      // Register the per-process Tauri approval key; the private key stays in Rust.
       try {
         await registerTauriApprovalKey();
       } catch {
         // Browser-only development can review a preview but cannot approve.
       }
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not load Ask data.");
+      setPageError(cause instanceof Error ? cause.message : "Could not load Ask data.");
     } finally {
       setLoading(false);
     }
-  }, [loadDocuments, workspaceId]);
+  }, [loadDocuments]);
 
   useEffect(() => {
     void reload();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  function resetReview() {
-    setPreview(null);
-    setStage("pending");
-    setResult(null);
-    setPreviewErrorCode(null);
-    setSelectedText("");
-    setRevealed({});
-    setShowExactBytes(false);
-    setResultShowMasked(false);
-  }
+  }, [reload]);
 
   async function selectWorkspace(id: string) {
     setWorkspaceId(id);
-    resetReview();
-    setError(null);
+    clearMasks("you changed the workspace");
+    session.reset();
+    setPageError(null);
     await loadDocuments(id);
   }
 
@@ -143,7 +130,7 @@ export function AskPage() {
     const name = newWorkspaceName.trim();
     if (!name) return;
     setBusy(true);
-    setError(null);
+    setPageError(null);
     try {
       const created = await apiRequest<Workspace>("/workspaces", {
         method: "POST",
@@ -154,7 +141,7 @@ export function AskPage() {
       await selectWorkspace(created.id);
       setNotice(`Created “${created.name}” (Local only · Protected).`);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not create the workspace.");
+      setPageError(cause instanceof Error ? cause.message : "Could not create the workspace.");
     } finally {
       setBusy(false);
     }
@@ -164,16 +151,19 @@ export function AskPage() {
     const file = files?.[0];
     if (!file || !workspaceId) return;
     setBusy(true);
-    setError(null);
+    setPageError(null);
     setNotice(null);
-    resetReview();
+    clearMasks("you added a document");
+    session.reset();
     try {
       const uploaded = await uploadDocument(workspaceId, file);
       setNotice(`Uploaded “${file.name}”. Parsing and indexing locally…`);
       await loadDocuments(workspaceId);
       const parsed = await parseDocument(workspaceId, uploaded.id);
       if (parsed.status !== "parsed") {
-        setError(`Parsing failed for “${parsed.original_filename}” (${parsed.error_code ?? "unknown"}).`);
+        setPageError(
+          `Parsing failed for “${parsed.original_filename}” (${parsed.error_code ?? "unknown"}).`,
+        );
         return;
       }
       await loadDocuments(workspaceId);
@@ -181,14 +171,14 @@ export function AskPage() {
         const build = await buildIndex(workspaceId);
         setNotice(`Ready: “${parsed.original_filename}” parsed and indexed (${build.chunk_count} chunks).`);
       } catch (cause) {
-        setError(
+        setPageError(
           cause instanceof Error
             ? `Parsed, but indexing failed: ${cause.message}`
             : "Parsed, but indexing failed.",
         );
       }
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Upload failed.");
+      setPageError(cause instanceof Error ? cause.message : "Upload failed.");
     } finally {
       if (fileInput.current) fileInput.current.value = "";
       setBusy(false);
@@ -197,193 +187,65 @@ export function AskPage() {
 
   function chooseDestination(next: "stay" | "review") {
     if (next === "review") {
-      // Loosening the workspace to controlled external / internal needs explicit
-      // confirmation, exactly like the Workspaces screen.
       setPendingDestination("review");
       return;
     }
     setDestination("stay");
-    resetReview();
+    session.reset();
   }
 
   async function confirmDestination() {
     setPendingDestination(null);
     if (!workspaceId) return;
     setBusy(true);
-    setError(null);
+    setPageError(null);
     try {
       const updated = await apiRequest<Workspace>(`/workspaces/${workspaceId}`, {
         method: "PATCH",
         body: JSON.stringify({ mode: "controlled_external", classification: "internal" }),
       });
-      setWorkspaces((current) =>
-        current.map((item) => (item.id === updated.id ? updated : item)),
-      );
+      setWorkspaces((current) => current.map((item) => (item.id === updated.id ? updated : item)));
       setDestination("review");
-      resetReview();
+      session.reset();
       setNotice("This workspace now allows AI review of this content. Every send still needs your approval.");
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not change the destination.");
+      setPageError(cause instanceof Error ? cause.message : "Could not change the destination.");
     } finally {
       setBusy(false);
     }
   }
 
-  async function buildPreview() {
-    if (!workspaceId || !query.trim() || !task.trim()) return;
-    setBusy(true);
-    resetReview();
-    try {
-      const created = await createApprovalPreview({
-        workspace_id: workspaceId,
-        query: query.trim(),
-        provider: providerName,
-        agent,
-        task: task.trim(),
-        limit: 8,
-        max_tokens: 2048,
-        completion_tokens: 4096,
-        unmask: unmaskIds,
-      });
-      setPreview(created);
-    } catch (cause) {
-      if (cause instanceof ApiError) setPreviewErrorCode(cause.code);
-      setError(cause instanceof Error ? cause.message : "Could not build a preview.");
-    } finally {
-      setBusy(false);
-    }
+  function changeQuestion(value: string) {
+    if (session.extraMasks.length > 0) clearMasks("you changed the question");
+    setQuery(value);
+    session.reset();
   }
 
-  async function hideSelection() {
-    const term = selectedText.trim();
-    if (term.length < 2 || term.length > 200) {
-      setError("Select between 2 and 200 characters to hide.");
-      return;
-    }
-    setError(null);
-    setBusy(true);
-    try {
-      const updated = await createApprovalPreview({
-        workspace_id: workspaceId,
-        query: query.trim(),
-        provider: providerName,
-        agent,
-        task: task.trim(),
-        limit: 8,
-        max_tokens: 2048,
-        completion_tokens: 4096,
-        extra_masks: [term],
-        unmask: unmaskIds,
-      });
-      if (updated.unmatched_masks.includes(term)) {
-        setError(
-          "That text was not found in the question or the sources, so nothing was hidden. Select text from the message above.",
-        );
-        return;
-      }
-      setPreview(updated);
-      setSelectedText("");
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not hide the selection.");
-    } finally {
-      setBusy(false);
-    }
+  function changeTask(value: string) {
+    if (session.extraMasks.length > 0) clearMasks("you changed the task purpose");
+    setTask(value);
+    session.reset();
   }
 
-  async function setItemUnmasked(itemId: string, checked: boolean) {
-    const next = checked
-      ? [...new Set([...unmaskIds, itemId])].slice(0, 200)
-      : unmaskIds.filter((value) => value !== itemId);
-    setUnmaskIds(next);
-    setBusy(true);
-    try {
-      const updated = await createApprovalPreview({
-        workspace_id: workspaceId,
-        query: query.trim(),
-        provider: providerName,
-        agent,
-        task: task.trim(),
-        limit: 8,
-        max_tokens: 2048,
-        completion_tokens: 4096,
-        unmask: next,
-      });
-      setPreview(updated);
-      setStage("pending");
-      setResult(null);
-      setRevealed({});
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not rebuild the preview.");
-    } finally {
-      setBusy(false);
-    }
+  function changeAgent(value: Agent) {
+    if (session.extraMasks.length > 0) clearMasks("you changed the reviewer");
+    setAgent(value);
+    session.reset();
   }
 
-  async function revealItem(itemId: string) {
-    try {
-      const revealedValue = await revealToken(workspaceId, itemId);
-      setRevealed((current) => ({ ...current, [itemId]: revealedValue.value }));
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "This item cannot be revealed.");
-    }
-  }
-
-  async function approve() {
-    if (!preview?.approval_id) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await approveExactPreview(preview);
-      setStage("approved");
-      setNotice(
-        preview.egress_enabled
-          ? "Approved for this exact payload. Sending is on; use Send only after reviewing."
-          : "Approved for this exact payload. Sending is off, so no request was sent.",
-      );
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Approval failed.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function send() {
-    if (!preview?.approval_id || stage !== "approved") return;
-    setBusy(true);
-    setError(null);
-    setStage("sending");
-    try {
-      const execution = await executeApprovedPreview(preview);
-      const brokered = await getBrokeredResult(workspaceId, execution.result_id, true);
-      setResult(brokered);
-      setNotice(`Answer received. Validation: ${brokered.status}. Treat it as untrusted output.`);
-    } catch (cause) {
-      if (cause instanceof ApiError && cause.code === "timeout") {
-        setError(EXECUTION_TIMEOUT_MESSAGE);
-      } else {
-        setError(cause instanceof Error ? cause.message : "The approved request could not be sent.");
-      }
-    } finally {
-      setStage("attempted");
-      setBusy(false);
-    }
-  }
-
-  async function reject() {
-    if (!preview) return;
-    setBusy(true);
-    try {
-      await rejectPreview(preview);
-      resetReview();
-      setNotice("Preview rejected. No request was sent.");
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Rejection failed.");
-    } finally {
-      setBusy(false);
-    }
+  function changeProvider(value: string) {
+    if (session.extraMasks.length > 0) clearMasks("you changed the provider");
+    setProviderName(value);
+    session.reset();
   }
 
   const canSend = destination === "review" && egressEnabled === true;
+  const sendDisabledReason =
+    destination !== "review"
+      ? "Choose “Allow AI review of this content” before sending."
+      : egressEnabled !== true
+        ? "Turn sending on in Settings before you can send."
+        : undefined;
   const lastDocument = documents[documents.length - 1] ?? null;
 
   return (
@@ -393,7 +255,7 @@ export function AskPage() {
         subtitle="Add a document, ask a question, choose where it may go, review the exact masked payload, then approve and read the answer. Everything runs locally until you approve."
         actions={
           <button
-            disabled={busy || loading}
+            disabled={busyAll || loading}
             onClick={() => void reload()}
             className="rounded-lg border border-edge px-3 py-1.5 text-sm text-slate-300 hover:bg-surface-800 disabled:opacity-50"
           >
@@ -403,6 +265,7 @@ export function AskPage() {
       />
 
       {loading ? <Spinner label="Loading workspaces, providers and sending status…" /> : null}
+      {pageError ? <ErrorBanner message={pageError} /> : null}
       {error ? <ErrorBanner message={error} /> : null}
       {guidance ? (
         <div role="note" className="mb-4 rounded-lg border border-warn-400/30 bg-warn-400/10 px-4 py-3 text-sm text-warn-200">
@@ -423,7 +286,6 @@ export function AskPage() {
 
       {!loading ? (
         <div className="space-y-5">
-          {/* Step 1: workspace + document */}
           <Card className="p-4">
             <h2 className="text-sm font-semibold text-slate-200">1. Add a document</h2>
             <div className="mt-3 grid gap-3 md:grid-cols-2">
@@ -431,7 +293,7 @@ export function AskPage() {
                 Workspace
                 <select
                   aria-label="Workspace"
-                  disabled={busy}
+                  disabled={busyAll}
                   value={workspaceId}
                   onChange={(event) => void selectWorkspace(event.target.value)}
                   className={`${inputClass} mt-1`}
@@ -449,7 +311,7 @@ export function AskPage() {
                 <div className="mt-1 flex gap-2">
                   <input
                     aria-label="New workspace name"
-                    disabled={busy}
+                    disabled={busyAll}
                     value={newWorkspaceName}
                     onChange={(event) => setNewWorkspaceName(event.target.value)}
                     maxLength={120}
@@ -457,7 +319,7 @@ export function AskPage() {
                     className={inputClass}
                   />
                   <button
-                    disabled={busy || !newWorkspaceName.trim()}
+                    disabled={busyAll || !newWorkspaceName.trim()}
                     onClick={() => void createWorkspace()}
                     className="shrink-0 rounded-lg border border-edge px-3 py-1.5 text-xs text-slate-200 hover:bg-surface-800 disabled:opacity-50"
                   >
@@ -491,7 +353,7 @@ export function AskPage() {
                 ref={fileInput}
                 type="file"
                 accept=".pdf,.docx,.txt"
-                disabled={busy || !workspaceId}
+                disabled={busyAll || !workspaceId}
                 onChange={(event) => void addFiles(event.target.files)}
                 className="mt-2 w-full text-sm text-slate-300 file:mr-3 file:rounded file:border-0 file:bg-surface-800 file:px-2 file:py-1 file:text-xs file:text-slate-300"
               />
@@ -507,7 +369,6 @@ export function AskPage() {
             ) : null}
           </Card>
 
-          {/* Step 2: ask */}
           <Card className="p-4">
             <h2 className="text-sm font-semibold text-slate-200">2. Ask</h2>
             <div className="mt-3 grid gap-3 md:grid-cols-2">
@@ -515,12 +376,9 @@ export function AskPage() {
                 Question
                 <textarea
                   aria-label="Question"
-                  disabled={busy}
+                  disabled={busyAll}
                   value={query}
-                  onChange={(event) => {
-                    setQuery(event.target.value);
-                    resetReview();
-                  }}
+                  onChange={(event) => changeQuestion(event.target.value)}
                   rows={3}
                   maxLength={8000}
                   placeholder="What should the reviewer analyze?"
@@ -531,12 +389,9 @@ export function AskPage() {
                 Reviewer
                 <select
                   aria-label="Reviewer"
-                  disabled={busy}
+                  disabled={busyAll}
                   value={agent}
-                  onChange={(event) => {
-                    setAgent(event.target.value as Agent);
-                    resetReview();
-                  }}
+                  onChange={(event) => changeAgent(event.target.value as Agent)}
                   className={`${inputClass} mt-1`}
                 >
                   {AGENTS.map((item) => (
@@ -550,12 +405,9 @@ export function AskPage() {
                 Task purpose
                 <input
                   aria-label="Task purpose"
-                  disabled={busy}
+                  disabled={busyAll}
                   value={task}
-                  onChange={(event) => {
-                    setTask(event.target.value);
-                    resetReview();
-                  }}
+                  onChange={(event) => changeTask(event.target.value)}
                   maxLength={120}
                   className={`${inputClass} mt-1`}
                 />
@@ -563,13 +415,12 @@ export function AskPage() {
             </div>
           </Card>
 
-          {/* Step 3: where may this go */}
           <Card className="p-4">
             <h2 className="text-sm font-semibold text-slate-200">3. Where may this go?</h2>
             <div className="mt-3 grid gap-2 sm:grid-cols-2">
               <button
                 type="button"
-                disabled={busy}
+                disabled={busyAll}
                 onClick={() => chooseDestination("stay")}
                 className={`rounded-lg border px-4 py-3 text-left text-sm ${
                   destination === "stay"
@@ -584,7 +435,7 @@ export function AskPage() {
               </button>
               <button
                 type="button"
-                disabled={busy}
+                disabled={busyAll}
                 onClick={() => chooseDestination("review")}
                 className={`rounded-lg border px-4 py-3 text-left text-sm ${
                   destination === "review"
@@ -625,12 +476,9 @@ export function AskPage() {
                 Provider
                 <select
                   aria-label="Provider"
-                  disabled={busy}
+                  disabled={busyAll}
                   value={providerName}
-                  onChange={(event) => {
-                    setProviderName(event.target.value);
-                    resetReview();
-                  }}
+                  onChange={(event) => changeProvider(event.target.value)}
                   className={`${inputClass} mt-1`}
                 >
                   {providers.map((item) => (
@@ -643,181 +491,35 @@ export function AskPage() {
             </div>
           </Card>
 
-          {/* Step 4: review */}
           <Card className="p-4">
             <h2 className="text-sm font-semibold text-slate-200">4. Review before sending</h2>
             <p className="mt-1 text-xs text-slate-500">
               Building the preview runs local retrieval and masking. It never contacts the provider.
             </p>
+            {session.extraMasks.length ? (
+              <p className="mt-2 text-[11px] text-slate-500">
+                Hidden items for this preview: {session.extraMasks.length}.
+              </p>
+            ) : null}
             <button
-              disabled={busy || !workspaceId || !query.trim() || !task.trim()}
-              onClick={() => void buildPreview()}
+              disabled={busyAll || !workspaceId || !query.trim() || !task.trim()}
+              onClick={() => void session.build()}
               className="mt-3 rounded-lg bg-accent-500 px-3 py-1.5 text-sm font-medium text-surface-950 hover:bg-accent-400 disabled:opacity-50"
             >
-              {busy ? "Working…" : "Build masked preview"}
+              {reviewBusy ? "Working…" : preview ? "Rebuild masked preview" : "Build masked preview"}
             </button>
 
             {preview ? (
-              <div className="mt-4 space-y-3">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <p className="font-mono text-[11px] text-slate-500">SHA-256: {preview.payload_hash}</p>
-                  <Badge tone={preview.policy.allowed ? "accent" : "danger"}>
-                    {preview.policy.decision}: {preview.policy.reason}
-                  </Badge>
-                </div>
-                <div>
-                  <h3 className="text-xs font-semibold text-slate-300">User message (masked)</h3>
-                  <pre
-                    onMouseUp={() => setSelectedText(window.getSelection()?.toString() ?? "")}
-                    className="mt-1 whitespace-pre-wrap break-words rounded-lg border border-edge bg-surface-950 p-3 text-xs text-slate-200 selection:bg-accent-500/40"
-                  >
-                    {highlightReview(preview.review?.user_message ?? "", preview.items ?? [])}
-                  </pre>
-                </div>
-                {selectedText ? (
-                  <div className="rounded-lg border border-edge p-3">
-                    <p className="text-xs text-slate-300">
-                      Selected: <span className="font-mono">{selectedText.slice(0, 200)}</span>
-                    </p>
-                    <button
-                      disabled={busy}
-                      onClick={() => void hideSelection()}
-                      className="mt-2 rounded-lg border border-edge px-3 py-1.5 text-xs text-slate-200 disabled:opacity-50"
-                    >
-                      Also hide this
-                    </button>
-                  </div>
-                ) : null}
-                {preview.items?.length ? (
-                  <ul className="space-y-2">
-                    {preview.items.map((item) => (
-                      <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                        <span className="text-slate-300">
-                          {item.label} · {item.category} · {item.action}
-                          {item.count > 1 ? ` ×${item.count}` : ""}
-                        </span>
-                        <span className="flex items-center gap-3">
-                          {item.can_unmask ? (
-                            <>
-                              <label className="flex items-center gap-1 text-slate-400">
-                                <input
-                                  type="checkbox"
-                                  checked={unmaskIds.includes(item.id)}
-                                  disabled={busy || stage !== "pending"}
-                                  onChange={(event) => void setItemUnmasked(item.id, event.target.checked)}
-                                />
-                                Show it for this send
-                              </label>
-                              <button
-                                type="button"
-                                onClick={() => void revealItem(item.id)}
-                                className="text-accent-300 hover:underline"
-                              >
-                                Check what this was
-                              </button>
-                              {revealed[item.id] ? (
-                                <span role="status" className="font-mono text-warn-300">
-                                  {revealed[item.id]}
-                                </span>
-                              ) : null}
-                            </>
-                          ) : (
-                            <span className="text-slate-500">Secrets can never be shown</span>
-                          )}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
-                <details
-                  className="rounded-lg border border-edge"
-                  open={showExactBytes}
-                  onToggle={(event) => setShowExactBytes((event.currentTarget as HTMLDetailsElement).open)}
-                >
-                  <summary className="cursor-pointer px-3 py-2 text-xs text-slate-400">
-                    Exact bytes (source of SHA-256)
-                  </summary>
-                  <pre className="max-h-[28rem] overflow-auto whitespace-pre-wrap break-words border-t border-edge bg-surface-950 p-4 font-mono text-xs text-slate-200">
-                    {preview.payload}
-                  </pre>
-                </details>
-
-                {/* Step 5: approve + send */}
-                <div className="flex flex-wrap gap-2 border-t border-edge pt-3">
-                  <button
-                    disabled={busy || stage !== "pending" || !preview.approval_required || !preview.approval_id || !preview.challenge_b64}
-                    onClick={() => void approve()}
-                    className="rounded-lg bg-accent-500 px-3 py-1.5 text-sm font-medium text-surface-950 disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    Approve this exact payload
-                  </button>
-                  <button
-                    disabled={busy || stage !== "pending" || !preview.approval_id}
-                    onClick={() => void reject()}
-                    className="rounded-lg border border-danger-400/40 px-3 py-1.5 text-sm text-danger-300 disabled:opacity-40"
-                  >
-                    Reject
-                  </button>
-                  <button
-                    disabled={busy || !canSend || stage !== "approved"}
-                    onClick={() => void send()}
-                    className="rounded-lg border border-warn-400/40 px-3 py-1.5 text-sm text-warn-300 disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    {stage === "sending" ? "Sending…" : "Send approved request"}
-                  </button>
-                </div>
-                {stage === "sending" ? (
-                  <Spinner label="Sending approved request… Do not close AEGIS." />
-                ) : null}
-              </div>
+              <ReviewPanel
+                session={session}
+                canSend={canSend}
+                sendDisabledReason={sendDisabledReason}
+                answerTitle="6. Answer"
+              />
             ) : (
               <p className="mt-3 text-xs text-slate-500">
                 No preview yet. Choose where this may go, then build the masked preview.
               </p>
-            )}
-          </Card>
-
-          {/* Step 6: answer */}
-          <Card className="p-4">
-            <h2 className="text-sm font-semibold text-slate-200">6. Answer</h2>
-            {result ? (
-              <div className="mt-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <Badge tone={result.status === "suggested" ? "warn" : "danger"}>{result.status}</Badge>
-                  <Link to="/audit" className="text-xs font-medium text-accent-400 hover:underline">
-                    Open the audit entry
-                  </Link>
-                </div>
-                <p className="mt-2 text-[11px] text-slate-500">
-                  Untrusted model output. Verify claims against local sources; nothing was executed.
-                </p>
-                {result.restored_text ? (
-                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-accent-500/30 bg-accent-500/10 px-3 py-2">
-                    <span className="text-xs text-accent-300">
-                      Real values restored on this computer only · {result.restored_count ?? 0} restored ·{" "}
-                      {result.unresolved_count ?? 0} unresolved
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setResultShowMasked((current) => !current)}
-                      className="text-xs text-accent-300 hover:underline"
-                    >
-                      {resultShowMasked ? "Show restored values" : "Show masked version"}
-                    </button>
-                  </div>
-                ) : null}
-                <pre className="mt-3 max-h-96 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-edge bg-surface-950 p-4 font-mono text-xs text-slate-200">
-                  {result.restored_text && !resultShowMasked ? result.restored_text : result.text}
-                </pre>
-                <p className="mt-2 text-[11px] text-slate-500">
-                  Result {result.result_id} · payload {result.payload_hash}
-                </p>
-              </div>
-            ) : (
-              <EmptyState
-                title="No answer yet"
-                description="Approve and send a preview above to see the answer here. Nothing is sent until you approve."
-              />
             )}
           </Card>
         </div>

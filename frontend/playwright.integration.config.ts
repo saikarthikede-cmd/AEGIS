@@ -50,6 +50,9 @@ export default defineConfig({
         // the real backend with no network. Refused in production.
         AEGIS_MOCK_PROVIDER: "true",
         AEGIS_MOCK_EMBEDDINGS: "true",
+        // Test-only: the mocked provider reports if either phrase reaches it. The
+        // A1 test hides exactly these, so a leak would show up in the answer.
+        AEGIS_MOCK_PROVIDER_FORBID: "Confidential Alpha,Confidential Beta",
         AEGIS_ALLOW_IN_MEMORY_CREDENTIALS: "true",
         AEGIS_EGRESS_USER_CONTROLLED: "false",
         AEGIS_LOG_LEVEL: "WARNING",

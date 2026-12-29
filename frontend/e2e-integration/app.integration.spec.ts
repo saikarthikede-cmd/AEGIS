@@ -1,4 +1,34 @@
 import { expect, test } from "@playwright/test";
+import { generateKeyPairSync, sign, type KeyObject } from "node:crypto";
+
+// The backend registers one desktop approval key per process and refuses to
+// replace it, so both integration tests must use the same key.
+let sharedKeys: { publicKey: KeyObject; privateKey: KeyObject } | null = null;
+async function sharedDesktopKey() {
+  if (!sharedKeys) sharedKeys = generateKeyPairSync("ed25519");
+  return sharedKeys;
+}
+
+const API_BASE = "http://127.0.0.1:8799/api/v1";
+const API_TOKEN = "e2e-integration-token-0123456789abcdef";
+const API_HEADERS = { "X-AEGIS-Token": API_TOKEN };
+
+/**
+ * Register the shared desktop key. Re-registering the same key is idempotent
+ * (204); a 409 means a different key is already registered (a reused server from
+ * a previous run), which is still fine for these tests.
+ */
+async function registerDesktopKey(request: import("@playwright/test").APIRequestContext) {
+  const { publicKey } = await sharedDesktopKey();
+  const rawPublic = publicKey.export({ type: "spki", format: "der" }).subarray(-32);
+  const status = (
+    await request.post(`${API_BASE}/approvals/desktop-key`, {
+      headers: API_HEADERS,
+      data: { public_key: rawPublic.toString("base64") },
+    })
+  ).status();
+  expect([204, 409]).toContain(status);
+}
 
 // Real backend integration: no API mocking. Exercises the workspace -> upload ->
 // parse -> privacy scan path the UI drives, so UI/backend contract drift (e.g. a
@@ -127,6 +157,139 @@ test("ask page builds a real masked preview against the real API", async ({ page
   expect(reviewText).toContain("Secrets can never be shown");
 });
 
+// A1 end-to-end: hide two items through the Ask UI, unmask one other item, then
+// approve with a test signer and send to the mocked provider. The provider reports
+// whether either hidden phrase reached it; a leak would fail this test. The
+// browser cannot click the native approval box, so the test captures the preview
+// the UI built and signs the exact challenge with an in-test Ed25519 key.
+test("hidden items never reach the provider (A1)", async ({ page, request }) => {
+  test.setTimeout(120_000);
+  const API = "http://127.0.0.1:8799/api/v1";
+  const TOKEN = "e2e-integration-token-0123456789abcdef";
+  const headers = { "X-AEGIS-Token": TOKEN };
+  const { privateKey } = await sharedDesktopKey();
+
+  // A workspace and a document containing two phrases to hide plus an email to unmask.
+  const workspace = await (
+    await request.post(`${API}/workspaces`, {
+      headers,
+      data: { name: "A1 Hide WS", mode: "controlled_external", classification: "internal" },
+    })
+  ).json();
+  await request.post(`${API}/workspaces/${workspace.id}/documents`, {
+    headers,
+    multipart: {
+      file: {
+        name: "hide.txt",
+        mimeType: "text/plain",
+        buffer: Buffer.from("The reviewer contact is alice@example.com for details."),
+      },
+    },
+  });
+  const documents = await (await request.get(`${API}/workspaces/${workspace.id}/documents`, { headers })).json();
+  const documentId = documents.items[0].id;
+  await request.post(`${API}/workspaces/${workspace.id}/documents/${documentId}/parse`, { headers });
+  await request.post(`${API}/workspaces/${workspace.id}/intelligence/index`, { headers });
+  await request.put(`${API}/providers/groq/credential`, {
+    headers,
+    data: { api_key: "gsk_synthetic_integration_key_not_real" },
+  });
+  await registerDesktopKey(request);
+
+  await page.goto("/#/ask");
+  await expect(page.getByRole("heading", { name: "1. Add a document" })).toBeVisible();
+  // Use the workspace created above (match on the visible option text).
+  const workspaceSelect = page.getByRole("combobox", { name: "Workspace" });
+  const optionValue = await workspaceSelect
+    .locator("option", { hasText: "A1 Hide WS" })
+    .getAttribute("value");
+  await workspaceSelect.selectOption(optionValue ?? "");
+  await page.getByLabel("Question").fill(
+    "Summarize the review of Confidential Alpha and Confidential Beta.",
+  );
+  await page.getByRole("button", { name: /Allow AI review of this content/ }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Allow AI review" }).click();
+
+  // Helper: select `text` inside the masked message and fire mouseup so the page
+  // records the selection, then click "Also hide this".
+  async function hide(text: string) {
+    const responsePromise = page.waitForResponse(
+      (res) => res.url().includes("/approvals/preview") && res.request().method() === "POST",
+    );
+    await page.evaluate((value) => {
+      const pres = Array.from(document.querySelectorAll("pre"));
+      for (const pre of pres) {
+        const walker = document.createTreeWalker(pre, NodeFilter.SHOW_TEXT);
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          const idx = node.textContent?.indexOf(value) ?? -1;
+          if (idx >= 0) {
+            const range = document.createRange();
+            range.setStart(node, idx);
+            range.setEnd(node, idx + value.length);
+            const selection = window.getSelection();
+            selection?.removeAllRanges();
+            selection?.addRange(range);
+            pre.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+            return;
+          }
+        }
+      }
+      throw new Error(`text not found: ${value}`);
+    }, text);
+    await page.getByRole("button", { name: "Also hide this" }).click();
+    await responsePromise;
+    // Wait until the masked message no longer shows the phrase (state settled).
+    await page.waitForFunction(
+      (value) =>
+        !Array.from(document.querySelectorAll("pre")).some((el) =>
+          el.textContent?.includes(value),
+        ),
+      text,
+    );
+  }
+
+  await page.getByRole("button", { name: "Build masked preview" }).click();
+  await page.getByText(/^SHA-256:/).waitFor();
+  await hide("Confidential Alpha");
+  await hide("Confidential Beta");
+
+  // Unmask the email item (the only reversible item) and capture the final preview.
+  const finalResponse = page.waitForResponse(
+    (res) => res.url().includes("/approvals/preview") && res.request().method() === "POST",
+  );
+  // Unmask the email item specifically (not a hidden phrase's own token).
+  await page
+    .locator("li", { hasText: "· email ·" })
+    .getByRole("checkbox", { name: "Show it for this send" })
+    .check();
+  const preview = await (await finalResponse).json();
+  expect(preview.unmatched_masks).toEqual([]);
+  // Both hidden phrases are masked and the email is shown for this send.
+  expect(preview.payload).not.toContain("Confidential Alpha");
+  expect(preview.payload).not.toContain("Confidential Beta");
+  expect(preview.payload).toContain("alice@example.com");
+
+  // Approve and send with the test signer, then read the answer.
+  const challenge = Buffer.from(preview.challenge_b64, "base64");
+  const signature = sign(null, challenge, privateKey).toString("base64");
+  await request.post(`${API}/approvals/${preview.approval_id}/approve`, {
+    headers,
+    data: { signature_b64: signature },
+  });
+  const execution = await (
+    await request.post(`${API}/approvals/${preview.approval_id}/execute`, { headers })
+  ).json();
+  const result = await (
+    await request.get(
+      `${API}/workspaces/${workspace.id}/results/${execution.result_id}?restore=true`,
+      { headers },
+    )
+  ).json();
+  // The provider reports whether it saw either hidden phrase.
+  expect(result.restored_text ?? result.text).toContain("hidden-check: clean");
+});
+
 // Full API-level integration against the REAL backend with the test-only mocked
 // provider transport: preview → Tauri-style Ed25519 approval → execute → restored
 // answer. This is the automated stand-in for the native approval/send steps the
@@ -174,13 +337,8 @@ test("approve, send and restore run end to end with the mocked provider", async 
   })).status()).toBe(204);
 
   // Register a desktop approval key (as the Tauri shell does) and preview.
-  const { generateKeyPairSync, sign } = await import("node:crypto");
-  const { publicKey, privateKey } = generateKeyPairSync("ed25519");
-  const rawPublic = publicKey.export({ type: "spki", format: "der" }).subarray(-32);
-  expect((await request.post(`${API}/approvals/desktop-key`, {
-    headers,
-    data: { public_key: rawPublic.toString("base64") },
-  })).status()).toBe(204);
+  const { privateKey } = await sharedDesktopKey();
+  await registerDesktopKey(request);
 
   const preview = await (
     await request.post(`${API}/approvals/preview`, {
