@@ -37,8 +37,8 @@ _API_KEY = re.compile(
     re.IGNORECASE,
 )
 _CONNECTION_STRING = re.compile(
-    r"\b(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis|mssql|amqp)://"
-    r"[^\s:@/]+:[^\s@/]+@[^\s]+",
+    r"\b[a-z][a-z0-9+.\-]{1,20}://"
+    r"[^\s:@/]{0,128}:[^\s@/]+@[^\s]+",
     re.IGNORECASE,
 )
 # A complete AEGIS marker/token must never be re-detected as a secret, or a
@@ -81,6 +81,45 @@ _DB_CLIENT_DASH_P = re.compile(
     r"(?i)\b(?:psql|mysql|mysqldump|mariadb|mongo|mongosh|redis-cli|sqlcmd|pg_dump)"
     r"\b[^\n]{0,80}?[ \t]-p[ \t]+[\"']?(?P<value>[^\s\"',;}\]]{4,})"
 )
+# ``user:password`` given to -u / --user, as used by curl and similar tools.
+_USER_PASSWORD_ARG = re.compile(
+    r"(?<!\S)(?:--(?:proxy-)?user(?:[ \t]+|=)|-u[ \t]*)"
+    r"(?:\"[^\"\s:]{1,64}:(?P<dq>[^\"\r\n]{1,200})\""
+    r"|'[^'\s:]{1,64}:(?P<sq>[^'\r\n]{1,200})'"
+    r"|[^\s\"':]{1,64}:(?P<bare>[^\s\"'@]{3,200}))"
+)
+_ARGUMENT = (
+    r"(?:\"(?P<dq>[^\"\r\n]{3,200})\"|'(?P<sq>[^'\r\n]{3,200})'"
+    r"|(?P<bare>[^\s\"'|;&]{3,200}))"
+)
+# A short password flag, only next to the client that defines it that way.
+_CLIENT_FLAGS = tuple(
+    re.compile(rf"(?<![\w-])(?i:{client})(?![\w-])[^\n|;&]{{0,160}}?(?<!\S){flag}{_ARGUMENT}")
+    for client, flag in (
+        (r"mysql|mysqldump|mysqladmin|mariadb", r"-p"),
+        (r"sshpass|mongo|mongosh|mongodump|mongorestore|mosquitto_(?:pub|sub)", r"(?:-p|-P)[ \t]*"),
+        (r"redis-cli", r"-a[ \t]+"),
+        (r"sqlcmd|bcp|osql", r"-P[ \t]*"),
+        (r"ldap(?:search|modify|add|delete)", r"-w[ \t]*"),
+        (r"(?:docker|podman|helm[ \t]+registry|az)[ \t]+login", r"(?:-p|--password)[ \t]+"),
+        (r"7z|7za", r"-p"),
+        (r"zip|unzip", r"-P[ \t]*"),
+    )
+)
+_OTHER_COMMAND_PASSWORDS = (
+    # smbclient -U user%password
+    re.compile(r"(?<!\S)-U[ \t]*[^\s%]{1,64}%(?P<bare>[^\s\"']{3,200})"),
+    # openssl -passin pass:secret
+    re.compile(r"(?<!\S)-pass(?:in|out)?[ \t]+pass:(?P<bare>[^\s\"']{3,200})"),
+    # net use Z: \\server\share PASSWORD /user:name
+    re.compile(
+        r"(?i)\bnet[ \t]+use[ \t]+(?:[A-Z*]:[ \t]+)?\\\\[^\s\"]{1,200}[ \t]+"
+        r"(?![/*])(?P<bare>[^\s\"]{3,200})"
+    ),
+)
+# A value taken from a variable is not a password.
+_VARIABLE = re.compile(r"^(?:\$[A-Za-z_{(].*|%[A-Za-z_]+%)$")
+
 # HTTP header lines whose name means a credential. Require a hyphen or a known
 # header-ish name so plain `password: value` config lines are handled by the
 # setting rule (which correctly skips AEGIS markers and placeholders).
@@ -762,6 +801,30 @@ def detect(text: str) -> list[Finding]:
                 match=value,
             )
         )
+    command_spans = [(f.start, f.end) for f in findings]
+    for pattern in (_USER_PASSWORD_ARG, *_CLIENT_FLAGS, *_OTHER_COMMAND_PASSWORDS):
+        for match in pattern.finditer(text):
+            group = next(name for name, value in match.groupdict().items() if value is not None)
+            start, end = match.span(group)
+            value = match.group(group)
+            if value.isdigit() and len(value) <= 5:
+                continue
+            if _VARIABLE.match(value) or not _looks_like_value(value):
+                continue
+            if any(a <= start and end <= b for a, b in command_spans):
+                continue
+            command_spans.append((start, end))
+            findings.append(
+                Finding(
+                    category=Category.PASSWORD_ASSIGNMENT,
+                    start=start,
+                    end=end,
+                    detector="command_password",
+                    confidence=0.8,
+                    line=_line_of(text, start),
+                    match=value,
+                )
+            )
     _add_labelled(_HTTP_HEADER_SECRET, "http_header_secret", 0.8)
     _add_labelled(_MARKUP_ELEMENT, "markup_element", 0.8)
     _add_labelled(_MARKUP_ATTRIBUTE, "markup_attribute", 0.8)
