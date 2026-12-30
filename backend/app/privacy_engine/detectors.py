@@ -17,6 +17,7 @@ import re
 import threading
 from bisect import bisect_right
 from collections import Counter
+from dataclasses import replace
 from pathlib import Path
 
 from app.privacy_engine.contracts import Category, Finding
@@ -48,6 +49,10 @@ _MARKER_OR_TOKEN = r"(?:\[REDACTED:[a-z0-9_]+\]|\[\[AEGIS:TOKEN:[0-9a-f]+\]\])"
 # still detected, exactly as in v1.1.
 _AEGIS_MARKER_SKIP = rf"(?!(?:{_MARKER_OR_TOKEN})(?![^\s\"',;}}\].)]))"
 
+# A value inside quotes may contain spaces and punctuation. ``_to_whole_values``
+# then extends it to the matching closing quote.
+_QUOTED = r"(?<=[\"'`])[^\"'`\r\n]{4,200}(?=[\"'`])"
+
 # Passwords assigned in config-style text. Unlike v1.1 this no longer starts with
 # ``\b`` (``_`` is a word character, so ``DB_PASSWORD=`` never matched). The whole
 # identifier is captured so it can be normalised and its last word inspected.
@@ -59,6 +64,7 @@ _SETTING_SEP = r"\s*(?::=|=>|:|=)\s*"
 _SETTING_VALUE = (
     rf"[\"']?{_AEGIS_MARKER_SKIP}(?P<value>"
     r"\[DEMO[ \t]+[^\]\r\n]{1,100}\]"
+    rf"|{_QUOTED}"
     r"|[^\s\"',;}\]]{4,}"
     r")"
 )
@@ -68,7 +74,7 @@ _PASSWORD_SETTING = re.compile(
 # Command-line flags with a space: `--password X`, `--api-key X`.
 _CLI_PASSWORD_FLAG = re.compile(
     r"(?i)(?<![\w-])--(?P<flag>password|passwd|pwd|passphrase|secret|token|api-?key)"
-    r"[ \t]+[\"']?(?P<value>[^\s\"',;}\]]{4,})"
+    rf"[ \t]+[\"'`]?(?P<value>{_QUOTED}|[^\s\"',;}}\]]{{4,}})"
 )
 # `-p X` is a password only next to a known database client.
 _DB_CLIENT_DASH_P = re.compile(
@@ -81,7 +87,7 @@ _DB_CLIENT_DASH_P = re.compile(
 _HTTP_HEADER_SECRET = re.compile(
     r"(?im)^[ \t]*(?P<name>[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*"
     r"(?:api-?key|auth-?token|access-?token|secret))"
-    r"[ \t]*:[ \t]*[\"']?(?P<value>[^\s\"',;}\]]{4,})"
+    rf"[ \t]*:[ \t]*[\"'`]?(?P<value>{_QUOTED}|[^\s\"',;}}\]]{{4,}})"
 )
 # XML/HTML element whose tag name is a credential: <password>...</password>.
 _MARKUP_ELEMENT = re.compile(
@@ -100,7 +106,7 @@ _MARKUP_NAMED_VALUE = re.compile(
 )
 # SQL: `IDENTIFIED BY '...'`.
 _SQL_IDENTIFIED_BY = re.compile(
-    r"(?i)\bIDENTIFIED\s+BY\s+[\"']?(?P<value>[^\s\"',;}\]]{4,})"
+    rf"(?i)\bIDENTIFIED\s+BY\s+[\"'`]?(?P<value>{_QUOTED}|[^\s\"',;}}\]]{{4,}})"
 )
 _DEMO_CREDENTIAL = re.compile(r"(?i)\[DEMO[ \t]+[a-z0-9_ -]{1,80} (?:key|token|password|secret)\]")
 # Password stated in prose: "password is X", "pwd: X", "the passcode was X".
@@ -108,7 +114,7 @@ _PASSWORD_PROSE = re.compile(
     r"(?i)\b(?:password|passwd|pwd|passcode|pass phrase|passphrase)"
     r"\s*(?:is|was|:|=)\s*"
     rf"[\"']?{_AEGIS_MARKER_SKIP}"
-    r"(?P<value>[^\s\"',;}\]]{4,})"
+    rf"(?P<value>{_QUOTED}|[^\s\"',;}}\]]{{4,}})"
 )
 # "login password X" style, where a qualifier word names the credential and no
 # connector verb is present. The qualifier set is narrow to avoid flagging prose
@@ -118,7 +124,7 @@ _PASSWORD_PROSE_QUALIFIED = re.compile(
     r"redis|mysql|postgres|router|vpn)\s+"
     r"(?:password|passwd|pwd|passcode|pass ?phrase)\s+"
     rf"[\"']?{_AEGIS_MARKER_SKIP}"
-    r"(?P<value>[^\s\"',;}\]]{4,})"
+    rf"(?P<value>{_QUOTED}|[^\s\"',;}}\]]{{4,}})"
 )
 # Imperative instructions: "use passcode X", "enter the password X", "set pwd X".
 # A narrow verb set keeps ordinary prose such as "reset your password from
@@ -129,7 +135,7 @@ _PASSWORD_PROSE_IMPERATIVE = re.compile(
     r"(?:the\s+|your\s+|a\s+|an\s+)?"
     r"(?:password|passwd|pwd|passcode|pass ?phrase)\s+"
     rf"[\"']?{_AEGIS_MARKER_SKIP}"
-    r"(?P<value>[^\s\"',;}\]]{4,})"
+    rf"(?P<value>{_QUOTED}|[^\s\"',;}}\]]{{4,}})"
 )
 # Words that frequently follow a password noun in prose but are not credentials
 # ("the password from the vault", "enter the password here").
@@ -554,7 +560,7 @@ def _weak_value_ok(value: str) -> bool:
             any(c.islower() for c in value),
             any(c.isupper() for c in value),
             any(c.isdigit() for c in value),
-            any(not c.isalnum() for c in value),
+            any(not c.isalnum() and not c.isspace() for c in value),
         )
     )
     return len(value) >= 8 and classes >= 2
@@ -590,6 +596,64 @@ def _find_all(
             )
         )
     return findings
+
+
+# Rules whose match may stop before the value does.
+_EXTENDABLE = frozenset(
+    {
+        Category.PASSWORD_ASSIGNMENT,
+        Category.API_KEY,
+        Category.AWS_ACCESS_KEY,
+        Category.BEARER_TOKEN,
+        Category.GITHUB_TOKEN,
+        Category.SLACK_TOKEN,
+        Category.HIGH_ENTROPY_SECRET,
+    }
+)
+_NEXT_SETTING = re.compile(r"[;,&][ \t]{0,4}[A-Za-z_][A-Za-z0-9_.\- ]{0,30}=")
+_VALUE_STOP = re.compile(r"[\s\"'`]|</|\[\[AEGIS:|\[REDACTED:")
+_QUOTED_LIMIT = 300
+
+
+def _whole_value_end(text: str, start: int, end: int) -> int:
+    """Where the value starting at ``start`` really ends.
+
+    A quoted value runs to its closing quote on the same line. An unquoted one
+    runs to white space or the next ``name=`` setting, so symbols such as ``~``
+    or ``;`` cannot leave a tail visible. Closing punctuation stays outside.
+    """
+    quote = text[start - 1] if start else ""
+    if quote in ("\"", "'", "`") and (start < 2 or not text[start - 2].isalnum()):
+        line_end = text.find("\n", start, start + _QUOTED_LIMIT)
+        close = text.find(quote, start, line_end if line_end >= 0 else start + _QUOTED_LIMIT)
+        if close >= 0:
+            return max(end, close)
+    stop = _VALUE_STOP.search(text, end, end + _QUOTED_LIMIT)
+    limit = stop.start() if stop else min(len(text), end + _QUOTED_LIMIT)
+    setting = _NEXT_SETTING.search(text, end, limit + 40)
+    if setting and setting.start() < limit:
+        limit = setting.start()
+    while limit > end and text[limit - 1] in ".,;:":
+        limit -= 1
+    # A closing bracket the value never opened belongs to the surrounding text.
+    while limit > start + 4:
+        closer = text[limit - 1]
+        opener = {")": "(", "]": "[", "}": "{", ">": "<"}.get(closer)
+        if opener is None or text.count(opener, start, limit) >= text.count(closer, start, limit):
+            break
+        limit -= 1
+    return limit
+
+
+def _to_whole_values(text: str, findings: list[Finding]) -> list[Finding]:
+    result: list[Finding] = []
+    for finding in findings:
+        if finding.category in _EXTENDABLE and finding.detector != "demo_credential":
+            end = _whole_value_end(text, finding.start, finding.end)
+            if end != finding.end:
+                finding = replace(finding, end=end, match=text[finding.start : end])
+        result.append(finding)
+    return result
 
 
 def detect(text: str) -> list[Finding]:
@@ -1034,6 +1098,7 @@ def detect(text: str) -> list[Finding]:
                 )
             )
 
+    findings = _to_whole_values(text, findings)
     findings += _possible_secrets(text, findings)
 
     return sorted(findings, key=lambda f: (f.start, f.end))
