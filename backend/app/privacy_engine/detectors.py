@@ -550,8 +550,17 @@ def _is_loopback_ipv4(value: str) -> bool:
     return parts[0] == 127
 
 
+# An already hidden value (********, ••••) and a method call in source code.
+_ALREADY_HIDDEN = re.compile(r"^[*•●∙·#]+$|^[xX]+$")
+_CODE_CALL = re.compile(r"^[A-Za-z_]\w{0,64}(?:\.[A-Za-z_]\w{0,64}){1,6}\(")
+# A column or field name, as in ``sort_key = created_at``.
+_FIELD_NAME = re.compile(r"^[a-z]+(?:_[a-z]+)+$")
+
+
 def _looks_like_value(value: str) -> bool:
     """Reject obvious non-secrets for a labelled password value."""
+    if _ALREADY_HIDDEN.match(value) or _CODE_CALL.match(value):
+        return False
     lowered = value.lower()
     if lowered in {"true", "false", "null", "none"}:
         return False
@@ -740,6 +749,12 @@ def detect(text: str) -> list[Finding]:
             continue
         if tail in _WEAK_PASSWORD_WORDS and not _weak_value_ok(value):
             # pass/token/key are common words; require a value that looks secret.
+            continue
+        if (
+            tail == "key"
+            and not identifier.lower().endswith(("apikey", "api_key", "api-key"))
+            and _FIELD_NAME.match(value)
+        ):
             continue
         if tail in _STRONG_PASSWORD_WORDS and len(value) < 4:
             continue
