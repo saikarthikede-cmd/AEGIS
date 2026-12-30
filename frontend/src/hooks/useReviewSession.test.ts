@@ -23,6 +23,7 @@ vi.mock("../services/approvals", () => ({
 }));
 vi.mock("../services/history", () => ({ getBrokeredResult: vi.fn() }));
 
+import { apiRequest } from "../services/api";
 import { useReviewSession } from "./useReviewSession";
 
 function previewWith(hash: string) {
@@ -134,5 +135,145 @@ describe("useReviewSession", () => {
     });
     expect(createApprovalPreview.mock.calls.at(-1)?.[0].unmask).toEqual([]);
     expect(result.current.unmaskIds).toEqual([]);
+  });
+});
+
+function deferred() {
+  let resolve: (value: unknown) => void = () => {};
+  let reject: (cause: unknown) => void = () => {};
+  const promise = new Promise((ok, fail) => {
+    resolve = ok;
+    reject = fail;
+  });
+  return { promise, resolve, reject };
+}
+
+const lastRequest = () => createApprovalPreview.mock.calls.at(-1)?.[0];
+
+describe("useReviewSession, overlapping and failed requests", () => {
+  it("an outdated hide response never changes the hidden list", async () => {
+    const first = deferred();
+    const second = deferred();
+    createApprovalPreview
+      .mockImplementationOnce(() => first.promise)
+      .mockImplementationOnce(() => second.promise)
+      .mockResolvedValue(previewWith("e".repeat(64)));
+    const { result } = renderHook(() => useReviewSession(context));
+
+    let p1: Promise<unknown> = Promise.resolve();
+    let p2: Promise<unknown> = Promise.resolve();
+    await act(async () => {
+      p1 = result.current.hideSelected("alpha", false);
+      p2 = result.current.hideSelected("bravo", false);
+    });
+    await act(async () => {
+      second.resolve(previewWith("b".repeat(64)));
+      await p2;
+    });
+    await act(async () => {
+      first.resolve(previewWith("a".repeat(64)));
+      await p1;
+    });
+    await act(async () => {
+      await result.current.build();
+    });
+
+    expect(lastRequest().extra_masks).toEqual(["alpha", "bravo"]);
+    expect(result.current.extraMasks).toEqual(["alpha", "bravo"]);
+  });
+
+  it("removes only the term that was not found, keeping an earlier overlapping one", async () => {
+    const first = deferred();
+    createApprovalPreview
+      .mockImplementationOnce(() => first.promise)
+      .mockResolvedValueOnce({ ...previewWith("b".repeat(64)), unmatched_masks: ["bravo"] })
+      .mockResolvedValue(previewWith("e".repeat(64)));
+    const { result } = renderHook(() => useReviewSession(context));
+
+    let p1: Promise<unknown> = Promise.resolve();
+    await act(async () => {
+      p1 = result.current.hideSelected("alpha", false);
+      await result.current.hideSelected("bravo", false);
+    });
+    await act(async () => {
+      first.resolve(previewWith("a".repeat(64)));
+      await p1;
+    });
+
+    expect(result.current.extraMasks).toEqual(["alpha"]);
+    await act(async () => {
+      await result.current.build();
+    });
+    expect(lastRequest().extra_masks).toEqual(["alpha"]);
+  });
+
+  it("a failed hide leaves no approvable preview and keeps the term hidden", async () => {
+    createApprovalPreview
+      .mockResolvedValueOnce(previewWith("a".repeat(64)))
+      .mockRejectedValueOnce(new Error("network down"))
+      .mockResolvedValue(previewWith("e".repeat(64)));
+    const { result } = renderHook(() => useReviewSession(context));
+    await act(async () => {
+      await result.current.build();
+    });
+    await act(async () => {
+      await result.current.approve();
+    });
+    await act(async () => {
+      await result.current.hideSelected("alpha", false);
+    });
+
+    expect(result.current.preview).toBeNull();
+    expect(result.current.stage).toBe("pending");
+    expect(result.current.error).toBe("network down");
+    await act(async () => {
+      await result.current.build();
+    });
+    expect(lastRequest().extra_masks).toEqual(["alpha"]);
+  });
+
+  it("stays busy from adding a company word until the new preview arrives", async () => {
+    const word = deferred();
+    const preview = deferred();
+    vi.mocked(apiRequest).mockImplementationOnce(() => word.promise as Promise<never>);
+    createApprovalPreview.mockImplementationOnce(() => preview.promise);
+    const seen: boolean[] = [];
+    const { result } = renderHook(() => {
+      const session = useReviewSession(context);
+      seen.push(session.busy);
+      return session;
+    });
+
+    let pending: Promise<unknown> = Promise.resolve();
+    await act(async () => {
+      pending = result.current.hideSelected("Kestrel", true);
+    });
+    expect(result.current.busy).toBe(true);
+    const since = seen.length - 1;
+    await act(async () => {
+      word.resolve(undefined);
+    });
+    expect(seen.slice(since)).not.toContain(false);
+    await act(async () => {
+      preview.resolve(previewWith("a".repeat(64)));
+      await pending;
+    });
+    expect(result.current.busy).toBe(false);
+  });
+
+  it("a rejected preview does not carry its unmask choice into the next one", async () => {
+    createApprovalPreview.mockResolvedValue(previewWith("a".repeat(64)));
+    const { result } = renderHook(() => useReviewSession(context));
+    await act(async () => {
+      await result.current.setItemUnmasked("token-1", true);
+    });
+    await act(async () => {
+      await result.current.reject();
+    });
+    expect(result.current.unmaskIds).toEqual([]);
+    await act(async () => {
+      await result.current.build();
+    });
+    expect(lastRequest().unmask).toEqual([]);
   });
 });

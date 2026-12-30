@@ -116,6 +116,8 @@ export function useReviewSession(context: ReviewContext): ReviewSession {
       setResult(null);
       setRevealed({});
       setShowExactBytes(false);
+      // The preview on screen is out of date from here on: never leave it approved.
+      setStage("pending");
       try {
         const updated = await createApprovalPreview({
           workspace_id: ctx.workspaceId,
@@ -135,11 +137,12 @@ export function useReviewSession(context: ReviewContext): ReviewSession {
         // Keep the checkboxes matching what this preview was built with.
         setUnmaskIds(unmask);
         setUnmatchedMasks(updated.unmatched_masks ?? []);
-        // Any review change returns the stage to "not approved".
-        setStage("pending");
         return updated;
       } catch (cause) {
         if (seq !== requestSeq.current) return null;
+        // The old preview may show text the user just asked to hide, so drop it.
+        previewRef.current = null;
+        setPreview(null);
         if (cause instanceof ApiError) setErrorCode(cause.code);
         setError(cause instanceof Error ? cause.message : "Could not build the preview.");
         return null;
@@ -177,7 +180,9 @@ export function useReviewSession(context: ReviewContext): ReviewSession {
           setBusy(false);
           return;
         }
-        setBusy(false);
+        // Stay busy: requestPreview takes over without a gap.
+        const ctx = contextRef.current;
+        if (!ctx.workspaceId || !ctx.query.trim() || !ctx.task.trim()) setBusy(false);
         const updated = await requestPreview(masksRef.current, unmaskRef.current);
         if (updated) {
           setSelectedText("");
@@ -187,8 +192,7 @@ export function useReviewSession(context: ReviewContext): ReviewSession {
       }
       const current = masksRef.current;
       if (current.includes(trimmed)) {
-        await requestPreview(current, unmaskRef.current);
-        setSelectedText("");
+        if (await requestPreview(current, unmaskRef.current)) setSelectedText("");
         return;
       }
       if (current.length >= MAX_EXTRA_MASKS) {
@@ -197,25 +201,25 @@ export function useReviewSession(context: ReviewContext): ReviewSession {
         );
         return;
       }
+      // The list changes only here, before the request, and below, for the newest
+      // response. An outdated or failed request leaves it alone, so text the user
+      // asked to hide can never come back.
       const next = [...current, trimmed];
-      // Set the ref optimistically so a rapid second action always sends the full
-      // list; revert if the term turns out to hide nothing.
       masksRef.current = next;
+      setExtraMasks(next);
       const updated = await requestPreview(next, unmaskRef.current);
-      if (updated?.unmatched_masks.includes(trimmed)) {
-        // The newest preview is shown; do not keep a term that hides nothing.
-        masksRef.current = current;
+      if (!updated) return;
+      if (updated.unmatched_masks.includes(trimmed)) {
+        // Do not keep a term that hides nothing.
+        const kept = masksRef.current.filter((value) => value !== trimmed);
+        masksRef.current = kept;
+        setExtraMasks(kept);
         setError(
           "That text was not found in the question or the sources, so nothing was hidden. Select text from the message above.",
         );
         return;
       }
-      if (updated) {
-        setExtraMasks(next);
-        setSelectedText("");
-      } else {
-        masksRef.current = current;
-      }
+      setSelectedText("");
     },
     [requestPreview],
   );
@@ -303,6 +307,10 @@ export function useReviewSession(context: ReviewContext): ReviewSession {
     setBusy(true);
     try {
       await rejectPreview(current);
+      // An unmask choice belongs to the preview it was made on.
+      unmaskRef.current = [];
+      setUnmaskIds([]);
+      previewRef.current = null;
       setPreview(null);
       setStage("pending");
       setResult(null);
