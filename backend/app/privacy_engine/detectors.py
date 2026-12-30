@@ -279,9 +279,13 @@ _UPI_LABEL = re.compile(r"(?i)\b(?:upi|vpa)\b")
 # (e.g. "5010 0234 5678 91" or "5010-0234-5678-91"), only near an account
 # keyword (bounded window). Group length is checked in code after compaction.
 _BANK_ACCOUNT = re.compile(r"(?<!\d)(\d{9,18}|\d{2,4}(?:[ -]\d{2,4}){2,4})(?!\d)")
+# The label may sit inside an identifier: bank_account, beneficiaryAccountNo.
 _BANK_LABEL = re.compile(
-    r"(?i)\b(?:account|a/c|acct|savings|current|beneficiary|ifsc)\b"
+    r"(?<![A-Za-z])(?i:(?:account|acct|a/c)(?:no|num|number)?|savings|current|beneficiary|"
+    r"ifsc|neft|rtgs|imps)(?![a-z])"
+    r"|(?<=[a-z])(?:Account|Acct)(?![a-z])"
 )
+_TRANSFER_WORD = re.compile(r"(?i)(?<![A-Za-z])(?:neft|rtgs|imps)(?![A-Za-z])")
 # Indian mobile: optional +91/91/0 prefix (bare or bracketed) then a 6-9 leading
 # digit and 9 more digits, with an optional single separator after the prefix and
 # after the first five digits. The retained US-style rule already catches bare
@@ -1012,7 +1016,12 @@ def detect(text: str) -> list[Finding]:
             for date_match in _ISO_DATE.finditer(text, start, end)
         ):
             continue
-        if not _label_near(text, start, _BANK_LABEL, window=40):
+        if not (
+            _label_near(text, start, _BANK_LABEL, window=40)
+            or _TRANSFER_WORD.search(text, end, end + 40)
+            # A long number beside a valid IFSC is the account it belongs to.
+            or _IFSC.search(text, max(0, start - 60), end + 60)
+        ):
             continue
         findings.append(
             Finding(
