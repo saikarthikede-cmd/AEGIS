@@ -58,7 +58,7 @@ export interface ReviewSession {
   approve: () => Promise<void>;
   execute: () => Promise<void>;
   reject: () => Promise<void>;
-  /** Clear the preview/result/stage but keep the hidden-item list. */
+  /** Clear the preview/result/stage and unmask choices; keep the hidden-item list. */
   reset: () => void;
   /** Clear the hidden-item list (on question/document/workspace change) and say so. */
   clearMasks: (reason: string) => void;
@@ -132,6 +132,8 @@ export function useReviewSession(context: ReviewContext): ReviewSession {
         if (seq !== requestSeq.current) return null;
         previewRef.current = updated;
         setPreview(updated);
+        // Keep the checkboxes matching what this preview was built with.
+        setUnmaskIds(unmask);
         setUnmatchedMasks(updated.unmatched_masks ?? []);
         // Any review change returns the stage to "not approved".
         setStage("pending");
@@ -288,6 +290,8 @@ export function useReviewSession(context: ReviewContext): ReviewSession {
         setError(cause instanceof Error ? cause.message : "The approved request could not be sent.");
       }
     } finally {
+      // "Show it for this send": the next preview masks the value again.
+      unmaskRef.current = [];
       setStage("attempted");
       setBusy(false);
     }
@@ -314,6 +318,9 @@ export function useReviewSession(context: ReviewContext): ReviewSession {
   const reset = useCallback(() => {
     // Bump the sequence so an in-flight response cannot repopulate a reset view.
     requestSeq.current += 1;
+    // Unmask choices belong to the preview being discarded.
+    unmaskRef.current = [];
+    setUnmaskIds([]);
     setPreview(null);
     setStage("pending");
     setResult(null);

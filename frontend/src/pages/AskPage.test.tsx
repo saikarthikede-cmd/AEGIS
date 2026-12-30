@@ -254,6 +254,22 @@ describe("AskPage", () => {
     expect(createApprovalPreview.mock.calls.at(-1)?.[0].extra_masks).toEqual(["hidden phrase"]);
   });
 
+  it("does not carry an unmask choice into a changed question", async () => {
+    setupApi(false);
+    renderPage();
+    await screen.findByLabelText("Question");
+    fireEvent.change(screen.getByLabelText("Question"), { target: { value: "Review this" } });
+    fireEvent.click(screen.getByRole("button", { name: "Build masked preview" }));
+    await screen.findByText(/^SHA-256:/);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Show it for this send" }));
+    await waitFor(() => expect(createApprovalPreview).toHaveBeenCalledTimes(2));
+
+    fireEvent.change(screen.getByLabelText("Question"), { target: { value: "A different question" } });
+    fireEvent.click(screen.getByRole("button", { name: "Build masked preview" }));
+    await waitFor(() => expect(createApprovalPreview).toHaveBeenCalledTimes(3));
+    expect(createApprovalPreview.mock.calls.at(-1)?.[0].unmask).toEqual([]);
+  });
+
   it("offers always-hide on the Ask page too (A3)", async () => {
     setupApi(false);
     renderPage();

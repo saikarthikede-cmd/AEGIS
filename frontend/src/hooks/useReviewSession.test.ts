@@ -17,7 +17,7 @@ vi.mock("../services/api", () => ({
 vi.mock("../services/approvals", () => ({
   createApprovalPreview: (...args: unknown[]) => createApprovalPreview(...args),
   approveExactPreview: vi.fn(),
-  executeApprovedPreview: vi.fn(),
+  executeApprovedPreview: vi.fn().mockResolvedValue({ result_id: "result-1" }),
   rejectPreview: vi.fn(),
   revealToken: vi.fn(),
 }));
@@ -97,5 +97,42 @@ describe("useReviewSession", () => {
     act(() => result.current.clearMasks("you changed the question"));
     expect(result.current.extraMasks).toEqual([]);
     expect(result.current.notice).toMatch(/Hidden items were cleared/);
+  });
+
+  it("drops unmask choices on reset but keeps hidden items", async () => {
+    createApprovalPreview.mockResolvedValue(previewWith("a".repeat(64)));
+    const { result } = renderHook(() => useReviewSession(context));
+    await act(async () => {
+      await result.current.hideSelected("hidden phrase", false);
+    });
+    await act(async () => {
+      await result.current.setItemUnmasked("token-1", true);
+    });
+    act(() => result.current.reset());
+    expect(result.current.unmaskIds).toEqual([]);
+    await act(async () => {
+      await result.current.build();
+    });
+    expect(createApprovalPreview.mock.calls.at(-1)?.[0].unmask).toEqual([]);
+    expect(createApprovalPreview.mock.calls.at(-1)?.[0].extra_masks).toEqual(["hidden phrase"]);
+  });
+
+  it("applies an unmask choice to one send only", async () => {
+    createApprovalPreview.mockResolvedValue(previewWith("a".repeat(64)));
+    const { result } = renderHook(() => useReviewSession(context));
+    await act(async () => {
+      await result.current.setItemUnmasked("token-1", true);
+    });
+    await act(async () => {
+      await result.current.approve();
+    });
+    await act(async () => {
+      await result.current.execute();
+    });
+    await act(async () => {
+      await result.current.build();
+    });
+    expect(createApprovalPreview.mock.calls.at(-1)?.[0].unmask).toEqual([]);
+    expect(result.current.unmaskIds).toEqual([]);
   });
 });
