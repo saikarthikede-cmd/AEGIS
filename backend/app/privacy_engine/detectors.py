@@ -15,7 +15,7 @@ from __future__ import annotations
 import math
 import re
 import threading
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
 from collections import Counter
 from dataclasses import replace
 from pathlib import Path
@@ -427,7 +427,7 @@ def _find_private_keys(text: str) -> list[Finding]:
                     end=marker.end(),
                     detector="private_key",
                     confidence=0.99,
-                    line=_line_of(text, pending_start),
+                    line=0,
                     match=text[pending_start : marker.end()],
                 )
             )
@@ -436,8 +436,52 @@ def _find_private_keys(text: str) -> list[Finding]:
     return findings
 
 
-def _line_of(text: str, start: int) -> int:
-    return text.count("\n", 0, start) + 1
+def _number_lines(text: str, findings: list[Finding]) -> list[Finding]:
+    """Give each finding its line number in one pass over the text.
+
+    Counting from the top of the text for every finding would be quadratic.
+    """
+    numbered: list[Finding] = []
+    line, position = 1, 0
+    for finding in sorted(findings, key=lambda f: (f.start, f.end)):
+        line += text.count("\n", position, finding.start)
+        position = finding.start
+        numbered.append(replace(finding, line=line))
+    return numbered
+
+
+class _Spans:
+    """Ranges already claimed, searchable without walking every one of them.
+
+    Overlapping ranges are stored as one, so both lookups are a binary search.
+    """
+
+    def __init__(self, spans: list[tuple[int, int]]) -> None:
+        self._starts: list[int] = []
+        self._ends: list[int] = []
+        for start, end in sorted(spans):
+            if self._ends and start < self._ends[-1]:
+                self._ends[-1] = max(self._ends[-1], end)
+            else:
+                self._starts.append(start)
+                self._ends.append(end)
+
+    def add(self, start: int, end: int) -> None:
+        first = bisect_right(self._ends, start)
+        last = bisect_left(self._starts, end)
+        if first < last:
+            start = min(start, self._starts[first])
+            end = max(end, self._ends[last - 1])
+        self._starts[first:last] = [start]
+        self._ends[first:last] = [end]
+
+    def contains(self, position: int) -> bool:
+        index = bisect_right(self._starts, position) - 1
+        return index >= 0 and position < self._ends[index]
+
+    def covers(self, start: int, end: int) -> bool:
+        index = bisect_right(self._starts, start) - 1
+        return index >= 0 and end <= self._ends[index]
 
 
 def _shannon_entropy(value: str) -> float:
@@ -643,7 +687,7 @@ def _find_all(
                 end=end,
                 detector=detector,
                 confidence=confidence,
-                line=_line_of(text, start),
+                line=0,
                 match=text[start:end],
             )
         )
@@ -766,7 +810,7 @@ def detect(text: str) -> list[Finding]:
                 end=end,
                 detector="password_setting",
                 confidence=0.85,
-                line=_line_of(text, start),
+                line=0,
                 match=text[start:end],
             )
         )
@@ -776,7 +820,7 @@ def detect(text: str) -> list[Finding]:
     def _add_labelled(
         pattern: re.Pattern[str], detector: str, confidence: float, *, value_group: str = "value"
     ) -> None:
-        existing = [(f.start, f.end) for f in findings]
+        existing = _Spans([(f.start, f.end) for f in findings])
         for match in pattern.finditer(text):
             start, end = match.span(value_group)
             if start < 0:
@@ -784,9 +828,9 @@ def detect(text: str) -> list[Finding]:
             value = text[start:end]
             if not _looks_like_value(value):
                 continue
-            if any(other_start <= start < other_end for other_start, other_end in existing):
+            if existing.contains(start):
                 continue
-            existing.append((start, end))
+            existing.add(start, end)
             findings.append(
                 Finding(
                     category=Category.PASSWORD_ASSIGNMENT,
@@ -794,12 +838,13 @@ def detect(text: str) -> list[Finding]:
                     end=end,
                     detector=detector,
                     confidence=confidence,
-                    line=_line_of(text, start),
+                    line=0,
                     match=value,
                 )
             )
 
     _add_labelled(_CLI_PASSWORD_FLAG, "cli_password_flag", 0.8)
+    taken = _Spans([(f.start, f.end) for f in findings])
     for match in _DB_CLIENT_DASH_P.finditer(text):
         # `-p` is also the port flag for many tools; a short all-digit value is far
         # more likely a port than a password, so do not mask it.
@@ -807,8 +852,9 @@ def detect(text: str) -> list[Finding]:
         if value.isdigit() and len(value) <= 5:
             continue
         start, end = match.span("value")
-        if any(f.start <= start < f.end for f in findings):
+        if taken.contains(start):
             continue
+        taken.add(start, end)
         findings.append(
             Finding(
                 category=Category.PASSWORD_ASSIGNMENT,
@@ -816,11 +862,11 @@ def detect(text: str) -> list[Finding]:
                 end=end,
                 detector="db_client_dash_p",
                 confidence=0.75,
-                line=_line_of(text, start),
+                line=0,
                 match=value,
             )
         )
-    command_spans = [(f.start, f.end) for f in findings]
+    command_spans = _Spans([(f.start, f.end) for f in findings])
     for pattern in (_USER_PASSWORD_ARG, *_CLIENT_FLAGS, *_OTHER_COMMAND_PASSWORDS):
         for match in pattern.finditer(text):
             group = next(name for name, value in match.groupdict().items() if value is not None)
@@ -830,9 +876,9 @@ def detect(text: str) -> list[Finding]:
                 continue
             if _VARIABLE.match(value) or not _looks_like_value(value):
                 continue
-            if any(a <= start and end <= b for a, b in command_spans):
+            if command_spans.covers(start, end):
                 continue
-            command_spans.append((start, end))
+            command_spans.add(start, end)
             findings.append(
                 Finding(
                     category=Category.PASSWORD_ASSIGNMENT,
@@ -840,7 +886,7 @@ def detect(text: str) -> list[Finding]:
                     end=end,
                     detector="command_password",
                     confidence=0.8,
-                    line=_line_of(text, start),
+                    line=0,
                     match=value,
                 )
             )
@@ -850,14 +896,14 @@ def detect(text: str) -> list[Finding]:
     _add_labelled(_MARKUP_NAMED_VALUE, "markup_named_value", 0.8)
     _add_labelled(_SQL_IDENTIFIED_BY, "sql_identified_by", 0.75)
 
-    prose_spans = {(f.start, f.end) for f in findings}
+    prose_spans = _Spans([(f.start, f.end) for f in findings])
     for pattern, detector, confidence in (
         (_PASSWORD_PROSE, "password_prose", 0.7),
         (_PASSWORD_PROSE_QUALIFIED, "password_prose_qualified", 0.65),
         (_PASSWORD_PROSE_IMPERATIVE, "password_prose_imperative", 0.65),
     ):
         for match in pattern.finditer(text):
-            if any(start <= match.start() < end for start, end in prose_spans):
+            if prose_spans.contains(match.start()):
                 continue
             start, end = match.span("value")
             value = text[start:end]
@@ -874,7 +920,7 @@ def detect(text: str) -> list[Finding]:
                 continue
             if not _looks_like_value(value):
                 continue
-            prose_spans.add((start, end))
+            prose_spans.add(start, end)
             findings.append(
                 Finding(
                     category=Category.PASSWORD_ASSIGNMENT,
@@ -882,7 +928,7 @@ def detect(text: str) -> list[Finding]:
                     end=end,
                     detector=detector,
                     confidence=confidence,
-                    line=_line_of(text, start),
+                    line=0,
                     match=value,
                 )
             )
@@ -922,7 +968,7 @@ def detect(text: str) -> list[Finding]:
                 end=end,
                 detector="aadhaar_verhoeff" if verhoeff_ok else "aadhaar_labelled",
                 confidence=0.9 if verhoeff_ok else 0.75,
-                line=_line_of(text, start),
+                line=0,
                 match=text[start:end],
             )
         )
@@ -944,7 +990,7 @@ def detect(text: str) -> list[Finding]:
                 end=match.end(),
                 detector="pan" if value[3] in _PAN_FOURTH_LETTERS else "pan_labelled",
                 confidence=0.85 if value[3] in _PAN_FOURTH_LETTERS else 0.7,
-                line=_line_of(text, match.start()),
+                line=0,
                 match=value,
             )
         )
@@ -964,7 +1010,7 @@ def detect(text: str) -> list[Finding]:
                 end=match.end(),
                 detector="pan_labelled_case_insensitive",
                 confidence=0.7,
-                line=_line_of(text, match.start()),
+                line=0,
                 match=value,
             )
         )
@@ -980,7 +1026,7 @@ def detect(text: str) -> list[Finding]:
                     end=match.end(1),
                     detector="gstin_checksum",
                     confidence=0.9,
-                    line=_line_of(text, match.start(1)),
+                    line=0,
                     match=value,
                 )
             )
@@ -991,9 +1037,9 @@ def detect(text: str) -> list[Finding]:
     # UPI ID: a known handle is high-confidence; other handles need a nearby UPI/VPA.
     # Email-shaped values (with a dotted domain) are already claimed by _EMAIL, so
     # this only sees no-dot handles or explicitly-labelled UPI IDs.
-    strong_spans = [(f.start, f.end) for f in findings]
+    strong_spans = _Spans([(f.start, f.end) for f in findings])
     for match in _UPI.finditer(text):
-        if any(start <= match.start() < end for start, end in strong_spans):
+        if strong_spans.contains(match.start()):
             continue
         _local, _, handle = match.group(1).partition("@")
         known = handle.lower() in _known_upi_handles()
@@ -1007,7 +1053,7 @@ def detect(text: str) -> list[Finding]:
                 end=match.end(1),
                 detector="upi_known_handle" if known else "upi_labelled",
                 confidence=0.9 if known else 0.75,
-                line=_line_of(text, match.start(1)),
+                line=0,
                 match=match.group(1),
             )
         )
@@ -1045,17 +1091,17 @@ def detect(text: str) -> list[Finding]:
                 end=end,
                 detector="bank_account",
                 confidence=0.8,
-                line=_line_of(text, start),
+                line=0,
                 match=raw,
             )
         )
 
     # Phone numbers: keep the US-style rule, add Indian mobiles.
-    strong_spans = [(f.start, f.end) for f in findings]
+    strong_spans = _Spans([(f.start, f.end) for f in findings])
     for match in _PHONE.finditer(text):
         if not _plausible_phone(match.group(0)):
             continue
-        if any(start <= match.start() < end for start, end in strong_spans):
+        if strong_spans.contains(match.start()):
             continue
         findings.append(
             Finding(
@@ -1064,14 +1110,14 @@ def detect(text: str) -> list[Finding]:
                 end=match.end(),
                 detector="phone",
                 confidence=0.4,
-                line=_line_of(text, match.start()),
+                line=0,
                 match=match.group(0),
             )
         )
 
     for match in _INDIAN_MOBILE_STRONG.finditer(text):
         raw = match.group("mobile")
-        if any(start <= match.start("mobile") < end for start, end in strong_spans):
+        if strong_spans.contains(match.start("mobile")):
             continue
         findings.append(
             Finding(
@@ -1080,7 +1126,7 @@ def detect(text: str) -> list[Finding]:
                 end=match.end("mobile"),
                 detector="indian_mobile",
                 confidence=0.8,
-                line=_line_of(text, match.start("mobile")),
+                line=0,
                 match=raw,
             )
         )
@@ -1097,7 +1143,7 @@ def detect(text: str) -> list[Finding]:
                 end=match.end(),
                 detector="credit_card_luhn",
                 confidence=0.9,
-                line=_line_of(text, match.start()),
+                line=0,
                 match=match.group(0),
             )
         )
@@ -1111,7 +1157,7 @@ def detect(text: str) -> list[Finding]:
                     end=match.end(),
                     detector="iban_mod97",
                     confidence=0.85,
-                    line=_line_of(text, match.start()),
+                    line=0,
                     match=match.group(0),
                 )
             )
@@ -1141,7 +1187,7 @@ def detect(text: str) -> list[Finding]:
         value = match.group("ip")
         if not _valid_ipv4(value):
             continue
-        if any(start <= match.start("ip") < end for start, end in strong_spans):
+        if strong_spans.contains(match.start("ip")):
             continue
         if _is_private_ipv4(value) or _is_loopback_ipv4(value) or value == "0.0.0.0":
             continue
@@ -1154,7 +1200,7 @@ def detect(text: str) -> list[Finding]:
                 end=match.end("ip"),
                 detector="ipv4_public",
                 confidence=0.7,
-                line=_line_of(text, match.start("ip")),
+                line=0,
                 match=value,
             )
         )
@@ -1162,13 +1208,13 @@ def detect(text: str) -> list[Finding]:
     # High-entropy secrets: long tokens with no spaces and high Shannon entropy,
     # excluding spans already claimed by a stronger detector, AEGIS's own
     # sanitization tokens, and ordinary prose.
-    claimed = [(f.start, f.end) for f in findings]
-    aegis_spans = [m.span() for m in _AEGIS_TOKEN.finditer(text)]
+    claimed = _Spans([(f.start, f.end) for f in findings])
+    aegis_spans = _Spans([m.span() for m in _AEGIS_TOKEN.finditer(text)])
     for match in _ENTROPY_CANDIDATE.finditer(text):
         value = match.group(0)
-        if any(start <= match.start() < end for start, end in claimed):
+        if claimed.contains(match.start()):
             continue
-        if any(start <= match.start() < end for start, end in aegis_spans):
+        if aegis_spans.contains(match.start()):
             continue
         if _looks_like_prose(value):
             continue
@@ -1180,7 +1226,7 @@ def detect(text: str) -> list[Finding]:
                     end=match.end(),
                     detector="entropy",
                     confidence=0.5,
-                    line=_line_of(text, match.start()),
+                    line=0,
                     match=value,
                 )
             )
@@ -1188,22 +1234,15 @@ def detect(text: str) -> list[Finding]:
     findings = _to_whole_values(text, findings)
     findings += _possible_secrets(text, findings)
 
-    return sorted(findings, key=lambda f: (f.start, f.end))
+    return _number_lines(text, findings)
 
 
 def _possible_secrets(text: str, exact: list[Finding]) -> list[Finding]:
     """Safety-net guesses, minus those an exact rule already covers entirely."""
-    covered: list[list[int]] = []
-    for start, end in sorted((f.start, f.end) for f in exact):
-        if covered and start <= covered[-1][1]:
-            covered[-1][1] = max(covered[-1][1], end)
-        else:
-            covered.append([start, end])
-    starts = [start for start, _ in covered]
+    covered = _Spans([(f.start, f.end) for f in exact])
     guesses: list[Finding] = []
     for start, end, line in find_possible_secrets(text):
-        index = bisect_right(starts, start) - 1
-        if index >= 0 and end <= covered[index][1]:
+        if covered.covers(start, end):
             continue
         guesses.append(
             Finding(

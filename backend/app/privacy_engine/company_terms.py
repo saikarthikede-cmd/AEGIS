@@ -110,7 +110,7 @@ class _CompanyTermIndex:
                             end=match_end,
                             detector="company_term",
                             confidence=0.9,
-                            line=text.count("\n", 0, start) + 1,
+                            line=0,  # numbered once by detect()
                             match=value,
                         )
                     )

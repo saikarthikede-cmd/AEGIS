@@ -215,7 +215,7 @@ class NameDetector:
                         end=window_start + end,
                         detector="presidio_person",
                         confidence=0.85,
-                        line=text.count("\n", 0, absolute_start) + 1,
+                        line=0,  # numbered once by detect()
                         match=text[absolute_start : window_start + end],
                     )
                 )
